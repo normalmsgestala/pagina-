@@ -60,13 +60,13 @@ body { background-color: var(--leaf-bg, var(--circus-cream)); color: var(--leaf-
 :is(button, a).bg-stone-900:not(.circus-intro *, .leaf-keep *),
 :is(button, a).bg-amber-700:not(.circus-intro *, .leaf-keep *),
 :is(button, a).bg-amber-800:not(.circus-intro *, .leaf-keep *) {
-  background-color: var(--leaf-button, #c85a32);
-  color: #fff;
+  background-color: var(--leaf-button, #e8731c);
+  color: var(--leaf-button-text, #1f2933);
 }
 :is(button, a).bg-stone-900:not(.circus-intro *, .leaf-keep *):hover,
 :is(button, a).bg-amber-700:not(.circus-intro *, .leaf-keep *):hover,
 :is(button, a).bg-amber-800:not(.circus-intro *, .leaf-keep *):hover {
-  background-color: var(--leaf-button-hover, #a4441f);
+  background-color: var(--leaf-button-hover, #ed8c43);
 }
 
 /* Números del calendario en amarillo sol, sobre verde pino para que se lean */

@@ -17,7 +17,8 @@ const COLOR_FIELDS: { key: keyof SiteDesign['colors']; label: string; hint: stri
 ];
 const D = DEFAULT_DESIGN.colors;
 const PRESETS: { name: string; colors: SiteDesign['colors'] }[] = [
-  { name: 'Campus (crema, pino y terracota)', colors: D },
+  { name: 'Parque (verde y naranja)', colors: D },
+  { name: 'Campus anterior (crema, pino y terracota)', colors: { ...D, heading: '#1b4332', text: '#2b2d42', button: '#c85a32', calendar: '#e9c46a', accent: '#92400e', dark: '#1c1917', background: '#fafaed' } },
   { name: 'Feria clásica', colors: { ...D, background: '#fff8e8', heading: '#1c1917', text: '#44403c', button: '#1c1917', calendar: '#f2bd45' } },
   { name: 'Ciencia azul', colors: { ...D, accent: '#1d4ed8', background: '#f1f5ff', heading: '#1e3a8a', text: '#1f2937', button: '#2563eb', calendar: '#7dd3fc' } },
   { name: 'Morado', colors: { ...D, accent: '#7e22ce', background: '#faf5ff', heading: '#581c87', text: '#2e1065', button: '#9333ea', calendar: '#f0abfc' } },
@@ -94,6 +95,16 @@ export function DesignEditor() {
         <label className="text-xs font-semibold text-stone-700">Línea pequeña sobre el título<input maxLength={160} value={d.home.badge} onChange={e => setHome({ badge: e.target.value })} className={input} /></label>
         <label className="text-xs font-semibold text-stone-700">Título principal<input maxLength={160} value={d.home.title} onChange={e => setHome({ title: e.target.value })} className={input} /></label>
         <label className="text-xs font-semibold text-stone-700">Descripción<textarea rows={4} maxLength={1500} value={d.home.description} onChange={e => setHome({ description: e.target.value })} className={input} /></label>
+        <fieldset className="space-y-2 rounded-xl border border-stone-200 p-3">
+          <legend className="px-1 text-xs font-bold uppercase tracking-wider text-stone-600">Destacado de la semana (Inicio)</legend>
+          <label className="flex items-center gap-2 text-xs font-semibold text-stone-700"><input type="checkbox" checked={d.home.featured.show} onChange={e => setHome({ featured: { ...d.home.featured, show: e.target.checked } })} /> Mostrar el destacado</label>
+          <label className="block text-xs font-semibold text-stone-700">Título<input maxLength={160} value={d.home.featured.title} onChange={e => setHome({ featured: { ...d.home.featured, title: e.target.value } })} className={input} /></label>
+          <label className="block text-xs font-semibold text-stone-700">Dos líneas sobre la historia de la semana<textarea rows={2} maxLength={400} value={d.home.featured.text} onChange={e => setHome({ featured: { ...d.home.featured, text: e.target.value } })} className={input} /></label>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-stone-700">Texto del botón<input maxLength={40} value={d.home.featured.linkLabel} onChange={e => setHome({ featured: { ...d.home.featured, linkLabel: e.target.value } })} className={input} /></label>
+            <label className="block text-xs font-semibold text-stone-700">Enlace del botón<input maxLength={300} value={d.home.featured.linkUrl} placeholder="#calendario, /?articles=1 o https://…" onChange={e => setHome({ featured: { ...d.home.featured, linkUrl: e.target.value } })} className={input} /></label>
+          </div>
+        </fieldset>
         <div>
           <p className="text-xs font-semibold text-stone-700">Secciones del inicio (orden y cuáles se muestran)</p>
           <div className="mt-1 space-y-1.5">{d.home.sections.map((s, i) => <div key={s.id} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${s.visible ? 'border-stone-200 bg-white' : 'border-dashed border-stone-300 bg-stone-50 text-stone-400'}`}>

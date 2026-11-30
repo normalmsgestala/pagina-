@@ -15,7 +15,8 @@ import { ModuleDetailView } from './components/ModuleDetailView';
 import { EditModuleModal } from './components/EditModuleModal';
 import { AddModuleModal } from './components/AddModuleModal';
 import { CalendarSection } from './components/CalendarSection';
-import { ChevronRight } from 'lucide-react';
+import { Leaf, Menu, X } from 'lucide-react';
+import { HomePage } from './components/home/HomePage';
 
 export default function App() {
   // El contenido de los semestres se guarda en la base de datos (lo editan moderadores y admin).
@@ -69,6 +70,22 @@ export default function App() {
     setView('home');
     setSelectedModuleId(null);
   };
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const scrollHome = (id: string) => () => {
+    setMenuOpen(false);
+    goToHome();
+    setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }), 60);
+  };
+  const navItems: NavItem[] = [
+    { label: 'Inicio', active: view === 'home', onClick: () => { setMenuOpen(false); goToHome(); } },
+    { label: 'Parque', active: view !== 'home' && activeSemesterNum === 1, onClick: () => { setMenuOpen(false); goToSemester(1); } },
+    { label: 'Módulos', href: '/modulos' },
+    { label: 'Artículos', href: '/?articles=1' },
+    { label: 'Podcast', href: '/?podcast=1' },
+    { label: 'Calendario', onClick: scrollHome('calendario') },
+    { label: 'Biblioteca', onClick: scrollHome('biblioteca') },
+  ];
 
   const goToSemester = (semNum: number) => {
     setActiveSemesterNum(semNum);
@@ -153,56 +170,40 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 flex flex-col font-sans antialiased">
-      {/* Top Bar (Minimalist 3-zone contract) */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-stone-200/80">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-          {/* Wordmark */}
-          <button
-            onClick={goToHome}
-            className="text-left cursor-pointer focus:outline-hidden"
-          >
-            <span className="text-sm sm:text-base font-bold text-stone-900 font-display hover:text-amber-900 transition-colors">
-              {design.home.logo}
-            </span>
+    <div className="min-h-screen bg-[#F3F5F2] text-[#1F2933] flex flex-col font-sans antialiased">
+      {/* Barra superior */}
+      <header className="sticky top-0 z-30 border-b border-[#DDE3DC] bg-white/95 backdrop-blur-xs">
+        <a href="#contenido" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2">Saltar al contenido</a>
+        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+          <button onClick={goToHome} className="flex items-center gap-2.5 text-left">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#17623F]" aria-hidden="true"><Leaf size={20} className="text-white" /></span>
+            <span className="whitespace-nowrap font-display text-lg font-bold text-[#17623F]">{design.home.logo}</span>
           </button>
-
-          {/* Clean Navigation Links */}
-          <nav className="flex items-center gap-4 text-xs font-medium text-stone-600">
-            <button
-              onClick={goToHome}
-              className={`hover:text-stone-900 transition-colors cursor-pointer ${
-                view === 'home' ? 'text-amber-800 font-bold' : ''
-              }`}
-            >
-              Inicio
-            </button>
-
-            <button
-              onClick={() => goToSemester(1)}
-              className={`hover:text-stone-900 transition-colors cursor-pointer ${
-                view === 'semester' && activeSemesterNum === 1 ? 'text-amber-800 font-bold' : ''
-              }`}
-            >
-              1° Semestre
-            </button>
-
-            <a href="/?modulos=1" className="inline-flex items-center gap-1 text-xs text-stone-600 hover:text-amber-800">Módulos ↗</a>
-            <a href="/?articles=1" className="inline-flex items-center gap-1 text-xs text-stone-600 hover:text-amber-800">Artículos ↗</a>
-            <a href="/?podcast=1" className="inline-flex items-center gap-1 text-xs text-stone-600 hover:text-amber-800">Podcast ↗</a>
+          <nav aria-label="Principal" className="flex items-center gap-2 text-[15px] font-medium">
+            <div className="hidden items-center gap-4 lg:flex">
+              {navItems.map(item => <NavLink key={item.label} item={item} />)}
+            </div>
             {canEdit && (
               <button
                 onClick={() => setIsEditMode(!isEditMode)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${isEditMode ? 'bg-amber-700 text-white' : 'border border-stone-300 text-stone-700'}`}
+                className={`min-h-10 rounded-full px-3 text-xs font-semibold ${isEditMode ? 'bg-amber-700 text-white' : 'border border-stone-300 text-stone-700'}`}
                 title="Editar módulos y textos de la página"
               >
                 {isEditMode ? 'Salir de edición' : 'Modo edición'}
               </button>
             )}
             <LoginButton user={userReady ? user : undefined} />
+            <button type="button" onClick={() => setMenuOpen(o => !o)} aria-expanded={menuOpen} aria-controls="menu-movil"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#C9D2C8] px-3 text-sm font-semibold text-[#1F2933] lg:hidden">
+              {menuOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}<span className="hidden sm:inline">Menú</span><span className="sr-only sm:hidden">Menú</span>
+            </button>
           </nav>
-
         </div>
+        {menuOpen && <div id="menu-movil" className="border-t border-[#DDE3DC] bg-white lg:hidden">
+          <div className="mx-auto grid max-w-6xl grid-cols-2 gap-1 px-4 py-3 sm:grid-cols-4">
+            {navItems.map(item => <NavLink key={item.label} item={item} mobile />)}
+          </div>
+        </div>}
       </header>
 
       {isEditMode && canEdit && (
@@ -215,82 +216,10 @@ export default function App() {
       )}
 
       {/* MAIN VIEW SWITCHER */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14">
-        {/* VIEW 1: HOME (Pure Licenciatura, Pure Description, Separated by Semesters) */}
+      <main id="contenido" className={view === 'home' ? 'flex-1 w-full' : 'flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14'}>
         {view === 'home' && (
-          <div className="space-y-12 animate-fadeIn max-w-3xl">
-            {/* Pure Institutional Header & Description */}
-            <div className="space-y-4">
-              {design.home.badge && <div className="text-xs font-semibold text-amber-800 uppercase tracking-wider font-mono">
-                {design.home.badge}
-              </div>}
-
-              <h1 className="text-3xl sm:text-5xl font-bold text-stone-900 font-display tracking-tight text-balance leading-tight">
-                {design.home.title}
-              </h1>
-
-              {design.home.description && <p className="text-base sm:text-lg text-stone-600 leading-relaxed pt-2 whitespace-pre-line">
-                {design.home.description}
-              </p>}
-            </div>
-
-            {design.home.sections.filter((x) => x.visible).map(({ id }) => id === 'calendario' ? <CalendarSection key={id} />
-              : id === 'biblioteca' ? <ResourcesSection key={id} /> : (
-            <div key={id} className="space-y-4 pt-6 border-t border-stone-200">
-              <div className="flex items-center justify-between text-xs text-stone-500">
-                <span className="font-semibold text-stone-800 uppercase tracking-wider font-mono">
-                  Organización por Semestres
-                </span>
-                <span>Selecciona un semestre</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {curriculum.map((sem) => {
-                  const isFirst = sem.number === 1;
-
-                  return (
-                    <div
-                      key={sem.number}
-                      onClick={() => goToSemester(sem.number)}
-                      className={`group circus-project-card p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer bg-white ${
-                        isFirst
-                          ? 'border-amber-300 ring-1 ring-amber-200 hover:border-amber-500 hover:shadow-xs'
-                          : 'border-stone-200/80 hover:border-stone-400/80 hover:bg-stone-50/50'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-stone-400">
-                              0{sem.number}
-                            </span>
-                            <h2
-                              className={`text-base font-bold font-display ${
-                                isFirst
-                                  ? 'text-stone-900 group-hover:text-amber-900'
-                                  : 'text-stone-700 group-hover:text-stone-900'
-                              } transition-colors`}
-                            >
-                              {sem.name}
-                            </h2>
-                          </div>
-
-                          {isFirst ? (
-                            <span className="text-xs font-semibold text-amber-800 block pt-1">
-                              Parque Temático de la Física
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <ChevronRight className="w-4 h-4 text-stone-400 group-hover:translate-x-1 group-hover:text-stone-900 transition-all shrink-0" />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-            ))}
-          </div>
+          <HomePage design={design} curriculum={curriculum} user={userReady ? user : undefined}
+            onSemester={goToSemester} onModule={(id) => goToModule(id, 1)} />
         )}
 
         {/* VIEW 2: SEMESTER (5 Projects + Tecnologías Emergentes for Semester 1; Blank for 2-8) */}
@@ -325,8 +254,8 @@ export default function App() {
       </main>
 
       {/* Minimalist Footer */}
-      <footer className="border-t border-stone-200 mt-auto py-8 bg-white">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-500">
+      <footer className="border-t border-[#DDE3DC] mt-auto py-8 bg-white">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-500">
           <div>
             <strong className="text-stone-800 font-semibold block">
               Escuela Normal Superior «Profesor Moisés Sáenz Garza»
@@ -342,9 +271,12 @@ export default function App() {
             </button>
             <span>·</span>
             <button onClick={() => goToSemester(1)} className="hover:text-stone-700 transition cursor-pointer">
-              1° Semestre
+              Parque
             </button>
             <span>·</span>
+            <a href="/modulos" className="hover:text-stone-700">Módulos</a>
+            <span>·</span>
+            <a href="/panel" className="hover:text-stone-700">Panel</a>
 
           </div>
         </div>
@@ -373,4 +305,15 @@ export default function App() {
 
     </div>
   );
+}
+
+interface NavItem { label: string; href?: string; onClick?: () => void; active?: boolean }
+
+function NavLink({ item, mobile }: { item: NavItem; mobile?: boolean }) {
+  const cls = mobile
+    ? `flex min-h-11 items-center rounded-lg px-3 font-semibold ${item.active ? 'bg-[#E6F2EB] text-[#17623F]' : 'text-[#1F2933] hover:bg-[#F3F5F2]'}`
+    : `inline-flex min-h-11 items-center border-b-2 px-0.5 ${item.active ? 'border-[#E8731C] text-[#17623F]' : 'border-transparent text-[#1F2933] hover:text-[#17623F]'}`;
+  return item.href
+    ? <a href={item.href} className={cls}>{item.label}</a>
+    : <button type="button" onClick={item.onClick} aria-current={item.active ? 'page' : undefined} className={cls}>{item.label}</button>;
 }

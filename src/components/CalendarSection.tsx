@@ -3,12 +3,18 @@ import { CalendarDays, Plus, ChevronDown, Image as ImageIcon, Video } from 'luci
 import { api, TEAM_LABEL, type CalendarEvent, type Team } from '../lib/api';
 
 const launchEvent: CalendarEvent = { id: 'leaf-launch-2026', date: '2026-10-16', title: 'Inauguración de la página LEAF', description: 'Inicio del espacio digital de la generación 2026–2030.', mediaUrls: [] };
+// Fechas del grupo confirmadas por el administrador (se muestran aunque todavía no estén en la base de datos).
+const fixedEvents: CalendarEvent[] = [
+  launchEvent,
+  { id: 'leaf-foro-1-2026', date: '2026-11-29', title: 'Foro de discusión #1 — ¿Qué es lo que nos mueve?', description: '09:00 · Foro de la generación.', mediaUrls: [] },
+  { id: 'leaf-entrega-sem1-2026', date: '2026-12-19', title: 'Entrega de proyectos del Primer Semestre', description: '10:00 · Entrega de los proyectos del Parque Temático.', mediaUrls: [] },
+];
 
 export function CalendarSection() {
-  const [events, setEvents] = useState<CalendarEvent[]>([launchEvent]);
+  const [events, setEvents] = useState<CalendarEvent[]>(fixedEvents);
   useEffect(() => {
     api<{ events: CalendarEvent[] }>('calendar')
-      .then(r => setEvents([...r.events, ...(r.events.some(e => e.date === launchEvent.date && e.title === launchEvent.title) ? [] : [launchEvent])]))
+      .then(r => setEvents([...r.events, ...fixedEvents.filter(f => !r.events.some(e => e.date === f.date && e.title === f.title))]))
       .catch(() => {});
   }, []);
 
