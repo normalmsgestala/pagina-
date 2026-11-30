@@ -60,7 +60,7 @@ export const DEFAULT_DESIGN: SiteDesign = {
       title: 'Foro de discusión #1 — ¿Qué es lo que nos mueve?',
       text: '29 de noviembre, 09:00. El primer foro de la generación.',
       linkLabel: 'Ver en el calendario',
-      linkUrl: '#calendario',
+      linkUrl: '/?calendario=1',
     },
   },
 };

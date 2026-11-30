@@ -103,3 +103,7 @@ body { background-color: var(--leaf-bg, var(--circus-cream)); color: var(--leaf-
   --color-stone-800: oklch(26.8% 0.007 34.298); --color-stone-900: oklch(21.6% 0.006 56.043);
 }
 .circus-intro .circus-project-card, .circus-intro .leaf-sticker { transform: none; }
+
+/* Botón principal (naranja del diseño). Fuera de las capas para ganarle a las utilidades. */
+.leaf-cta { background-color: var(--leaf-button, #e8731c); color: var(--leaf-button-text, #1f2933); }
+.leaf-cta:hover { background-color: var(--leaf-button-hover, #ed8c43); }

@@ -72,3 +72,27 @@ export function puedeCertificado(m: Modulo, p: ProgresoModulo): { ok: boolean; f
   if (!p.entregas.some((e) => e.sesion === ev)) falta.push(`Subir tu evidencia final (sesión ${ev})`);
   return { ok: falta.length === 0, falta };
 }
+
+export interface Paso { tipo: 'sesion' | 'repaso' | 'certificado'; numero: number; titulo: string; ruta: string; fase?: number }
+
+/** Lo que le toca hacer al alumno: la primera sesión sin terminar de la fase abierta, o su repaso, o el certificado. */
+export function siguientePaso(m: Modulo, p: ProgresoModulo): Paso {
+  const fases = estadoFases(m, p);
+  for (const [i, f] of m.fases.entries()) {
+    const e = fases[i];
+    if (e.aprobada) continue;
+    if (!e.abierta) break;
+    const s = f.sesiones.find((x) => !p.sesiones[x.numero]?.terminada);
+    if (s) return { tipo: 'sesion', numero: s.numero, titulo: s.titulo, ruta: `tema/${m.id}/sesion/${s.numero}`, fase: f.numero };
+    return { tipo: 'repaso', numero: f.numero, titulo: `Repaso de la fase ${f.numero} · ${f.nombre}`, ruta: `tema/${m.id}/repaso/${f.numero}`, fase: f.numero };
+  }
+  return { tipo: 'certificado', numero: 0, titulo: 'Tu constancia del módulo', ruta: `tema/${m.id}/certificado` };
+}
+
+/** Fecha (ISO) de lo último que el alumno guardó en este módulo. */
+export function ultimaActividad(p: ProgresoModulo): string {
+  return Object.values(p.sesiones).map((s) => s.actualizado || '').concat(p.entregas.map((e) => e.fecha)).sort().pop() || '';
+}
+
+export const sesionesTerminadas = (m: Modulo, p: ProgresoModulo) => m.fases.flatMap((f) => f.sesiones).filter((s) => p.sesiones[s.numero]?.terminada).length;
+export const totalSesiones = (m: Modulo) => m.fases.reduce((n, f) => n + f.sesiones.length, 0);

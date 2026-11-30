@@ -9,9 +9,9 @@ import { ResourcesSection } from '../ResourcesSection';
 
 // Contenido real publicado (se actualiza aquí cuando se agregan artículos o episodios fijos).
 const RECENT_ARTICLES = [
-  { tag: 'Bitácora · Investigación educativa', title: 'Investigar no empieza con una respuesta: empieza leyendo lo que otros ya descubrieron' },
-  { tag: 'Bitácora · Investigación educativa', title: 'Investigar no es cosa de científicos: es la forma en que todos tomamos decisiones' },
-  { tag: 'Investigación educativa', title: 'El bienestar socioemocional docente en Nuevo León: desafíos institucionales para una educación más humana' },
+  { id: '003', tag: 'Bitácora · Investigación educativa', title: 'Investigar no empieza con una respuesta: empieza leyendo lo que otros ya descubrieron' },
+  { id: '002', tag: 'Bitácora · Investigación educativa', title: 'Investigar no es cosa de científicos: es la forma en que todos tomamos decisiones' },
+  { id: '001', tag: 'Investigación educativa', title: 'El bienestar socioemocional docente en Nuevo León: desafíos institucionales para una educación más humana' },
 ];
 const EPISODES = [
   { title: 'Tecnologías Emergentes', tag: 'Herramientas digitales para explorar y enseñar física' },
@@ -47,12 +47,12 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
       { label: 'Módulos de aprendizaje', kind: 'Zona', go: go('/modulos') },
       { label: 'Artículos', kind: 'Zona', go: go('/?articles=1') },
       { label: 'Podcast', kind: 'Zona', go: go('/?podcast=1') },
-      { label: 'Calendario de actividades', kind: 'Zona', go: () => document.getElementById('calendario')?.scrollIntoView({ behavior: 'smooth' }) },
-      { label: 'Biblioteca del grupo', kind: 'Zona', go: () => document.getElementById('biblioteca')?.scrollIntoView({ behavior: 'smooth' }) },
+      { label: 'Calendario de actividades', kind: 'Zona', go: go('/?calendario=1') },
+      { label: 'Biblioteca del grupo', kind: 'Zona', go: go('/?biblioteca=1') },
       ...curriculum.map(s => ({ label: s.name, kind: 'Semestre', go: () => onSemester(s.number) })),
       ...attractions.map(m => ({ label: m.shortName || m.title, kind: `Atracción · ${m.category || m.teamName || ''}`, go: () => onModule(m.id) })),
-      ...RECENT_ARTICLES.map(a => ({ label: a.title, kind: 'Artículo', go: go('/?articles=1') })),
-      ...EPISODES.map(e => ({ label: e.title, kind: 'Episodio de podcast', go: go('/?podcast=1') })),
+      ...RECENT_ARTICLES.map(a => ({ label: a.title, kind: 'Artículo', go: go('/?articles=1&a=' + a.id) })),
+      ...EPISODES.map((e, i) => ({ label: e.title, kind: 'Episodio de podcast', go: go('/?podcast=1&ep=' + (i + 1)) })),
     ];
   }, [curriculum, attractions, onSemester, onModule]);
   const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -63,8 +63,8 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
     { icon: BookOpen, tint: 'bg-[#D9F0EC] text-[#0E6B5C]', label: `${MODULES_COUNT} módulos`, title: 'Módulos de aprendizaje', text: 'Proyectos de Física para 2.º de secundaria, del Universo al ahorro de agua.', cta: 'Ver módulos', href: '/modulos' },
     { icon: FileText, tint: 'bg-[#FCE3D3] text-[#B4530F]', label: 'Investigación', title: 'Artículos', text: 'Investigación educativa escrita por el grupo y revisada con rúbrica de arbitraje.', cta: 'Leer artículos', href: '/?articles=1' },
     { icon: Mic, tint: 'bg-[#ECE4F8] text-[#5B3FA8]', label: `${EPISODES.length} episodios`, title: 'Podcast', text: 'Tecnologías y pedagogías emergentes: e-learning, b-learning y analítica educativa.', cta: 'Escuchar', href: '/?podcast=1' },
-    { icon: CalendarDays, tint: 'bg-[#DCE8F8] text-[#1D4F91]', label: 'Agenda', title: 'Calendario', text: 'Foros, entregas y los recuerdos de cada actividad del grupo.', cta: 'Ver calendario', href: '#calendario' },
-    { icon: Library, tint: 'bg-[#EFE6DC] text-[#7A4E25]', label: 'Crece con el grupo', title: 'Biblioteca del grupo', text: 'Documentación, fuentes bibliográficas y evidencias del proyecto.', cta: 'Abrir biblioteca', href: '#biblioteca' },
+    { icon: CalendarDays, tint: 'bg-[#DCE8F8] text-[#1D4F91]', label: 'Agenda', title: 'Calendario', text: 'Foros, entregas y los recuerdos de cada actividad del grupo.', cta: 'Ver calendario', href: '/?calendario=1' },
+    { icon: Library, tint: 'bg-[#EFE6DC] text-[#7A4E25]', label: 'Crece con el grupo', title: 'Biblioteca del grupo', text: 'Documentación, fuentes bibliográficas y evidencias del proyecto.', cta: 'Abrir biblioteca', href: '/?biblioteca=1' },
   ];
 
   const sections = design.home.sections.filter(s => s.visible);
@@ -168,7 +168,7 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
         <div>
           <h2 className={`${h2} mb-4`}>Artículos recientes</h2>
           <div className="space-y-3">
-            {RECENT_ARTICLES.map(a => <a key={a.title} href="/?articles=1" className={`${card} block px-5 py-4 hover:border-[#17623F]`}>
+            {RECENT_ARTICLES.map(a => <a key={a.title} href={'/?articles=1&a=' + a.id} className={`${card} block px-5 py-4 hover:border-[#17623F]`}>
               <span className="block text-xs font-bold uppercase tracking-[.1em] text-[#B4530F]">{a.tag}</span>
               <span className="mt-1 block font-display text-xl font-bold text-[#1F2933]">{a.title}</span>
             </a>)}
@@ -177,7 +177,7 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
         <div>
           <h2 className={`${h2} mb-4`}>Podcast</h2>
           <div className="space-y-2.5">
-            {EPISODES.map(e => <a key={e.title} href="/?podcast=1" className={`${card} flex min-h-16 items-center gap-3.5 px-4 py-3 hover:border-[#5B3FA8]`}>
+            {EPISODES.map((e, i) => <a key={e.title} href={'/?podcast=1&ep=' + (i + 1)} className={`${card} flex min-h-16 items-center gap-3.5 px-4 py-3 hover:border-[#5B3FA8]`}>
               <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#5B3FA8]" aria-hidden="true"><Play size={16} className="fill-white text-white" /></span>
               <span><span className="block font-bold text-[#1F2933]">{e.title}</span><span className="block text-sm text-[#5B6670]">{e.tag}</span></span>
             </a>)}
@@ -189,7 +189,7 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
       {sections.map(({ id }) => id === 'calendario'
         ? <div key={id} id="calendario" className="scroll-mt-20"><CalendarSection /></div>
         : id === 'biblioteca'
-          ? <div key={id} id="biblioteca" className="scroll-mt-20"><ResourcesSection /></div>
+          ? <div key={id} id="biblioteca" className="scroll-mt-20 space-y-3"><ResourcesSection /><a href="/?biblioteca=1" className="inline-flex min-h-11 items-center font-bold text-[#17623F] underline-offset-2 hover:underline">Abrir la biblioteca completa →</a></div>
           : <section key={id} aria-labelledby="semestres" className="space-y-4">
             <h2 id="semestres" className={h2}>La carrera, semestre a semestre</h2>
             <ol className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">

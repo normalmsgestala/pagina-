@@ -6,6 +6,49 @@ export type RepoStatus = 'pendiente' | 'acomodado' | 'descartado';
 export interface RepoFile {
   id: string; userId: number; username: string; fullName: string; team: string; name: string; mime: string;
   size: number; note: string; status: RepoStatus; adminNote: string; createdAt: string; updatedAt: string | null;
+  ficha?: Ficha | null;
+}
+export interface Ficha {
+  tipo: 'documento' | 'fuente' | 'evidencia'; titulo: string; autores: string; anio: string; asignatura: string;
+  equipo: string; semestre: string; resumen: string; licencia: string; publicar: boolean;
+}
+export const ASIGNATURAS = ['Mecánica', 'Álgebra para Física', 'Didáctica de las Ciencias Experimentales', 'Tecnologías y Pedagogías Emergentes'];
+export const EQUIPOS = ['Equipo 1 · La Montaña Rusa', 'Equipo 2 · Sillas Voladoras', 'Equipo 3 · El Barco de Vaivén', 'Equipo 4 · El Reloj Ecuatorial', 'Equipo 5 · Carritos Chocones', 'Todo el grupo'];
+export const SEMESTRES = ['1.er semestre 2026', '2.º semestre 2027', '3.er semestre 2027', '4.º semestre 2028', '5.º semestre 2028', '6.º semestre 2029', '7.º semestre 2029', '8.º semestre 2030'];
+
+/** Formulario del administrador: la ficha con la que el archivo aparece en la Biblioteca. */
+function FichaForm({ f, onSaved, onCancel }: { f: RepoFile; onSaved: () => void; onCancel: () => void }) {
+  const base: Ficha = f.ficha ?? {
+    tipo: /^image\/|^video\//.test(f.mime) ? 'evidencia' : 'documento', titulo: f.name.replace(/\.[^.]+$/, ''), autores: f.fullName || '',
+    anio: (f.createdAt || '').slice(0, 4), asignatura: '', equipo: '', semestre: SEMESTRES[0], resumen: f.note || '', licencia: '', publicar: true,
+  };
+  const [d, setD] = useState<Ficha>(base);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const set = (k: keyof Ficha) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setD({ ...d, [k]: k === 'publicar' ? (e.target as HTMLInputElement).checked : e.target.value });
+  const cls = 'mt-1 w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-sm';
+  return <form className="mt-3 grid w-full gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:grid-cols-2" onSubmit={async e => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try { await api('repo/files/' + f.id, { method: 'PATCH', body: { ficha: d } }); onSaved(); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+  }}>
+    <p className="text-sm font-bold text-emerald-900 sm:col-span-2">Ficha para la Biblioteca</p>
+    <label className="text-xs font-semibold">Tipo<select className={cls} value={d.tipo} onChange={set('tipo')}><option value="documento">Documentación</option><option value="fuente">Fuente bibliográfica</option><option value="evidencia">Evidencia</option></select></label>
+    <label className="text-xs font-semibold">Año<input className={cls} inputMode="numeric" maxLength={4} value={d.anio} onChange={set('anio')} /></label>
+    <label className="text-xs font-semibold sm:col-span-2">Título *<input className={cls} required maxLength={300} value={d.titulo} onChange={set('titulo')} /></label>
+    <label className="text-xs font-semibold sm:col-span-2">Autor o autores * <span className="font-normal text-stone-500">(APA: Apellido, N. N., y Apellido, N.)</span><input className={cls} required maxLength={300} value={d.autores} onChange={set('autores')} /></label>
+    <label className="text-xs font-semibold">Asignatura<input className={cls} list="leaf-asignaturas" value={d.asignatura} onChange={set('asignatura')} /></label>
+    <label className="text-xs font-semibold">Atracción o equipo<input className={cls} list="leaf-equipos" value={d.equipo} onChange={set('equipo')} /></label>
+    <label className="text-xs font-semibold">Semestre y año<select className={cls} value={d.semestre} onChange={set('semestre')}>{SEMESTRES.map(x => <option key={x}>{x}</option>)}</select></label>
+    <label className="text-xs font-semibold">Licencia <span className="font-normal text-stone-500">(opcional)</span><input className={cls} maxLength={120} value={d.licencia} onChange={set('licencia')} placeholder="Ej. CC BY 4.0" /></label>
+    <label className="text-xs font-semibold sm:col-span-2">Resumen corto<textarea className={cls} rows={2} maxLength={800} value={d.resumen} onChange={set('resumen')} /></label>
+    <datalist id="leaf-asignaturas">{ASIGNATURAS.map(x => <option key={x} value={x} />)}</datalist>
+    <datalist id="leaf-equipos">{EQUIPOS.map(x => <option key={x} value={x} />)}</datalist>
+    <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2"><input type="checkbox" checked={d.publicar} onChange={set('publicar')} className="h-4 w-4 accent-emerald-700" /> Publicar en la Biblioteca (cualquiera podrá verlo y descargarlo)</label>
+    {err && <p className="text-sm text-red-700 sm:col-span-2">{err}</p>}
+    <div className="flex gap-2 sm:col-span-2">
+      <button disabled={busy} className="rounded-full bg-emerald-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Guardando…' : 'Guardar ficha'}</button>
+      <button type="button" onClick={onCancel} className="rounded-full border border-stone-300 px-4 py-2 text-sm">Cancelar</button>
+    </div>
+  </form>;
 }
 interface Person { id: number; name: string; username: string; role: string; files: number; bytes: number; pending: number; organized: number; last: string | null }
 interface Progress {
@@ -56,6 +99,7 @@ function uploadFile(file: File, note: string, onProgress: (loaded: number) => vo
 
 function FileRow({ f, me, onChanged, showOwner }: { f: RepoFile; me: User; onChanged: () => void; showOwner?: boolean }) {
   const [busy, setBusy] = useState(false);
+  const [ficha, setFicha] = useState(false);
   const [msg, setMsg] = useState('');
   const isAdmin = me.role === 'admin';
   const canDelete = isAdmin || (f.userId === me.id && f.status === 'pendiente');
@@ -74,6 +118,7 @@ function FileRow({ f, me, onChanged, showOwner }: { f: RepoFile; me: User; onCha
       </p>
       {f.note && <p className="mt-1 text-xs text-stone-700">“{f.note}”</p>}
       {f.adminNote && <p className="mt-1 text-xs text-emerald-800">Nota del administrador: {f.adminNote}</p>}
+      {f.ficha?.publicar && <p className="mt-1 text-xs font-semibold text-emerald-800">📚 En la Biblioteca como «{f.ficha.titulo}»</p>}
       {msg && <p className="mt-1 text-xs text-red-700">{msg}</p>}
     </div>
     <div className="flex flex-wrap items-center gap-1.5">
@@ -85,10 +130,12 @@ function FileRow({ f, me, onChanged, showOwner }: { f: RepoFile; me: User; onCha
         className="rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs">
         <option value="pendiente">Por acomodar</option><option value="acomodado">Acomodado</option><option value="descartado">No se usará</option>
       </select>}
+      {isAdmin && f.status !== 'descartado' && <button type="button" onClick={() => setFicha(x => !x)} className="rounded-full border border-emerald-300 px-2.5 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-50">{f.ficha ? 'Editar ficha' : 'Ficha para la Biblioteca'}</button>}
       {canDelete && <button disabled={busy} title="Borrar" className="rounded-full p-1.5 text-red-700 hover:bg-red-50"
         onClick={() => { if (window.confirm(`¿Borrar «${f.name}»? No se puede recuperar.`)) act(() => api('repo/files/' + f.id, { method: 'DELETE' })); }}>
         {busy ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}</button>}
     </div>
+    {ficha && <FichaForm f={f} onCancel={() => setFicha(false)} onSaved={() => { setFicha(false); onChanged(); }} />}
   </li>;
 }
 

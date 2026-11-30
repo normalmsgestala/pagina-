@@ -1041,14 +1041,48 @@ async function ensureRepoSchema(db: DB) {
     db.prepare(`CREATE TABLE IF NOT EXISTS repo_chunks (file_id TEXT NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (file_id, idx))`),
     db.prepare(`CREATE INDEX IF NOT EXISTS repo_files_user ON repo_files (user_id, created_at)`),
   ]);
+  // ficha de la Biblioteca (columna agregada después; si ya existe, SQLite avisa y se ignora)
+  try { await db.prepare(`ALTER TABLE repo_files ADD COLUMN ficha TEXT DEFAULT ''`).run(); } catch { /* ya existe */ }
   repoReady = true;
 }
 
 const repoOut = (r: Row) => ({
   id: r.id, userId: r.user_id, username: r.username, fullName: r.full_name, team: r.team, name: r.name,
   mime: r.mime, size: r.size, note: r.note, status: r.status, adminNote: r.admin_note,
-  createdAt: r.created_at, updatedAt: r.updated_at, storage: r.storage,
+  createdAt: r.created_at, updatedAt: r.updated_at, storage: r.storage, ficha: parseFicha(r.ficha),
 });
+
+/** Ficha bibliográfica que llena el administrador al acomodar un archivo; con `publicar` aparece en la Biblioteca. */
+export interface Ficha {
+  tipo: 'documento' | 'fuente' | 'evidencia'; titulo: string; autores: string; anio: string; asignatura: string;
+  equipo: string; semestre: string; resumen: string; licencia: string; publicar: boolean;
+}
+function parseFicha(raw: unknown): Ficha | null {
+  if (!raw || typeof raw !== 'string') return null;
+  try { return cleanFicha(JSON.parse(raw)); } catch { return null; }
+}
+function cleanFicha(v: unknown): Ficha {
+  const o = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Row;
+  const t = (k: string, n: number) => String(o[k] ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  const tipo = ['documento', 'fuente', 'evidencia'].includes(o.tipo) ? o.tipo : 'documento';
+  return {
+    tipo, titulo: t('titulo', 300), autores: t('autores', 300), anio: t('anio', 4).replace(/\D/g, ''), asignatura: t('asignatura', 120),
+    equipo: t('equipo', 120), semestre: t('semestre', 60), resumen: t('resumen', 800), licencia: t('licencia', 120), publicar: o.publicar === true,
+  };
+}
+const publicada = (f: Row) => f.status === 'acomodado' && !!parseFicha(f.ficha)?.publicar;
+
+async function serveRepoFile(env: Env, db: DB, f: Row, u: URL, isPublic: boolean) {
+  const data = await repoRead(env, db, f);
+  // nunca se abre HTML ni SVG dentro de la página: se descarga (evita que un archivo ejecute código con tu sesión)
+  const inline = u.searchParams.get('ver') === '1' && INLINE_MIME.test(f.mime || '');
+  return new Response(data as unknown as BodyInit, { headers: {
+    'content-type': inline ? f.mime : 'application/octet-stream',
+    'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+    'x-content-type-options': 'nosniff', 'content-security-policy': 'sandbox',
+    'cache-control': isPublic ? 'public, max-age=600' : 'private, no-store',
+  } });
+}
 
 function cleanFileName(raw: string) {
   let n = raw;
@@ -1110,8 +1144,18 @@ export function makeZip(files: { name: string; data: Uint8Array }[]): Uint8Array
 }
 
 async function repoRoutes(req: Request, env: Env, db: DB, s: Session | null, p: string[], u: URL): Promise<Response> {
-  const ss = need(s);
   await ensureRepoSchema(db);
+  // ----- Biblioteca pública: lo acomodado con ficha publicada (no requiere sesión) -----
+  if (p[0] === 'biblioteca' && !p[1] && req.method === 'GET') {
+    const rows = await db.prepare(`SELECT * FROM repo_files WHERE status = 'acomodado' AND ficha LIKE '%"publicar":true%' ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 1000`).all();
+    const items = (rows.results || []).filter(publicada).map(r => ({ id: r.id, name: r.name, mime: r.mime, size: r.size, ficha: parseFicha(r.ficha), createdAt: r.created_at, updatedAt: r.updated_at }));
+    return json({ items });
+  }
+  if (p[0] === 'files' && p[1] && p[2] === 'download' && req.method === 'GET') {
+    const f = await db.prepare('SELECT * FROM repo_files WHERE id = ?').bind(p[1]).first();
+    if (f && publicada(f)) return await serveRepoFile(env, db, f, u, true);
+  }
+  const ss = need(s);
   const m = req.method;
   const isAdmin = ss.user.role === 'admin';
   const canSeeAll = isApprover(ss.user.role) || ss.user.role === 'maestro';
@@ -1227,25 +1271,26 @@ async function repoRoutes(req: Request, env: Env, db: DB, s: Session | null, p: 
     const own = f.user_id === ss.user.id;
     if (!own && !canSeeAll) throw new HttpError(403, 'No tienes permiso para este archivo');
 
-    if (action === 'download' && m === 'GET') {
-      const data = await repoRead(env, db, f);
-      // nunca se abre HTML ni SVG dentro de la página: se descarga (evita que un archivo ejecute código con tu sesión)
-      const inline = u.searchParams.get('ver') === '1' && INLINE_MIME.test(f.mime || '');
-      return new Response(data as unknown as BodyInit, { headers: {
-        'content-type': inline ? f.mime : 'application/octet-stream',
-        'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
-        'x-content-type-options': 'nosniff', 'content-security-policy': 'sandbox', 'cache-control': 'private, no-store',
-      } });
-    }
+    if (action === 'download' && m === 'GET') return await serveRepoFile(env, db, f, u, false);
     if (!action && m === 'PATCH') {
       if (!isAdmin) throw new HttpError(403, 'Solo el administrador cambia el estado de los archivos');
       const b = await body(req);
       const status = str(b.status, 20, 'estado') || f.status;
       if (!REPO_STATUS.includes(status)) throw new HttpError(400, 'Estado no válido');
       const note = b.adminNote === undefined ? f.admin_note : str(b.adminNote, 500, 'nota');
-      await db.prepare(`UPDATE repo_files SET status = ?, admin_note = ?, updated_at = datetime('now') WHERE id = ?`).bind(status, note, id).run();
-      await log(db, ss, 'repositorio_estado', `${f.name}: ${status}`);
-      return json({ file: repoOut({ ...f, status, admin_note: note }) });
+      let ficha = f.ficha || '';
+      let st = status;
+      if (b.ficha !== undefined) {
+        const fc = cleanFicha(b.ficha);
+        if (fc.publicar) {
+          if (!fc.titulo || !fc.autores) throw new HttpError(400, 'Para publicar en la Biblioteca escribe al menos el título y el autor');
+          st = 'acomodado'; // publicar implica que ya se acomodó
+        }
+        ficha = JSON.stringify(fc);
+      }
+      await db.prepare(`UPDATE repo_files SET status = ?, admin_note = ?, ficha = ?, updated_at = datetime('now') WHERE id = ?`).bind(st, note, ficha, id).run();
+      await log(db, ss, b.ficha !== undefined ? 'repositorio_ficha' : 'repositorio_estado', `${f.name}: ${st}${b.ficha !== undefined && parseFicha(ficha)?.publicar ? ' · en la Biblioteca' : ''}`);
+      return json({ file: repoOut({ ...f, status: st, admin_note: note, ficha }) });
     }
     if (!action && m === 'DELETE') {
       if (!isAdmin && !(own && f.status === 'pendiente')) throw new HttpError(403, 'Solo puedes borrar tus archivos que todavía no se acomodan');

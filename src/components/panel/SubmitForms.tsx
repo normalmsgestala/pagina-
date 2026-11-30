@@ -87,7 +87,9 @@ function FormFor({ kind, user, onDone }: { kind: FormKind; user: User; onDone: (
     try {
       let r: { status: string };
       if (kind === 'calendario') {
-        r = await api('calendar', { body: { date: v('date'), title: v('title'), description: v('description'), mediaUrls: v('links') } });
+        // la hora y el lugar viajan al inicio de la descripción («09:00 · Lugar: Auditorio · …»); el calendario los separa al mostrarla
+        const description = [v('time'), v('place').trim() && 'Lugar: ' + v('place').trim().replace(/·/g, '-'), v('description').trim()].filter(Boolean).join(' · ');
+        r = await api('calendar', { body: { date: v('date'), title: v('title'), description, mediaUrls: v('links') } });
       } else {
         const lines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
         const data: Record<string, unknown> = { ...f };
@@ -120,6 +122,7 @@ function FormFor({ kind, user, onDone }: { kind: FormKind; user: User; onDone: (
       <Field label="Duración aproximada"><input value={v('duration')} onChange={set('duration')} className={input} placeholder="Ej. 15 min" /></Field>
       <Field label="Participantes *" wide><input required value={v('participants')} onChange={set('participants')} className={input} placeholder="Nombres de quienes participan" /></Field>
       <Field label="Descripción *" hint="Propósito del episodio y de qué se habla." wide><textarea required rows={4} value={v('summary')} onChange={set('summary')} className={input} /></Field>
+      <Field label="Minutos clave (opcional)" hint="Uno por renglón: minuto y de qué se habla. Ej. 03:15 Ejemplo con un simulador" wide><textarea rows={4} value={v('keyMoments')} onChange={set('keyMoments')} className={input} placeholder={'00:00 Apertura: de qué trata el episodio\n04:30 Idea principal\n12:10 Cierre y para qué le sirve al docente'} /></Field>
       <Field label="Fuentes consultadas (opcional)" wide><textarea rows={3} value={v('sources')} onChange={set('sources')} className={input} /></Field>
     </div>}
 
@@ -162,6 +165,8 @@ function FormFor({ kind, user, onDone }: { kind: FormKind; user: User; onDone: (
     {kind === 'calendario' && <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Fecha *"><input required type="date" value={v('date')} onChange={set('date')} className={input} /></Field>
       <Field label="Nombre de la actividad *"><input required maxLength={200} value={v('title')} onChange={set('title')} className={input} placeholder="Ej. Presentación del proyecto" /></Field>
+      <Field label="Hora (opcional)"><input type="time" value={v('time')} onChange={set('time')} className={input} /></Field>
+      <Field label="Lugar (opcional)"><input maxLength={120} value={v('place')} onChange={set('place')} className={input} placeholder="Ej. Auditorio de la Normal" /></Field>
       <Field label="Descripción" wide><textarea rows={3} value={v('description')} onChange={set('description')} className={input} /></Field>
       <Field label="Enlaces de fotos o videos" hint="Uno por línea." wide><textarea rows={3} value={v('links')} onChange={set('links')} className={input} placeholder="https://..." /></Field>
     </div>}

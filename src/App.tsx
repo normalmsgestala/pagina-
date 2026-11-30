@@ -36,7 +36,8 @@ export default function App() {
 
   // Navigation state:
   // view: 'home' | 'semester' | 'module'
-  const [view, setView] = useState<'home' | 'semester' | 'module'>('home');
+  const startInPark = new URLSearchParams(window.location.search).get('parque') === '1';
+  const [view, setView] = useState<'home' | 'semester' | 'module'>(startInPark ? 'semester' : 'home');
   const [activeSemesterNum, setActiveSemesterNum] = useState<number>(1);
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
 
@@ -72,19 +73,14 @@ export default function App() {
   };
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const scrollHome = (id: string) => () => {
-    setMenuOpen(false);
-    goToHome();
-    setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }), 60);
-  };
   const navItems: NavItem[] = [
     { label: 'Inicio', active: view === 'home', onClick: () => { setMenuOpen(false); goToHome(); } },
     { label: 'Parque', active: view !== 'home' && activeSemesterNum === 1, onClick: () => { setMenuOpen(false); goToSemester(1); } },
     { label: 'Módulos', href: '/modulos' },
     { label: 'Artículos', href: '/?articles=1' },
     { label: 'Podcast', href: '/?podcast=1' },
-    { label: 'Calendario', onClick: scrollHome('calendario') },
-    { label: 'Biblioteca', onClick: scrollHome('biblioteca') },
+    { label: 'Calendario', href: '/?calendario=1' },
+    { label: 'Biblioteca', href: '/?biblioteca=1' },
   ];
 
   const goToSemester = (semNum: number) => {

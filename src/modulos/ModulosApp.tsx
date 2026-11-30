@@ -7,10 +7,12 @@ import { estadoFases, porcentaje, puedeCertificado, progresoVacio, sesionEvidenc
 import { SIMULADORES } from './simuladores';
 import { Tarjeta, Titulo, BotonP, Barra, Campo, inputCls, Seguridad, fechaCorta, comprimirImagen } from './ui';
 import { PanelDocente } from './PanelDocente';
+import { SiteHeader, SiteFooter, Breadcrumb } from '../components/SiteHeader';
+import { TarjetaModulo, ContinuaDonde, ResumenModulo, vista as vistaModulo } from './Camino';
+import { ultimaActividad } from './progreso';
 
 const BASE = import.meta.env.BASE_URL;
 export const archivoPublico = (m: Modulo, a: string) => `${BASE}modulos/${m.id}/${a}`;
-const HOME = BASE;
 
 // ---------------- Rutas con # ----------------
 function useRuta(): [string[], (r: string) => void] {
@@ -42,31 +44,26 @@ export default function ModulosApp() {
     vista = !m ? <p>No encontré ese tema.</p> : <Tema m={m} usuario={usuario} sub={b} n={c ? Number(c) : undefined} ir={ir} />;
   } else vista = <Catalogo usuario={usuario} ir={ir} />;
 
+  const derecha = usuario ? (
+    <span className="flex items-center gap-1 text-sm font-semibold">
+      {usuario.staff && <a href="#/docente" className="hidden min-h-11 items-center rounded-full px-3 text-[#17623F] hover:bg-[#E6F2EB] sm:inline-flex">Panel docente</a>}
+      <a href="#/cuenta" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#E6F2EB] px-3.5 text-[#17623F]" title="Mi cuenta">
+        <span aria-hidden="true">●</span><span className="max-w-28 truncate">{usuario.nombre.split(' ')[0]}</span>
+      </a>
+      <button className="inline-flex min-h-11 items-center rounded-full px-3 text-[#3E4C59] hover:text-[#17623F]" onClick={async () => { await api.salir(); setUsuario(null); ir(''); }}>Salir</button>
+    </span>
+  ) : <a href="#/" className="inline-flex min-h-11 items-center rounded-full bg-[#E6F2EB] px-4 text-sm font-semibold text-[#17623F]">Entrar</a>;
+
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 flex flex-col font-sans antialiased">
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200/80 print:hidden">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <a href={HOME} className="text-sm font-bold font-display text-stone-900 hover:text-amber-900 shrink-0">Campus LEAF</a>
-            <span className="text-stone-300">/</span>
-            <a href="#/" className="text-sm font-semibold text-amber-800 truncate">Módulos de aprendizaje</a>
-          </div>
-          {usuario && (
-            <nav className="flex items-center gap-3 text-xs font-medium text-stone-600">
-              {usuario.staff && <a href="#/docente" className="hover:text-amber-800">Panel docente</a>}
-              <a href="#/cuenta" className="hover:text-amber-800 hidden sm:inline">{usuario.nombre.split(' ')[0]}</a>
-              <button className="hover:text-amber-800 cursor-pointer" onClick={async () => { await api.salir(); setUsuario(null); ir(''); }}>Salir</button>
-            </nav>
-          )}
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#F3F5F2] text-[#1F2933] flex flex-col font-sans antialiased">
+      <SiteHeader active="modulos" right={derecha} />
       {demo && (
         <div className="bg-sky-50 border-b border-sky-200 text-sky-900 text-xs text-center px-3 py-1.5 print:hidden">
           Modo demostración: no hay servidor conectado, así que los datos solo se guardan en este navegador. En Cloudflare se guardan en la base de datos.
         </div>
       )}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">{vista}</main>
-      <footer className="text-center text-xs text-stone-500 py-6 print:hidden">Campus LEAF · Módulos de aprendizaje autodidactas</footer>
+      <main id="contenido" className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10">{vista}</main>
+      <SiteFooter />
     </div>
   );
 }
@@ -78,18 +75,21 @@ function Bienvenida({ irRegistro, onOk }: { irRegistro: () => void; onOk: (u: Us
   return (
     <div className="grid md:grid-cols-2 gap-8 items-start">
       <div className="space-y-4">
-        <div className="text-xs font-semibold text-amber-800 uppercase tracking-wider font-mono">Cursos autodidactas · Proyectos STEAM</div>
-        <h1 className="text-3xl sm:text-5xl font-bold font-display tracking-tight leading-tight">Módulos de aprendizaje</h1>
-        <p className="text-stone-600 text-lg leading-relaxed">Aprende a tu ritmo con proyectos de 5 fases. Cada fase tiene sesiones, fichas de trabajo, simuladores y un repaso. Al terminar recibes tu certificado.</p>
-        <div className="space-y-3 pt-2">
-          {MODULOS.map((m) => (
-            <div key={m.id} className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
-              <div className="text-xs text-amber-900 font-semibold">{m.materia} · {m.grado}</div>
-              <div className="font-display font-bold text-lg">{m.titulo}</div>
-              <div className="text-sm text-stone-700">{m.preguntaCentral}</div>
-            </div>
-          ))}
-        </div>
+        <Breadcrumb here="Módulos" />
+        <h1 className="font-display text-4xl font-bold leading-tight text-[#17623F] sm:text-[44px]">Módulos de aprendizaje</h1>
+        <p className="text-[17px] leading-relaxed text-[#3E4C59]">Proyectos de Física para 2.º de secundaria. Cada módulo es un camino de 5 fases; en cada sesión lees, practicas, haces tu ficha y subes la foto de tu trabajo. Al terminar recibes tu constancia.</p>
+        <ul className="space-y-3 pt-2">
+          {MODULOS.map((m) => { const v = vistaModulo(m); return (
+            <li key={m.id} className="overflow-hidden rounded-2xl border border-[#DDE3DC] bg-white">
+              <div className="h-1.5" style={{ background: v.color }} />
+              <div className="p-4">
+                <div className="text-xs font-bold uppercase tracking-[.08em]" style={{ color: v.color }}>{v.area}</div>
+                <div className="font-display text-lg font-bold">{m.titulo}</div>
+                <div className="text-sm text-[#3E4C59]">{m.preguntaCentral}</div>
+              </div>
+            </li>
+          ); })}
+        </ul>
       </div>
       <Tarjeta className="space-y-4">
         <Titulo sub="Si ya tienes tu usuario, escribe tu correo y contraseña.">Entrar</Titulo>
@@ -138,7 +138,7 @@ function FormRegistro({ onOk }: { onOk: (u: Usuario) => void }) {
         <Campo label="Contraseña"><input className={inputCls} type="password" required value={d.password} onChange={set('password')} autoComplete="new-password" /></Campo>
         <Campo label="Repite tu contraseña"><input className={inputCls} type="password" required value={pass2} onChange={(e) => setPass2(e.target.value)} autoComplete="new-password" /></Campo>
         <label className="sm:col-span-2 flex gap-2 items-start text-sm text-stone-700">
-          <input type="checkbox" className="mt-1 accent-amber-700" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} required />
+          <input type="checkbox" className="mt-1 accent-[#17623F]" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} required />
           <span>Acepto que mis datos y mi avance se usen solo para dar seguimiento a mi aprendizaje en estos módulos. {d.edad < 18 && 'Como soy menor de edad, mi mamá, papá o tutor sabe que me registro.'}</span>
         </label>
         {err && <p className="sm:col-span-2 text-sm text-red-700">{err}</p>}
@@ -175,29 +175,31 @@ function Cuenta({ usuario }: { usuario: Usuario }) {
 // ---------------- Catálogo ----------------
 function Catalogo({ usuario, ir }: { usuario: Usuario; ir: (r: string) => void }) {
   const [prog, setProg] = useState<Record<string, ProgresoModulo>>({});
-  useEffect(() => { MODULOS.forEach(async (m) => { const p = await api.progreso(m.id); setProg((x) => ({ ...x, [m.id]: p })); }); }, []);
+  const [sel, setSel] = useState<string | null>(null);
+  useEffect(() => { MODULOS.forEach(async (m) => { const p = await api.progreso(m.id).catch(() => progresoVacio()); setProg((x) => ({ ...x, [m.id]: p })); }); }, []);
+  // «Continúa donde ibas»: el módulo empezado y sin terminar con la actividad más reciente
+  const reciente = MODULOS.filter((m) => prog[m.id] && porcentaje(m, prog[m.id]) > 0 && !puedeCertificado(m, prog[m.id]).ok && !prog[m.id].certificado)
+    .sort((a, b) => ultimaActividad(prog[b.id]).localeCompare(ultimaActividad(prog[a.id])))[0];
+  const elegido = MODULOS.find((m) => m.id === sel) ?? reciente ?? MODULOS[0];
   return (
-    <div className="space-y-8">
-      <div className="space-y-2">
-        <div className="text-xs font-semibold text-amber-800 uppercase tracking-wider font-mono">Hola, {usuario.nombre.split(' ')[0]}</div>
-        <h1 className="text-3xl sm:text-4xl font-bold font-display tracking-tight">Módulos de aprendizaje</h1>
-        <p className="text-stone-600">Elige un tema. Avanzas fase por fase; para abrir la siguiente necesitas terminar sus sesiones y sacar al menos 80 % en el repaso.</p>
+    <div className="space-y-7">
+      <div className="flex flex-col gap-2.5">
+        <Breadcrumb here="Módulos" />
+        <h1 className="font-display text-4xl font-bold leading-tight text-[#17623F] sm:text-[44px]">Módulos de aprendizaje</h1>
+        <p className="max-w-3xl text-[17px] leading-relaxed text-[#3E4C59]">Hola, {usuario.nombre.split(' ')[0]}. Proyectos de Física para 2.º de secundaria. Cada módulo es un camino de fases; en cada sesión lees, practicas, haces tu ficha y subes la foto de tu trabajo.</p>
       </div>
-      <div className="grid sm:grid-cols-2 gap-5">
-        {MODULOS.map((m) => {
-          const p = prog[m.id]; const pct = p ? porcentaje(m, p) : 0;
-          return (
-            <Tarjeta key={m.id} className="space-y-3 flex flex-col">
-              <div className="text-xs font-semibold text-amber-900">{m.materia} · {m.grado}</div>
-              <h3 className="text-xl font-bold font-display">{m.titulo}</h3>
-              <p className="text-stone-700 text-sm flex-1">{m.preguntaCentral}</p>
-              <div className="text-xs text-stone-500">{m.duracion}</div>
-              <div className="flex items-center gap-3"><Barra valor={pct} className="flex-1" /><span className="text-sm font-semibold w-10 text-right">{pct}%</span></div>
-              <BotonP onClick={() => ir(`tema/${m.id}`)}>{pct > 0 ? 'Continuar' : 'Empezar'}</BotonP>
-            </Tarjeta>
-          );
-        })}
-      </div>
+      {reciente && <ContinuaDonde m={reciente} p={prog[reciente.id]} ir={ir} />}
+      <section aria-labelledby="catalogo" className="space-y-3.5">
+        <h2 id="catalogo" className="font-display text-[28px] font-bold text-[#17623F]">Los {MODULOS.length} módulos</h2>
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+          {MODULOS.map((m) => <TarjetaModulo key={m.id} m={m} p={prog[m.id]} activo={m.id === elegido.id} onClick={() => { setSel(m.id); setTimeout(() => document.getElementById('modulo-elegido')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); }} />)}
+        </div>
+      </section>
+      <section id="modulo-elegido" aria-label="Módulo seleccionado" className="scroll-mt-20">
+        <Tarjeta className="sm:p-7">
+          {prog[elegido.id] ? <ResumenModulo key={elegido.id} m={elegido} p={prog[elegido.id]} ir={ir} /> : <p className="text-[#5B6670]">Cargando tu avance…</p>}
+        </Tarjeta>
+      </section>
     </div>
   );
 }
@@ -235,74 +237,29 @@ function Bloqueada({ m, fase }: { m: Modulo; fase: Fase }) {
     <Tarjeta className="max-w-xl space-y-3">
       <Titulo>🔒 La fase {fase.numero} todavía está cerrada</Titulo>
       <p className="text-stone-700">Primero termina las sesiones de la fase anterior y saca al menos 80 % en su repaso.</p>
-      <a className="text-amber-800 font-semibold" href={`#/tema/${m.id}`}>← Volver al tema</a>
+      <a className="text-[#17623F] font-semibold" href={`#/tema/${m.id}`}>← Volver al tema</a>
     </Tarjeta>
   );
 }
 
 function PortadaTema({ m, p, ir }: { m: Modulo; p: ProgresoModulo; ir: (r: string) => void }) {
-  const fases = estadoFases(m, p);
   const pct = porcentaje(m, p);
   const cert = puedeCertificado(m, p);
-  const [abierta, setAbierta] = useState<number | null>(null);
   return (
     <div className="space-y-8">
-      <section className="rounded-3xl bg-[#0b1023] text-white p-6 sm:p-10 space-y-4 relative overflow-hidden">
-        <div className="text-xs font-semibold text-amber-300 uppercase tracking-wider font-mono">{m.materia} · {m.grado} · {m.campo}</div>
-        <h1 className="text-3xl sm:text-5xl font-bold font-display tracking-tight leading-tight">{m.titulo}</h1>
-        <p className="text-lg text-indigo-100">{m.subtitulo}</p>
-        <div className="rounded-2xl bg-white/10 border border-white/20 p-4">
-          <div className="text-xs uppercase tracking-wider text-amber-300 font-semibold">Pregunta central</div>
-          <p className="text-xl sm:text-2xl font-display font-semibold">{m.preguntaCentral}</p>
-        </div>
-        <div className="flex items-center gap-3 max-w-md"><Barra valor={pct} className="flex-1 bg-white/20" /><span className="font-semibold">{pct}%</span></div>
-      </section>
+      <nav aria-label="Ruta" className="text-sm text-[#5B6670]"><a href="/" className="text-[#17623F] hover:underline">Inicio</a> › <a href="#/" className="text-[#17623F] hover:underline">Módulos</a> › {vistaModulo(m).corto}</nav>
+      <Tarjeta className="sm:p-7"><ResumenModulo m={m} p={p} ir={ir} titulo="h1" /></Tarjeta>
+
+      <div className="rounded-2xl border border-[#DDE3DC] bg-white p-5">
+        <div className="text-xs font-bold uppercase tracking-[.1em] text-[#B4530F]">Pregunta central</div>
+        <p className="mt-1 font-display text-xl font-semibold sm:text-2xl">{m.preguntaCentral}</p>
+        <div className="mt-3 flex max-w-md items-center gap-3"><Barra valor={pct} className="flex-1" /><span className="text-sm font-semibold">{pct}% del módulo</span></div>
+      </div>
 
       <Tarjeta className="space-y-3">
         <Titulo>La situación</Titulo>
         {m.situacion.map((t, i) => <p key={i} className="text-stone-700 leading-relaxed">{t}</p>)}
       </Tarjeta>
-
-      <section className="space-y-4">
-        <Titulo sub="Avanza en orden. Cada fase se abre cuando terminas la anterior.">Tu camino: 5 fases</Titulo>
-        <ol className="relative space-y-4 before:absolute before:left-5 before:top-2 before:bottom-2 before:w-0.5 before:bg-stone-200">
-          {m.fases.map((f, i) => {
-            const e = fases[i];
-            const icono = e.aprobada ? '✓' : e.abierta ? String(f.numero) : '🔒';
-            const ver = abierta === f.numero || (abierta === null && e.abierta && !e.aprobada);
-            return (
-              <li key={f.numero} className="relative pl-14">
-                <span className={`absolute left-0 top-1 w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm border-4 border-stone-50 ${e.aprobada ? 'bg-emerald-600 text-white' : e.abierta ? 'bg-amber-600 text-white' : 'bg-stone-300 text-stone-600'}`}>{icono}</span>
-                <div className={`rounded-2xl border p-4 ${e.abierta ? 'bg-white border-stone-200' : 'bg-stone-100 border-stone-200 opacity-75'}`}>
-                  <button className="w-full text-left cursor-pointer" onClick={() => setAbierta(ver ? -1 : f.numero)}>
-                    <div className="text-xs font-semibold text-amber-800">Fase {f.numero} · {f.nombre}</div>
-                    <div className="font-semibold text-stone-900">{f.nombreLargo}</div>
-                    <div className="text-xs text-stone-500 mt-1">{e.sesionesTerminadas} de {e.sesionesTotal} sesiones · Repaso: {e.repaso === null ? 'sin hacer' : `${Math.round(e.repaso * 100)}%`}{e.aprobada ? ' · Aprobada' : ''}</div>
-                  </button>
-                  {ver && e.abierta && (
-                    <div className="mt-3 space-y-2">
-                      {f.sesiones.map((s) => {
-                        const hecha = p.sesiones[s.numero]?.terminada;
-                        return (
-                          <a key={s.numero} href={`#/tema/${m.id}/sesion/${s.numero}`} className="flex items-center gap-3 rounded-xl border border-stone-200 px-3 py-2.5 hover:border-amber-500">
-                            <span className={`w-6 h-6 rounded-full text-xs flex items-center justify-center ${hecha ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-700'}`}>{hecha ? '✓' : s.numero}</span>
-                            <span className="flex-1 text-sm"><b>Sesión {s.numero}.</b> {s.titulo}</span>
-                            {s.simuladores?.length ? <span className="text-xs text-indigo-700">simulador</span> : null}
-                          </a>
-                        );
-                      })}
-                      <a href={`#/tema/${m.id}/repaso/${f.numero}`} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 border ${e.sesionesTerminadas === e.sesionesTotal ? 'border-amber-500 bg-amber-50' : 'border-dashed border-stone-300'}`}>
-                        <span className="w-6 h-6 rounded-full text-xs flex items-center justify-center bg-amber-600 text-white">?</span>
-                        <span className="flex-1 text-sm"><b>Repaso de la fase {f.numero}</b> {e.sesionesTerminadas < e.sesionesTotal && <span className="text-stone-500">(puedes practicar; cuenta para abrir la siguiente fase cuando termines las sesiones)</span>}</span>
-                      </a>
-                    </div>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
 
       <Tarjeta className="space-y-3">
         <Titulo sub="Las vas a responder a lo largo del proyecto.">Preguntas de investigación</Titulo>
@@ -333,8 +290,8 @@ function PortadaTema({ m, p, ir }: { m: Modulo; p: ProgresoModulo; ir: (r: strin
               <p className="text-sm text-stone-600">{r.descripcion}</p>
               {r.tipo === 'video'
                 ? <video controls preload="metadata" className="w-full rounded-xl bg-black" src={archivoPublico(m, r.archivo)} />
-                : r.tipo === 'enlace' ? <a className="text-amber-800 font-semibold text-sm" href={r.archivo} target="_blank" rel="noreferrer">Abrir enlace ↗</a>
-                : r.archivo ? <a className="text-amber-800 font-semibold text-sm" href={archivoPublico(m, r.archivo)} target="_blank" rel="noreferrer">Abrir PDF ↗</a> : null}
+                : r.tipo === 'enlace' ? <a className="text-[#17623F] font-semibold text-sm" href={r.archivo} target="_blank" rel="noreferrer">Abrir enlace ↗</a>
+                : r.archivo ? <a className="text-[#17623F] font-semibold text-sm" href={archivoPublico(m, r.archivo)} target="_blank" rel="noreferrer">Abrir PDF ↗</a> : null}
             </Tarjeta>
           ))}
         </div>
@@ -347,7 +304,7 @@ function PortadaTema({ m, p, ir }: { m: Modulo; p: ProgresoModulo; ir: (r: strin
         <ul className="list-disc pl-5 text-sm text-stone-700 space-y-1">{m.evaluacion.map((e) => <li key={e}>{e}</li>)}</ul>
       </Tarjeta>
 
-      <Tarjeta className="space-y-3 border-amber-300">
+      <Tarjeta className="space-y-3 border-[#FDDDC3]">
         <Titulo>Mi certificado</Titulo>
         {cert.ok || p.certificado
           ? <BotonP onClick={() => ir(`tema/${m.id}/certificado`)}>Ver mi certificado</BotonP>
@@ -389,20 +346,20 @@ function PaginaSesion({ m, fase, s, p, setP, ir }: { m: Modulo; fase: Fase; s: S
 
   return (
     <div className="space-y-6">
-      <a href={`#/tema/${m.id}`} className="text-sm text-amber-800 font-semibold">← {m.titulo}</a>
+      <a href={`#/tema/${m.id}`} className="text-sm text-[#17623F] font-semibold">← {m.titulo}</a>
       <div className="space-y-1">
-        <div className="text-xs font-semibold text-amber-800 uppercase tracking-wider font-mono">Fase {fase.numero} · {fase.nombre} · Sesión {s.numero}</div>
+        <div className="text-xs font-semibold text-[#17623F] uppercase tracking-wider font-mono">Fase {fase.numero} · {fase.nombre} · Sesión {s.numero}</div>
         <h1 className="text-3xl sm:text-4xl font-bold font-display tracking-tight">{s.titulo}</h1>
       </div>
 
       {s.seguridad && <Seguridad texto={s.seguridadTexto} />}
 
       <div className="grid md:grid-cols-3 gap-4">
-        <Tarjeta className="space-y-2"><div className="text-xs font-bold text-amber-800 uppercase">Inicio</div><p className="text-stone-800">{s.inicio}</p></Tarjeta>
-        <Tarjeta className="space-y-2"><div className="text-xs font-bold text-amber-800 uppercase">Desarrollo</div>
+        <Tarjeta className="space-y-2"><div className="text-xs font-bold text-[#17623F] uppercase">Inicio</div><p className="text-stone-800">{s.inicio}</p></Tarjeta>
+        <Tarjeta className="space-y-2"><div className="text-xs font-bold text-[#17623F] uppercase">Desarrollo</div>
           {s.desarrollo.length > 1 ? <ul className="space-y-1.5 text-stone-800 list-disc pl-4">{s.desarrollo.map((d) => <li key={d}>{d}</li>)}</ul> : <p className="text-stone-800">{s.desarrollo[0]}</p>}
         </Tarjeta>
-        <Tarjeta className="space-y-2"><div className="text-xs font-bold text-amber-800 uppercase">Cierre</div><p className="text-stone-800">{s.cierre}</p></Tarjeta>
+        <Tarjeta className="space-y-2"><div className="text-xs font-bold text-[#17623F] uppercase">Cierre</div><p className="text-stone-800">{s.cierre}</p></Tarjeta>
       </div>
 
       {s.aprendePDA && (
@@ -416,10 +373,10 @@ function PaginaSesion({ m, fase, s, p, setP, ir }: { m: Modulo; fase: Fase; s: S
         <Tarjeta className="space-y-2">
           <div className="font-semibold">Video: Leo y Clara, lo que los ojos no ven</div>
           <video controls preload="metadata" className="w-full rounded-xl bg-black" src={archivoPublico(m, 'Video_Leo_y_Clara.mp4')} />
-          <a className="text-sm text-amber-800 font-semibold" href={archivoPublico(m, 'Historieta_Leo_y_Clara.pdf')} target="_blank" rel="noreferrer">Descargar la historieta para pegar en tu libreta ↗</a>
+          <a className="text-sm text-[#17623F] font-semibold" href={archivoPublico(m, 'Historieta_Leo_y_Clara.pdf')} target="_blank" rel="noreferrer">Descargar la historieta para pegar en tu libreta ↗</a>
         </Tarjeta>
       )}
-      {m.id === 'explorando-el-universo' && s.numero === 8 && <a className="inline-block text-sm text-amber-800 font-semibold" href={archivoPublico(m, 'Instructivo_telescopio_casero.pdf')} target="_blank" rel="noreferrer">Abrir el instructivo del telescopio casero ↗</a>}
+      {m.id === 'explorando-el-universo' && s.numero === 8 && <a className="inline-block text-sm text-[#17623F] font-semibold" href={archivoPublico(m, 'Instructivo_telescopio_casero.pdf')} target="_blank" rel="noreferrer">Abrir el instructivo del telescopio casero ↗</a>}
 
       {(s.simuladores ?? []).map((id) => { const sim = SIMULADORES[id]; if (!sim) return null; const C = sim.Componente; return (
         <Tarjeta key={id} className="space-y-3 border-indigo-200">
@@ -434,12 +391,12 @@ function PaginaSesion({ m, fase, s, p, setP, ir }: { m: Modulo; fase: Fase; s: S
       <Tarjeta className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg font-bold font-display">Ficha {s.ficha.numero} · {s.ficha.titulo}</h3>
-          <a className="text-sm text-amber-800 font-semibold" href={archivoPublico(m, s.ficha.pdf)} target="_blank" rel="noreferrer">Descargar PDF para imprimir ↗</a>
+          <a className="text-sm text-[#17623F] font-semibold" href={archivoPublico(m, s.ficha.pdf)} target="_blank" rel="noreferrer">Descargar PDF para imprimir ↗</a>
         </div>
         <p className="text-sm text-stone-600">Puedes contestarla aquí (se guarda sola) o imprimirla, contestarla a mano y subir la foto abajo.</p>
         {s.ficha.instruccion && <p className="text-stone-800">{s.ficha.instruccion}</p>}
         {s.ficha.lectura && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 space-y-2">
+          <div className="rounded-xl bg-[#FFF4EA] border border-[#FDDDC3] p-4 space-y-2">
             {s.ficha.lectura.titulo && <div className="font-semibold">Lectura: {s.ficha.lectura.titulo}</div>}
             {s.ficha.lectura.parrafos.map((t, i) => <p key={i} className="text-stone-800 leading-relaxed">{t}</p>)}
             {s.ficha.lectura.fuente && <p className="text-xs text-stone-500 pt-1">Fuente: {s.ficha.lectura.fuente}</p>}
@@ -450,7 +407,7 @@ function PaginaSesion({ m, fase, s, p, setP, ir }: { m: Modulo; fase: Fase; s: S
             <div className="font-semibold text-sm">Marca cada actividad de tu plan cuando la termines:</div>
             {m.plan.map((x, i) => {
               const id = `plan${i + 1}`;
-              return <label key={id} className="flex gap-2 text-sm items-start"><input type="checkbox" className="mt-1 accent-amber-700" checked={resp[id] === 'sí'} onChange={(e) => cambiar(id, e.target.checked ? 'sí' : '')} /><span><b>Pregunta {i + 1}:</b> {x.que}</span></label>;
+              return <label key={id} className="flex gap-2 text-sm items-start"><input type="checkbox" className="mt-1 accent-[#17623F]" checked={resp[id] === 'sí'} onChange={(e) => cambiar(id, e.target.checked ? 'sí' : '')} /><span><b>Pregunta {i + 1}:</b> {x.que}</span></label>;
             })}
           </div>
         )}
@@ -461,7 +418,7 @@ function PaginaSesion({ m, fase, s, p, setP, ir }: { m: Modulo; fase: Fase; s: S
               {q.tipo === 'casillas' ? (
                 <div className="flex flex-wrap gap-3">{q.opciones!.map((o) => {
                   const sel = (resp[q.id] ?? '').split('|').filter(Boolean);
-                  return <label key={o} className="flex gap-1.5 text-sm items-center"><input type="checkbox" className="accent-amber-700" checked={sel.includes(o)} onChange={(e) => cambiar(q.id, (e.target.checked ? [...sel, o] : sel.filter((x) => x !== o)).join('|'))} />{o}</label>;
+                  return <label key={o} className="flex gap-1.5 text-sm items-center"><input type="checkbox" className="accent-[#17623F]" checked={sel.includes(o)} onChange={(e) => cambiar(q.id, (e.target.checked ? [...sel, o] : sel.filter((x) => x !== o)).join('|'))} />{o}</label>;
                 })}</div>
               ) : q.tipo === 'corta' || q.tipo === 'firma' ? (
                 <input className={inputCls} value={resp[q.id] ?? ''} onChange={(e) => cambiar(q.id, e.target.value)} placeholder={q.tipo === 'firma' ? 'Escribe tu nombre como firma' : ''} />
@@ -476,7 +433,7 @@ function PaginaSesion({ m, fase, s, p, setP, ir }: { m: Modulo; fase: Fase; s: S
 
       <SubirEntrega m={m} s={s} entregas={entregas} setP={setP} esFinal={esFinal} />
 
-      <div className="rounded-2xl p-5 flex flex-col sm:flex-row items-center justify-between gap-3 bg-stone-900 text-white">
+      <div className="rounded-2xl p-5 flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#17623F] text-white">
         <div className="text-sm">
           {prog?.terminada ? '✓ Ya terminaste esta sesión.' : listo ? '¿Terminaste el inicio, el desarrollo y el cierre?' : 'Para terminar, contesta al menos la mitad de tu ficha o sube la foto de tu ficha.'}
         </div>
@@ -571,8 +528,8 @@ function Repaso({ m, fase, p, setP, ir }: { m: Modulo; fase: Fase; p: ProgresoMo
   }
   return (
     <div className="max-w-2xl mx-auto space-y-4">
-      <a href={`#/tema/${m.id}`} className="text-sm text-amber-800 font-semibold">← {m.titulo}</a>
-      <div className="text-xs font-semibold text-amber-800 uppercase tracking-wider font-mono">Repaso · Fase {fase.numero} · {fase.nombre}</div>
+      <a href={`#/tema/${m.id}`} className="text-sm text-[#17623F] font-semibold">← {m.titulo}</a>
+      <div className="text-xs font-semibold text-[#17623F] uppercase tracking-wider font-mono">Repaso · Fase {fase.numero} · {fase.nombre}</div>
       {e.repaso !== null && <p className="text-sm text-stone-600">Tu mejor resultado: {Math.round(e.repaso * 100)}%</p>}
       <Barra valor={(i / preg.length) * 100} />
       <Tarjeta className="space-y-4">
@@ -580,7 +537,7 @@ function Repaso({ m, fase, p, setP, ir }: { m: Modulo; fase: Fase; p: ProgresoMo
         <h2 className="text-xl font-bold font-display">{q.texto}</h2>
         <div className="space-y-2">
           {q.opciones.map((o, k) => {
-            const estilo = sel === null ? 'border-stone-300 hover:border-amber-500' : k === q.correcta ? 'border-emerald-600 bg-emerald-50' : k === sel ? 'border-red-500 bg-red-50' : 'border-stone-200 opacity-60';
+            const estilo = sel === null ? 'border-stone-300 hover:border-[#E8731C]' : k === q.correcta ? 'border-emerald-600 bg-emerald-50' : k === sel ? 'border-red-500 bg-red-50' : 'border-stone-200 opacity-60';
             return <button key={k} disabled={sel !== null} onClick={() => { setSel(k); if (k === q.correcta) setOk(ok + 1); }} className={`w-full text-left rounded-xl border-2 px-4 py-3 cursor-pointer ${estilo}`}>{o}</button>;
           })}
         </div>
@@ -609,15 +566,15 @@ function Certificado({ m, usuario, p, setP }: { m: Modulo; usuario: Usuario; p: 
   return (
     <div className="space-y-4">
       <div className="flex gap-2 print:hidden">
-        <a href={`#/tema/${m.id}`} className="text-sm text-amber-800 font-semibold self-center flex-1">← {m.titulo}</a>
+        <a href={`#/tema/${m.id}`} className="text-sm text-[#17623F] font-semibold self-center flex-1">← {m.titulo}</a>
         <BotonP onClick={() => window.print()}>Descargar PDF</BotonP>
       </div>
       <p className="text-xs text-stone-500 print:hidden">Al presionar "Descargar PDF" elige "Guardar como PDF" y orientación horizontal.</p>
-      <div className="certificado bg-white aspect-[11/8.5] w-full border-[10px] border-double border-amber-700 p-6 sm:p-12 flex flex-col items-center justify-center text-center gap-2 sm:gap-4">
-        <div className="text-xs sm:text-sm tracking-[0.3em] uppercase text-amber-800 font-semibold">Campus LEAF · Módulos de aprendizaje</div>
+      <div className="certificado bg-white aspect-[11/8.5] w-full border-[10px] border-double border-[#17623F] p-6 sm:p-12 flex flex-col items-center justify-center text-center gap-2 sm:gap-4">
+        <div className="text-xs sm:text-sm tracking-[0.3em] uppercase text-[#17623F] font-semibold">Campus LEAF · Módulos de aprendizaje</div>
         <div className="text-2xl sm:text-5xl font-display font-bold text-stone-900">Certificado</div>
         <div className="text-sm sm:text-base text-stone-600">Se otorga a</div>
-        <div className="text-2xl sm:text-4xl font-display font-semibold text-amber-900 border-b-2 border-amber-300 px-6 pb-1">{usuario.nombre}</div>
+        <div className="text-2xl sm:text-4xl font-display font-semibold text-[#B4530F] border-b-2 border-[#FDDDC3] px-6 pb-1">{usuario.nombre}</div>
         <div className="text-sm sm:text-base text-stone-700 max-w-xl">por terminar las 5 fases del proyecto STEAM</div>
         <div className="text-lg sm:text-2xl font-display font-bold">«{m.titulo}»</div>
         <div className="text-xs sm:text-sm text-stone-600">{m.materia} · {m.grado} · {m.duracion.split('·')[0].trim()}</div>
