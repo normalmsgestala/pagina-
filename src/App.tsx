@@ -186,7 +186,7 @@ export default function App() {
             {canEdit && (
               <button
                 onClick={() => setIsEditMode(!isEditMode)}
-                className={`min-h-10 rounded-full px-3 text-xs font-semibold ${isEditMode ? 'bg-amber-700 text-white' : 'border border-stone-300 text-stone-700'}`}
+                className={`hidden min-h-10 rounded-full px-3 text-xs font-semibold sm:inline-flex sm:items-center ${isEditMode ? 'bg-amber-700 text-white' : 'border border-stone-300 text-stone-700'}`}
                 title="Editar módulos y textos de la página"
               >
                 {isEditMode ? 'Salir de edición' : 'Modo edición'}
@@ -202,6 +202,8 @@ export default function App() {
         {menuOpen && <div id="menu-movil" className="border-t border-[#DDE3DC] bg-white lg:hidden">
           <div className="mx-auto grid max-w-6xl grid-cols-2 gap-1 px-4 py-3 sm:grid-cols-4">
             {navItems.map(item => <NavLink key={item.label} item={item} mobile />)}
+            {canEdit && <button type="button" onClick={() => { setIsEditMode(!isEditMode); setMenuOpen(false); }}
+              className="flex min-h-11 items-center rounded-lg px-3 font-semibold text-amber-800 hover:bg-[#F3F5F2] sm:hidden">{isEditMode ? 'Salir de edición' : 'Modo edición'}</button>}
           </div>
         </div>}
       </header>
@@ -216,7 +218,7 @@ export default function App() {
       )}
 
       {/* MAIN VIEW SWITCHER */}
-      <main id="contenido" className={view === 'home' ? 'flex-1 w-full' : 'flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14'}>
+      <main id="contenido" className={view === 'home' ? 'flex-1 w-full' : 'flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14'}>
         {view === 'home' && (
           <HomePage design={design} curriculum={curriculum} user={userReady ? user : undefined}
             onSemester={goToSemester} onModule={(id) => goToModule(id, 1)} />
@@ -235,6 +237,7 @@ export default function App() {
             onDeleteModule={handleDeleteModule}
             onUpdateSemester={handleUpdateSemester}
             isEditMode={isEditMode}
+            user={userReady ? user : undefined}
           />
         )}
 

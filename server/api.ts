@@ -1006,6 +1006,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
 
     // ----- repositorio de archivos de los compañeros -----
     if (area === 'repo') return await repoRoutes(req, env, db, s, parts.slice(1), u);
+    if (area === 'park') return await parkRoutes(req, db, s, parts.slice(1));
 
     throw new HttpError(404, 'Ruta no encontrada');
   } catch (e) {
@@ -1254,4 +1255,44 @@ async function repoRoutes(req: Request, env: Env, db: DB, s: Session | null, p: 
     }
   }
   throw new HttpError(404, 'Ruta no encontrada');
+}
+
+
+// =====================================================================
+// Parque: avance de cada persona por atracción (visitada, simulador, reto).
+// =====================================================================
+let parkReady = false;
+async function ensureParkSchema(db: DB) {
+  if (parkReady) return;
+  await db.prepare(`CREATE TABLE IF NOT EXISTS park_progress (
+    user_id INTEGER NOT NULL, module_id TEXT NOT NULL,
+    visited INTEGER NOT NULL DEFAULT 0, sim INTEGER NOT NULL DEFAULT 0, challenge INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (user_id, module_id))`).run();
+  parkReady = true;
+}
+
+async function parkRoutes(req: Request, db: DB, s: Session | null, p: string[]): Promise<Response> {
+  const ss = need(s);
+  await ensureParkSchema(db);
+  if (p[0] !== 'progress') throw new HttpError(404, 'Ruta no encontrada');
+  if (req.method === 'GET') {
+    const rows = await db.prepare('SELECT module_id, visited, sim, challenge FROM park_progress WHERE user_id = ?').bind(ss.user.id).all();
+    const items: Record<string, { visited: boolean; sim: boolean; challenge: boolean }> = {};
+    for (const r of (rows.results || []) as Row[]) items[r.module_id] = { visited: !!r.visited, sim: !!r.sim, challenge: !!r.challenge };
+    return json({ items });
+  }
+  if (req.method === 'POST') {
+    const b = await body(req);
+    const moduleId = str(b.moduleId, 60, 'atracción', true);
+    if (!/^[a-z0-9-]+$/i.test(moduleId)) throw new HttpError(400, 'Atracción no válida');
+    const step = String(b.step || '');
+    if (!['visited', 'sim', 'challenge'].includes(step)) throw new HttpError(400, 'Paso no válido');
+    const set = step === 'challenge' ? 'visited = 1, challenge = 1' : step === 'sim' ? 'visited = 1, sim = 1' : 'visited = 1';
+    await db.prepare(`INSERT INTO park_progress (user_id, module_id, visited, sim, challenge) VALUES (?, ?, 1, ?, ?)
+      ON CONFLICT(user_id, module_id) DO UPDATE SET ${set}, updated_at = datetime('now')`)
+      .bind(ss.user.id, moduleId, step === 'sim' ? 1 : 0, step === 'challenge' ? 1 : 0).run();
+    if (step === 'challenge') await log(db, ss, 'reto_parque', moduleId);
+    return json({ ok: true });
+  }
+  throw new HttpError(405, 'Método no permitido');
 }

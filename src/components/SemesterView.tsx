@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { CircusProjectIntro } from './CircusProjectIntro';
+import { ParkView } from './park/ParkView';
+import type { User } from '../lib/api';
 import { Semester, ModuleItem, EmergentTechTeamVideo } from '../types/curriculum';
 import { 
   ArrowLeft, 
@@ -24,6 +26,7 @@ interface SemesterViewProps {
   onDeleteModule?: (id: string) => void;
   onUpdateSemester?: (patch: Partial<Semester>) => void;
   isEditMode: boolean;
+  user?: User | null;
 }
 
 /** Editor del encabezado del semestre (solo en Modo edición). */
@@ -55,7 +58,8 @@ export const SemesterView: React.FC<SemesterViewProps> = ({
   onMoveModule,
   onDeleteModule,
   onUpdateSemester,
-  isEditMode
+  isEditMode,
+  user
 }) => {
   const addButton = isEditMode && (
     <button onClick={onAddNewModule} className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-amber-300 bg-white p-5 text-sm font-semibold text-amber-900 hover:bg-amber-50">
@@ -69,7 +73,7 @@ export const SemesterView: React.FC<SemesterViewProps> = ({
   const isFirstSemester = semester.number === 1;
 
   return (
-    <div className="space-y-8 animate-fadeIn max-w-5xl mx-auto">
+    <div className="space-y-8 animate-fadeIn max-w-6xl mx-auto">
       {/* Top back navigation */}
       <div className="flex items-center justify-between pb-4 border-b border-stone-200/70">
         <button
@@ -101,6 +105,12 @@ export const SemesterView: React.FC<SemesterViewProps> = ({
           {addButton}
         </div>
       ) : (
+        isFirstSemester && !isEditMode ? (
+          <div className="space-y-12">
+            <ParkView semester={semester} user={user} onPlay={onSelectModule} />
+            <CircusProjectIntro />
+          </div>
+        ) : (
         <div className="space-y-8">
           {/* Project Integrator Header for 1st Semester */}
           {isFirstSemester && <CircusProjectIntro />}
@@ -353,6 +363,7 @@ export const SemesterView: React.FC<SemesterViewProps> = ({
             </div>
           )}
         </div>
+        )
       )}
     </div>
   );
