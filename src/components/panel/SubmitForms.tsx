@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { FileText, Mic, FolderOpen, BookMarked, Camera, CalendarPlus, Send, CheckCircle2 } from 'lucide-react';
 import { INITIAL_CURRICULUM } from '../../data/defaultCurriculum';
-import { api, apaReference, CONSISTENCY_NOTE, isMod, KINDS_BY_TEAM, CALENDAR_TEAMS, KIND_LABEL, type AiTask, type Kind, type Role, type Team, type User } from '../../lib/api';
+import { api, apaReference, CONSISTENCY_NOTE, isMod, KINDS_BY_TEAM, KIND_LABEL, type AiTask, type Kind, type Role, type Team, type User } from '../../lib/api';
 import { AiAssist } from './AiAssist';
 import { ArticleForm } from './ArticleForm';
 
@@ -33,9 +33,11 @@ const AI_FORM_TASKS: Record<FormKind, AiTask[]> = {
 const MODULES = (INITIAL_CURRICULUM[0]?.modules || []).map(m => ({ id: m.id, title: m.title }));
 
 export function availableForms(role: Role, team: Team | ''): FormKind[] {
-  if (isMod(role)) return ['articulo', 'podcast', 'documento', 'fuente', 'evidencia', 'calendario'];
+  // el calendario solo lo programa el administrador
+  if (role === 'admin') return ['articulo', 'podcast', 'documento', 'fuente', 'evidencia', 'calendario'];
+  if (isMod(role)) return ['articulo', 'podcast', 'documento', 'fuente', 'evidencia'];
   if (role !== 'editor' || !team) return [];
-  return [...KINDS_BY_TEAM[team], ...(CALENDAR_TEAMS.includes(team) ? ['calendario' as const] : [])];
+  return [...KINDS_BY_TEAM[team]];
 }
 
 const input = 'mt-1 w-full rounded-lg border border-stone-300 bg-white p-2.5 text-sm font-normal text-stone-900 focus:border-amber-600 focus:outline-none';

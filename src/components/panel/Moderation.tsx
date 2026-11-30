@@ -76,7 +76,10 @@ export function ModerationPanel({ onChange }: { onChange?: () => void } = {}) {
     try {
       const [p, e] = await Promise.all([api<{ posts: Post[] }>('posts?status=' + view), api<{ events: CalendarEvent[] }>('calendar?status=all')]);
       setPosts(p.posts);
-      setEvents(view === 'pending' ? e.events.filter(x => x.status === 'pending') : e.events);
+      // el calendario solo lo maneja el administrador
+      const me = await api<{ user: { role: string } | null }>('auth/me').catch(() => ({ user: null }));
+      const evs = me.user?.role === 'admin' ? e.events : [];
+      setEvents(view === 'pending' ? evs.filter(x => x.status === 'pending') : evs);
     } catch (err: any) { setMsg(err.message); }
     onChange?.();
   }, [view, onChange]);

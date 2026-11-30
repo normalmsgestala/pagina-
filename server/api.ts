@@ -39,7 +39,6 @@ export const KINDS_BY_TEAM: Record<Team, Kind[]> = {
   mecanica: ['articulo', 'podcast', 'evidencia'],
   logistica: ['articulo', 'podcast', 'evidencia'],
 };
-const CALENDAR_TEAMS: Team[] = ['mecanica', 'logistica'];
 
 interface Session { user: Row; team: string; tokenHash: string }
 class HttpError extends Error {
@@ -621,14 +620,12 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       }
       if (!sub && m === 'POST') {
         const ss = needReady(s);
-        const mod = isMod(ss.user.role);
-        if (!mod && !(ss.user.role === 'editor' && CALENDAR_TEAMS.includes(ss.team as Team)))
-          throw new HttpError(403, 'Solo los equipos de Mecánica y Logística actualizan el calendario');
+        if (ss.user.role !== 'admin') throw new HttpError(403, 'Solo el administrador programa fechas en el calendario');
         const b = await body(req);
         const date = str(b.date, 10, 'fecha', true);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, 'Fecha no válida');
         const title = str(b.title, 200, 'actividad', true);
-        const status = isApprover(ss.user.role) ? 'approved' : 'pending';
+        const status = 'approved';
         const res = await db.prepare(
           `INSERT INTO calendar_events (date, title, description, media_urls, team, status, author_id, reviewer_id)
            VALUES (?,?,?,?,?,?,?,?) RETURNING id`)
@@ -641,17 +638,17 @@ export async function handle(req: Request, env: Env): Promise<Response> {
         const ss = needReady(s);
         const ev = await db.prepare('SELECT * FROM calendar_events WHERE id = ?').bind(id).first();
         if (!ev) throw new HttpError(404, 'No encontrado');
-        const mod = isApprover(ss.user.role);
-        const ownPending = ev.author_id === ss.user.id && ev.status !== 'approved';
+        // solo el administrador programa, aprueba o borra fechas del calendario
+        const mod = ss.user.role === 'admin';
         if (m === 'DELETE') {
-          if (!mod && !ownPending) throw new HttpError(403, 'No tienes permiso para borrar esto');
+          if (!mod) throw new HttpError(403, 'Solo el administrador borra fechas del calendario');
           await snapshot(db, ss, 'calendario', String(id), 'eliminacion', ev.title, ev);
           await db.prepare('DELETE FROM calendar_events WHERE id = ?').bind(id).run();
           await log(db, ss, 'eliminacion', `calendario #${id} ${ev.title}`);
           return json({ ok: true });
         }
         const b = await body(req);
-        if (!mod) throw new HttpError(403, 'Solo los capitanes y el administrador pueden aprobar');
+        if (!mod) throw new HttpError(403, 'Solo el administrador aprueba fechas del calendario');
         const status = b.action === 'approve' ? 'approved' : b.action === 'reject' ? 'rejected' : '';
         if (!status) throw new HttpError(400, 'Acción no válida');
         await snapshot(db, ss, 'calendario', String(id), status === 'approved' ? 'aprobacion' : 'rechazo', ev.title, ev);

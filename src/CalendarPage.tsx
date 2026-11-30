@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { CalendarPlus, Images, X, ExternalLink } from 'lucide-react';
 import { SiteHeader, SiteFooter, Breadcrumb, Chips } from './components/SiteHeader';
 import { useEvents, eventState, daysFromToday, icsHref, TYPE_COLOR, TYPE_LABEL, MONTHS, MONTHS_LONG, fmtDay, type LeafEvent, type EventType } from './lib/events';
-import { youtubeId } from './lib/api';
+import { youtubeId, useSession } from './lib/api';
 
 type TypeFilter = 'todos' | EventType | 'recuerdo';
 type Range = 'todo' | 'hoy' | 'semana' | 'mes';
@@ -12,6 +12,8 @@ const STATE_STYLE: Record<string, string> = { Hoy: 'bg-[#B4530F] text-white', Re
 
 export default function CalendarPage() {
   const events = useEvents();
+  const { user } = useSession();
+  const isAdmin = user?.role === 'admin';
   const [type, setType] = useState<TypeFilter>('todos');
   const [range, setRange] = useState<Range>('todo');
   const now = new Date();
@@ -53,7 +55,7 @@ export default function CalendarPage() {
           <h1 className="font-display text-4xl font-bold leading-tight text-[#17623F] sm:text-[44px]">Calendario de actividades</h1>
           <p className="text-[17px] leading-relaxed text-[#3E4C59]">Fechas, recuerdos, fotografías y videos de LEAF 2026–2030. Nada se borra: lo que ya pasó se vuelve álbum.</p>
         </div>
-        <a href="/panel" className="inline-flex min-h-12 items-center gap-2 rounded-full leaf-cta px-6 font-bold"><CalendarPlus size={18} aria-hidden="true" /> Proponer una fecha</a>
+        {isAdmin && <a href="/panel" className="inline-flex min-h-12 items-center gap-2 rounded-full leaf-cta px-6 font-bold"><CalendarPlus size={18} aria-hidden="true" /> Programar una fecha</a>}
       </section>
 
       <section aria-label="Fechas destacadas" className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -167,7 +169,7 @@ function Album({ e, onClose }: { e: LeafEvent; onClose: () => void }) {
         <button type="button" autoFocus onClick={onClose} className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#C9D2C8] px-3 text-sm font-semibold"><X size={16} aria-hidden="true" /> Cerrar</button>
       </div>
       {e.mediaUrls.length === 0
-        ? <p className="mt-5 rounded-xl border border-dashed border-[#C9D2C8] p-6 text-center text-[#3E4C59]">Este álbum todavía no tiene fotos ni videos. Los equipos de Mecánica y Logística los agregan desde el panel.</p>
+        ? <p className="mt-5 rounded-xl border border-dashed border-[#C9D2C8] p-6 text-center text-[#3E4C59]">Este álbum todavía no tiene fotos ni videos. El administrador los agrega desde el panel.</p>
         : <ul className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {e.mediaUrls.map((u, i) => {
             const yt = youtubeId(u);
