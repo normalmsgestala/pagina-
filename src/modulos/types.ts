@@ -79,7 +79,7 @@ export interface Modulo {
   situacion: string[];
   preguntas: string[];
   plan: PlanItem[];
-  recursos: { titulo: string; tipo: 'video' | 'pdf'; archivo: string; descripcion: string }[];
+  recursos: { titulo: string; tipo: 'video' | 'pdf' | 'libro' | 'enlace'; archivo: string; descripcion: string }[];
   fases: Fase[];
   evidencia: string;
   evaluacion: string[];
