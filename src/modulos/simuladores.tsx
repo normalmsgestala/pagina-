@@ -672,6 +672,270 @@ const PresasNL: React.FC<Props> = ({ onUse }) => {
   );
 };
 
+
+// ================================================================
+// Módulo "Electromagnetismo en acción"
+// ================================================================
+const PolosMagneticos: React.FC<Props> = ({ onUse }) => {
+  const usar = useUsoUnaVez(onUse);
+  const [dist, setDist] = useState(120);
+  const [girado, setGirado] = useState(false);
+  // Imán izquierdo fijo: N | S (el polo S queda hacia el centro).
+  // Imán derecho: normal S | N (polo S hacia el centro) o girado N | S (polo N hacia el centro).
+  const caraDerecha = girado ? 'N' : 'S';
+  const iguales = caraDerecha === 'S';
+  const cerca = dist <= 50;
+  const x2 = 210 + dist - 60;
+  const msg = !cerca
+    ? 'Acerca los imanes con la barra para ver qué pasa.'
+    : iguales ? '¡Se repelen! Quedaron frente a frente dos polos iguales (sur con sur).'
+      : '¡Se atraen! Quedaron frente a frente polos opuestos (sur con norte).';
+  const empuje = cerca && iguales ? 18 : 0;
+  const Iman = ({ x, izq, der }: { x: number; izq: string; der: string }) => (
+    <g transform={`translate(${x} 80)`}>
+      <rect x="0" y="0" width="60" height="40" fill={izq === 'N' ? '#dc2626' : '#2563eb'} />
+      <rect x="60" y="0" width="60" height="40" fill={der === 'N' ? '#dc2626' : '#2563eb'} />
+      <text x="30" y="27" fill="#fff" fontSize="18" fontWeight="700" textAnchor="middle">{izq}</text>
+      <text x="90" y="27" fill="#fff" fontSize="18" fontWeight="700" textAnchor="middle">{der}</text>
+    </g>
+  );
+  return (
+    <div className="space-y-3">
+      <svg viewBox="0 0 400 200" className="w-full rounded-xl bg-white border border-stone-200">
+        <Iman x={30 - empuje} izq="N" der="S" />
+        <Iman x={x2 + empuje} izq={girado ? 'N' : 'S'} der={girado ? 'S' : 'N'} />
+        {cerca && iguales && <><text x={160} y={70} fontSize="22" textAnchor="middle">⟵</text><text x={x2 + empuje + 10} y={70} fontSize="22" textAnchor="middle">⟶</text></>}
+        {cerca && !iguales && <text x={(150 + x2) / 2} y={70} fontSize="22" textAnchor="middle">⟶⟵</text>}
+        <text x="200" y="180" fontSize="12" fill="#57534e" textAnchor="middle">Rojo = polo norte (N) · Azul = polo sur (S)</text>
+      </svg>
+      <label className="block text-sm font-semibold text-stone-700">Distancia entre los imanes</label>
+      <input type="range" min={20} max={120} step={5} value={dist} onChange={(e) => { usar(); setDist(+e.target.value); }} className="w-full accent-amber-700" />
+      <div className="flex flex-wrap gap-2">
+        <Boton onClick={() => { usar(); setDist(30); }}>Acercar</Boton>
+        <Boton onClick={() => { usar(); setDist(120); }}>Separar</Boton>
+        <Boton activo={girado} onClick={() => { usar(); setGirado(!girado); }}>↻ Girar el imán derecho</Boton>
+      </div>
+      <Mensaje>{msg}</Mensaje>
+    </div>
+  );
+};
+
+const DISPOSITIVOS = [
+  { id: 'tel', icono: '📱', nombre: 'Teléfono celular', x: 60, y: 150, info: 'Envía y recibe tu voz, mensajes y fotos como ondas electromagnéticas que viajan hasta una antena.' },
+  { id: 'radio', icono: '📻', nombre: 'Radio', x: 150, y: 165, info: 'Recibe música y noticias que la estación transmite con ondas de radio.' },
+  { id: 'tv', icono: '📺', nombre: 'Televisión', x: 250, y: 165, info: 'Recibe imagen y sonido que llegan por ondas electromagnéticas desde una antena o un satélite.' },
+  { id: 'sat', icono: '🛰️', nombre: 'Satélite', x: 330, y: 40, info: 'Recibe señales desde la Tierra y las reenvía a lugares muy lejanos, sin ningún cable.' },
+  { id: 'ant', icono: '📡', nombre: 'Antena', x: 70, y: 50, info: 'Emite y capta ondas electromagnéticas para conectar teléfonos, radios y televisiones.' },
+] as const;
+
+const ComunicacionEM: React.FC<Props> = ({ onUse }) => {
+  const usar = useUsoUnaVez(onUse);
+  const [sel, setSel] = useState<string | null>(null);
+  const d = DISPOSITIVOS.find((x) => x.id === sel);
+  return (
+    <div className="space-y-3">
+      <svg viewBox="0 0 400 210" className="w-full rounded-xl bg-sky-50 border border-stone-200">
+        {d && DISPOSITIVOS.filter((x) => x.id !== d.id).map((x) => (
+          <line key={x.id} x1={d.x} y1={d.y} x2={x.x} y2={x.y} stroke="#f59e0b" strokeWidth="2" strokeDasharray="4 6" />
+        ))}
+        {d && [16, 30, 44].map((r) => <circle key={r} cx={d.x} cy={d.y} r={r} fill="none" stroke="#f59e0b" opacity={0.7 - r / 80} />)}
+        {DISPOSITIVOS.map((x) => (
+          <g key={x.id} onClick={() => { usar(); setSel(x.id); }} style={{ cursor: 'pointer' }}>
+            <circle cx={x.x} cy={x.y} r="22" fill={sel === x.id ? '#fde68a' : '#fff'} stroke="#a8a29e" />
+            <text x={x.x} y={x.y + 9} fontSize="24" textAnchor="middle">{x.icono}</text>
+          </g>
+        ))}
+      </svg>
+      <div className="flex flex-wrap gap-2">{DISPOSITIVOS.map((x) => <Boton key={x.id} activo={sel === x.id} onClick={() => { usar(); setSel(x.id); }}>{x.icono} {x.nombre}</Boton>)}</div>
+      <Mensaje>{d ? <><b>{d.nombre}.</b> {d.info} Todos usan ondas electromagnéticas, por eso no necesitan un cable directo.</> : 'Toca un aparato para ver qué información transmite.'}</Mensaje>
+    </div>
+  );
+};
+
+const OBJETOS_IMAN = {
+  bocina: { nombre: 'Bocina', icono: '🔊', donde: 'Atrás del cono hay un imán y una bobina de alambre.', funcion: 'La corriente hace vibrar la bobina junto al imán; esa vibración mueve el cono y produce el sonido.' },
+  cierre: { nombre: 'Cierre magnético', icono: '👜', donde: 'Dentro de las dos partes del broche hay imanes pequeños.', funcion: 'Los polos opuestos se atraen y mantienen cerrada la bolsa sin botones.' },
+  adorno: { nombre: 'Adorno de refrigerador', icono: '🧲', donde: 'En la parte de atrás tiene una lámina o un imán plano.', funcion: 'Se pega a la puerta de acero del refrigerador y sostiene notas o dibujos.' },
+} as const;
+
+const ImanEnObjetos: React.FC<Props> = ({ onUse }) => {
+  const usar = useUsoUnaVez(onUse);
+  const [k, setK] = useState<keyof typeof OBJETOS_IMAN>('bocina');
+  const [ver, setVer] = useState(false);
+  const o = OBJETOS_IMAN[k];
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">{(Object.keys(OBJETOS_IMAN) as (keyof typeof OBJETOS_IMAN)[]).map((x) => <Boton key={x} activo={k === x} onClick={() => { usar(); setK(x); setVer(false); }}>{OBJETOS_IMAN[x].icono} {OBJETOS_IMAN[x].nombre}</Boton>)}</div>
+      <svg viewBox="0 0 400 180" className="w-full rounded-xl bg-white border border-stone-200">
+        {k === 'bocina' && <g><rect x="140" y="30" width="120" height="120" rx="12" fill="#44403c" /><circle cx="200" cy="90" r="45" fill="#78716c" /><circle cx="200" cy="90" r="16" fill="#292524" />
+          {ver && <><rect x="185" y="78" width="30" height="24" fill="#dc2626" stroke="#fff" strokeWidth="2" /><circle cx="200" cy="90" r="22" fill="none" stroke="#f59e0b" strokeWidth="3" /></>}</g>}
+        {k === 'cierre' && <g><path d="M120 60 h160 l-20 100 h-120z" fill="#a16207" /><path d="M150 60 q50 -50 100 0" fill="none" stroke="#713f12" strokeWidth="6" /><rect x="185" y="62" width="30" height="16" rx="4" fill="#d6d3d1" />
+          {ver && <><rect x="190" y="64" width="10" height="12" fill="#dc2626" /><rect x="200" y="64" width="10" height="12" fill="#2563eb" /></>}</g>}
+        {k === 'adorno' && <g><rect x="110" y="20" width="180" height="150" rx="8" fill="#e7e5e4" stroke="#a8a29e" /><rect x="170" y="60" width="60" height="60" rx="10" fill="#f59e0b" /><text x="200" y="100" fontSize="28" textAnchor="middle">⭐</text>
+          {ver && <rect x="178" y="68" width="44" height="44" rx="6" fill="none" stroke="#dc2626" strokeWidth="4" strokeDasharray="5 3" />}</g>}
+      </svg>
+      <Boton activo={ver} onClick={() => { usar(); setVer(!ver); }}>{ver ? 'Ocultar el imán' : '🔍 Mostrar dónde está el imán'}</Boton>
+      <Mensaje>{ver ? <><b>{o.donde}</b> {o.funcion}</> : '¿Dónde crees que está el imán? Piensa antes de mostrarlo.'}</Mensaje>
+    </div>
+  );
+};
+
+const ElectroimanYLuz: React.FC<Props> = ({ onUse }) => {
+  const usar = useUsoUnaVez(onUse);
+  const [on, setOn] = useState(false);
+  const [luz, setLuz] = useState(false);
+  const clips = [0, 1, 2, 3];
+  return (
+    <div className="space-y-3">
+      <svg viewBox="0 0 400 200" className="w-full rounded-xl bg-white border border-stone-200">
+        <rect x="30" y="60" width="40" height="60" rx="4" fill="#1c1917" /><rect x="40" y="52" width="8" height="8" fill="#78716c" /><rect x="54" y="52" width="8" height="8" fill="#78716c" />
+        <text x="50" y="95" fill="#fde047" fontSize="12" textAnchor="middle">9 V</text>
+        <path d={on ? 'M44 52 C44 20 120 20 130 70' : 'M44 52 C44 20 100 18 105 40'} fill="none" stroke="#b45309" strokeWidth="3" />
+        <path d="M58 52 C58 30 120 140 130 100" fill="none" stroke="#b45309" strokeWidth="3" />
+        <rect x="120" y="80" width="90" height="10" fill="#a8a29e" /><polygon points="210,80 225,85 210,90" fill="#a8a29e" />
+        {Array.from({ length: 9 }, (_, i) => <ellipse key={i} cx={130 + i * 9} cy="85" rx="4" ry="10" fill="none" stroke="#b45309" strokeWidth="2" />)}
+        {on && [24, 34].map((r) => <ellipse key={r} cx="170" cy="85" rx={r + 40} ry={r} fill="none" stroke="#f59e0b" strokeDasharray="4 5" opacity="0.7" />)}
+        {clips.map((i) => <rect key={i} x={on ? 222 + i * 4 : 150 + i * 18} y={on ? 92 + i * 12 : 172} width="6" height="14" rx="3" fill="none" stroke="#64748b" strokeWidth="2" />)}
+        <g transform="translate(300 40)">
+          <circle cx="40" cy="60" r="38" fill="#e5e7eb" stroke="#9ca3af" /><circle cx="40" cy="60" r="8" fill="#fff" stroke="#9ca3af" />
+          {luz && ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#8b5cf6'].map((c, i) => <path key={c} d={`M${6 + i * 5} ${40 + i * 4} q34 -30 68 0`} fill="none" stroke={c} strokeWidth="3" opacity="0.85" />)}
+          <text x="40" y="118" fontSize="11" textAnchor="middle" fill="#57534e">CD</text>
+        </g>
+      </svg>
+      <div className="flex flex-wrap gap-2">
+        <Boton activo={on} onClick={() => { usar(); setOn(true); }}>🔌 Conectar</Boton>
+        <Boton activo={!on} onClick={() => { usar(); setOn(false); }}>Desconectar</Boton>
+        <Boton activo={luz} onClick={() => { usar(); setLuz(!luz); }}>🔦 {luz ? 'Apagar linterna' : 'Alumbrar el CD'}</Boton>
+      </div>
+      <Mensaje>
+        {on ? 'Al pasar corriente por la bobina, el clavo se vuelve un imán y atrae los clips.' : 'Sin corriente, el clavo deja de ser imán y los clips caen.'}{' '}
+        {luz && 'La luz blanca de la linterna se separa en colores al reflejarse en el CD: la luz también es una onda electromagnética.'}
+        <span className="block mt-1 text-stone-600">Recuerda: en el salón solo el docente conecta la pila, y solo unos segundos.</span>
+      </Mensaje>
+    </div>
+  );
+};
+
+const SITUACIONES = [
+  { icono: '🧲', texto: 'Acercas el polo norte de un imán al polo norte de otro. ¿Qué pasa?', opciones: ['Se atraen', 'Se repelen', 'No pasa nada'], ok: 1, retro: 'Los polos iguales se repelen; los opuestos se atraen.' },
+  { icono: '🥄', texto: '¿Cuál de estos objetos atrae un imán escolar?', opciones: ['Un clavo de hierro', 'Una cuchara de plástico', 'Un lápiz de madera'], ok: 0, retro: 'El hierro y algunos aceros son atraídos; el plástico y la madera no.' },
+  { icono: '🔋', texto: 'Enrollas alambre en un clavo y lo conectas a una pila. ¿Qué ocurre?', opciones: ['El clavo se calienta y brilla', 'El clavo se vuelve un imán', 'El clavo se derrite'], ok: 1, retro: 'La corriente eléctrica produce un efecto magnético: es un electroimán.' },
+  { icono: '📱', texto: '¿Cómo llega un mensaje de tu celular a otro teléfono?', opciones: ['Por un cable muy largo', 'Con ondas electromagnéticas', 'Con sonido muy fuerte'], ok: 1, retro: 'Los celulares usan ondas electromagnéticas, igual que la radio y la televisión.' },
+  { icono: '💡', texto: '¿Qué acción ayuda a ahorrar electricidad en casa?', opciones: ['Dejar la TV encendida sin verla', 'Cambiar focos por focos LED', 'Abrir el refrigerador seguido'], ok: 1, retro: 'Los focos LED dan la misma luz con menos energía eléctrica.' },
+];
+
+const RepasoEM: React.FC<Props> = ({ onUse }) => {
+  const usar = useUsoUnaVez(onUse);
+  const [i, setI] = useState(0);
+  const [elegida, setElegida] = useState<number | null>(null);
+  const [comprobado, setComprobado] = useState(false);
+  const s = SITUACIONES[i];
+  return (
+    <div className="space-y-3">
+      <div className="text-xs text-stone-500">Situación {i + 1} de {SITUACIONES.length}</div>
+      <div className="rounded-xl bg-white border border-stone-200 p-4 flex gap-3 items-center"><span className="text-4xl">{s.icono}</span><p className="font-semibold text-stone-800">{s.texto}</p></div>
+      <div className="flex flex-col gap-2">{s.opciones.map((o, k) => <Boton key={k} activo={elegida === k} onClick={() => { usar(); setElegida(k); setComprobado(false); }}>{o}</Boton>)}</div>
+      <div className="flex flex-wrap gap-2">
+        <Boton onClick={() => { usar(); if (elegida !== null) setComprobado(true); }}>Comprobar</Boton>
+        {comprobado && i < SITUACIONES.length - 1 && <Boton activo onClick={() => { setI(i + 1); setElegida(null); setComprobado(false); }}>Siguiente ▶</Boton>}
+        {comprobado && i === SITUACIONES.length - 1 && <Boton onClick={() => { setI(0); setElegida(null); setComprobado(false); }}>Volver a empezar</Boton>}
+      </div>
+      <Mensaje>{!comprobado ? (elegida === null ? 'Elige una respuesta y presiona «Comprobar».' : 'Presiona «Comprobar».') : elegida === s.ok ? <>✅ ¡Correcto! {s.retro}</> : <>❌ Todavía no. {s.retro}</>}</Mensaje>
+    </div>
+  );
+};
+
+
+// ================================================================
+// Módulo "Espacios frescos"
+// ================================================================
+const EstadosMateria: React.FC<Props> = ({ onUse }) => {
+  const usar = useUsoUnaVez(onUse);
+  const [temp, setTemp] = useState(20); // °C, agua
+  const [t, setT] = useState(0);
+  const anim = useRef(0);
+  useEffect(() => {
+    let t0 = performance.now();
+    const paso = (a: number) => { setT((a - t0) / 1000); anim.current = requestAnimationFrame(paso); };
+    anim.current = requestAnimationFrame(paso);
+    return () => cancelAnimationFrame(anim.current);
+  }, []);
+  const estado = temp < 0 ? 'sólido' : temp < 100 ? 'líquido' : 'gas';
+  const vib = 1 + Math.max(0, temp + 40) / 25;
+  const N = 36;
+  const pos = Array.from({ length: N }, (_, i) => {
+    const fx = (i * 37.17) % 1, fy = (i * 91.73) % 1;
+    const fila = Math.floor(i / 6), col = i % 6;
+    const ph = i * 1.7;
+    if (estado === 'sólido') return { x: 145 + col * 22 + vib * Math.sin(t * 9 + ph), y: 95 + fila * 18 + vib * Math.cos(t * 11 + ph) };
+    if (estado === 'líquido') {
+      const x = 105 + ((col * 32 + fy * 18 + t * (8 + temp / 6) * (i % 2 ? 1 : -1)) % 190 + 190) % 190;
+      return { x, y: 125 + fila * 13 + 4 * Math.sin(t * 3 + ph) };
+    }
+    const v = 30 + temp / 3;
+    const xx = ((fx * 280 + t * v * Math.cos(ph)) % 280 + 280) % 280, yy = ((fy * 150 + t * v * Math.sin(ph)) % 150 + 150) % 150;
+    return { x: 60 + (xx > 140 ? 280 - xx : xx) * 2, y: 40 + (yy > 75 ? 150 - yy : yy) * 2 };
+  });
+  const msg = estado === 'sólido'
+    ? 'Sólido (hielo): las partículas están muy juntas, en posiciones fijas, y solo vibran.'
+    : estado === 'líquido'
+      ? 'Líquido (agua): las partículas siguen juntas, pero se deslizan unas sobre otras. Por eso el líquido toma la forma del recipiente.'
+      : 'Gas (vapor de agua): las partículas están muy separadas y se mueven libremente en todas direcciones.';
+  return (
+    <div className="space-y-3">
+      <svg viewBox="0 0 400 220" className="w-full rounded-xl bg-white border border-stone-200">
+        <rect x="50" y="30" width="300" height="180" fill="none" stroke="#78716c" strokeWidth="3" />
+        {pos.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r="7" fill={temp < 0 ? '#7dd3fc' : temp < 100 ? '#3b82f6' : '#a5b4fc'} stroke="#1e3a8a" strokeWidth="1" />)}
+        <rect x="290" y="8" width="104" height="22" rx="5" fill="#1c1917" /><text x="342" y="24" fill="#4ade80" fontSize="13" textAnchor="middle" fontFamily="monospace">{temp} °C</text>
+      </svg>
+      <label className="block text-sm font-semibold text-stone-700">Temperatura del agua: {temp} °C · estado: {estado}</label>
+      <input type="range" min={-40} max={140} step={5} value={temp} onChange={(e) => { usar(); setTemp(+e.target.value); }} className="w-full accent-amber-700" />
+      <div className="flex flex-wrap gap-2">
+        <Boton onClick={() => { usar(); setTemp(-20); }}>❄️ Enfriar mucho</Boton>
+        <Boton onClick={() => { usar(); setTemp(25); }}>🌡️ Temperatura ambiente</Boton>
+        <Boton onClick={() => { usar(); setTemp(120); }}>🔥 Calentar mucho</Boton>
+      </div>
+      <Mensaje>{msg} Al subir la temperatura, las partículas se mueven más rápido. <span className="block mt-1 text-stone-600">El agua se congela a 0 °C y hierve a 100 °C (a nivel del mar).</span></Mensaje>
+    </div>
+  );
+};
+
+const ELEMENTOS_PATIO = {
+  sombra: { nombre: 'Toldo de sombra', icono: '⛱️', msg: 'La sombra reduce la exposición directa a la radiación solar.' },
+  arboles: { nombre: 'Árboles y plantas', icono: '🌳', msg: 'La vegetación puede aportar sombra, y la evaporación del agua de las hojas puede contribuir al enfriamiento.' },
+  techo: { nombre: 'Techo claro', icono: '🏠', msg: 'Un techo de color claro refleja más luz del Sol. Considera las propiedades térmicas, la seguridad y la disponibilidad del material; la densidad por sí sola no determina su aislamiento.' },
+} as const;
+type ElemPatio = keyof typeof ELEMENTOS_PATIO;
+
+const EspacioFresco: React.FC<Props> = ({ onUse }) => {
+  const usar = useUsoUnaVez(onUse);
+  const [on, setOn] = useState<Record<ElemPatio, boolean>>({ sombra: false, arboles: false, techo: false });
+  const [ultimo, setUltimo] = useState<ElemPatio | null>(null);
+  const [exacto, setExacto] = useState(false);
+  const n = Object.values(on).filter(Boolean).length;
+  const cambiar = (k: ElemPatio) => { usar(); setExacto(false); setOn({ ...on, [k]: !on[k] }); setUltimo(on[k] ? null : k); };
+  const sol = n === 0 ? 'Mucha' : n === 1 ? 'Menos' : n === 2 ? 'Poca' : 'Muy poca';
+  return (
+    <div className="space-y-3">
+      <svg viewBox="0 0 400 220" className="w-full rounded-xl border border-stone-200" style={{ background: '#e0f2fe' }}>
+        <circle cx="360" cy="34" r="20" fill="#facc15" />
+        {[0, 1, 2].map((i) => <line key={i} x1={345 - i * 6} y1={52 + i * 4} x2={260 - i * 40} y2={150} stroke="#facc15" strokeWidth="3" opacity={on.sombra && i < 2 ? 0.15 : 0.7} />)}
+        <rect x="0" y="150" width="400" height="70" fill={n >= 2 ? '#d6d3d1' : '#e7e5e4'} />
+        <rect x="20" y="80" width="110" height="70" fill="#fef3c7" stroke="#a16207" />
+        <polygon points="12,80 138,80 75,50" fill={on.techo ? '#f5f5f4' : '#7f1d1d'} stroke="#57534e" />
+        {on.sombra && <g><line x1="190" y1="150" x2="190" y2="95" stroke="#57534e" strokeWidth="3" /><line x1="300" y1="150" x2="300" y2="95" stroke="#57534e" strokeWidth="3" /><rect x="180" y="88" width="130" height="10" fill="#f97316" /><ellipse cx="245" cy="168" rx="70" ry="10" fill="#57534e" opacity="0.35" /></g>}
+        {on.arboles && [340, 160].map((x) => <g key={x}><rect x={x - 4} y="120" width="8" height="32" fill="#78350f" /><circle cx={x} cy="110" r="22" fill="#16a34a" /><ellipse cx={x + 6} cy="160" rx="28" ry="7" fill="#14532d" opacity="0.3" /></g>)}
+        <text x="230" y="205" fontSize="11" textAnchor="middle" fill="#44403c">Patio escolar</text>
+      </svg>
+      <div className="flex flex-wrap gap-2">{(Object.keys(ELEMENTOS_PATIO) as ElemPatio[]).map((k) => <Boton key={k} activo={on[k]} onClick={() => cambiar(k)}>{ELEMENTOS_PATIO[k].icono} {on[k] ? 'Quitar' : 'Agregar'} {ELEMENTOS_PATIO[k].nombre.toLowerCase()}</Boton>)}</div>
+      <div className="rounded-xl border border-stone-200 bg-white px-4 py-2 text-sm">Exposición directa al Sol en el patio: <b>{sol}</b></div>
+      <Boton onClick={() => { usar(); setExacto(true); }}>¿Cuántos grados baja exactamente?</Boton>
+      <Mensaje>{exacto ? 'Este modelo es conceptual. Para conocer el cambio real se necesitan mediciones, por ejemplo con un termómetro en distintas zonas y a la misma hora.'
+        : ultimo ? ELEMENTOS_PATIO[ultimo].msg : 'Agrega elementos al patio para hacerlo más fresco y lee qué aporta cada uno.'}</Mensaje>
+    </div>
+  );
+};
+
 // ----------------------------------------------------------------
 export const SIMULADORES: Record<string, InfoSimulador> = {
   'ojo-vs-telescopio': { id: 'ojo-vs-telescopio', titulo: 'Ojo vs. telescopio', instruccion: 'Mueve la barra para cambiar el tamaño de la abertura que junta la luz. Observa las estrellas y la Luna.', reflexion: ['¿Qué cambió en el cielo cuando la abertura fue más grande?', '¿Por qué tu ojo solo ve las estrellas más brillantes?'], Componente: OjoVsTelescopio },
@@ -686,5 +950,12 @@ export const SIMULADORES: Record<string, InfoSimulador> = {
   'sim-magnitudes-si': { id: 'sim-magnitudes-si', titulo: 'Taller de las 7 magnitudes del Sistema Internacional', instruccion: 'Elige una magnitud y mueve la barra. En la balanza, presiona «TARA» para descontar la botella vacía.', reflexion: ['¿Por qué en el Sistema Internacional la unidad base de masa es el kilogramo (kg) y no el gramo?', 'Si el agua de la llave de tu casa está a 25 °C, ¿cuántos kelvin (K) marca el termómetro?'], Componente: MagnitudesSI },
   'sim-caudal-ahorro': { id: 'sim-caudal-ahorro', titulo: 'Laboratorio de caudal y ahorro de agua', instruccion: 'Mide primero sin dosificador y guárdalo como Q1. Después coloca un dosificador, mide con la misma apertura y guárdalo como Q2.', reflexion: ['Si dejas abierta la llave al mismo porcentaje durante 10 segundos, ¿por qué con la tapa regadera sube menos el nivel del agua?', '¿Qué pasaría con el porcentaje de ahorro si los orificios de la tapa fueran demasiado grandes?'], Componente: CaudalAhorro },
   'sim-presas-nl': { id: 'sim-presas-nl', titulo: 'Impacto en las presas de Nuevo León', instruccion: 'Elige una presa, el número de alumnos, los segundos de lavabo y tu dosificador para ver cuánta agua ahorraría tu escuela.', reflexion: ['¿Cuántos litros ahorraría tu propia secundaria al mes si todos los lavabos tuvieran tu dosificador?', '¿Por qué pequeñas acciones multiplicadas por cientos de personas generan un impacto real en las presas del estado?'], Componente: PresasNL },
+  'polos-magneticos': { id: 'polos-magneticos', titulo: 'Polos de los imanes', instruccion: 'Acerca y separa los imanes. Después gira el imán de la derecha y vuelve a acercarlos.', reflexion: ['¿Qué cambió al girar un imán?', '¿Cómo predices si dos imanes se atraerán?'], Componente: PolosMagneticos },
+  'comunicacion-electromagnetica': { id: 'comunicacion-electromagnetica', titulo: 'Aparatos que se comunican sin cables', instruccion: 'Toca cada aparato para ver qué información transmite.', reflexion: ['¿Qué tienen en común estos aparatos?', '¿Por qué no necesitan un cable directo?'], Componente: ComunicacionEM },
+  'iman-en-objetos': { id: 'iman-en-objetos', titulo: 'El imán escondido', instruccion: 'Elige un objeto, piensa dónde está su imán y después muéstralo.', reflexion: ['¿Qué función tiene el imán en cada objeto?', '¿Qué cambiaría si el objeto no tuviera imán?'], Componente: ImanEnObjetos },
+  'electroiman-y-luz': { id: 'electroiman-y-luz', titulo: 'Electroimán y luz', instruccion: 'Conecta y desconecta la pila. Después alumbra el CD con la linterna.', reflexion: ['¿Por qué el clavo atrae los clips solo cuando hay corriente?', '¿Qué observas en la luz reflejada en el CD?'], Componente: ElectroimanYLuz },
+  'repaso-electromagnetismo': { id: 'repaso-electromagnetismo', titulo: 'Repaso: electricidad y magnetismo', instruccion: 'Lee cada situación, elige una respuesta y presiona «Comprobar».', reflexion: ['¿Qué evidencia apoya tu respuesta?', '¿Cómo se relaciona cada situación con un aparato de tu casa?'], Componente: RepasoEM },
+  'phet-estados-materia': { id: 'phet-estados-materia', titulo: 'Estados de la materia: el modelo de partículas', instruccion: 'Mueve la temperatura y observa cómo se acomodan y se mueven las partículas del agua. Si quieres explorar más, abre el simulador PhET en «Recursos del tema».', reflexion: ['¿Qué diferencias observaste entre los tres estados?', '¿Qué cambia en el movimiento de las partículas cuando aumenta la temperatura?'], Componente: EstadosMateria },
+  'espacio-fresco': { id: 'espacio-fresco', titulo: 'Construyendo un espacio fresco', instruccion: 'Agrega o quita sombra, vegetación y un techo claro al patio. Lee qué aporta cada elemento.', reflexion: ['¿Qué cambios de diseño pueden reducir la exposición directa al Sol?', '¿Qué mediciones necesitarías para comprobar el desempeño de tu propuesta?'], Componente: EspacioFresco },
   'lo-que-no-se-ve': { id: 'lo-que-no-se-ve', titulo: 'Lo que no se ve del Universo', instruccion: 'Activa la gravedad y la expansión para descubrir lo que no brilla.', reflexion: ['¿Cuántas de las 100 canicas podemos ver?', '¿Cómo saben los científicos que existe lo que no se ve?'], Componente: LoQueNoSeVe },
 };
