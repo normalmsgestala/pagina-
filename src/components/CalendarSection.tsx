@@ -14,7 +14,7 @@ export function CalendarSection() {
         <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#1D4F91]"><CalendarDays size={15} aria-hidden="true" /> Agenda de la generación</p>
         <h2 id="calendario-titulo" className="mt-2 font-display text-2xl font-bold">{upcoming.length ? 'Próximas fechas' : 'Fechas recientes'}</h2>
       </div>
-      <a href="/?calendario=1" className="inline-flex min-h-11 items-center font-bold text-[#17623F] underline-offset-2 hover:underline">Ver calendario completo →</a>
+      <a href="/?calendario=1" className="inline-flex min-h-11 items-center font-bold text-[#17623F] underline-offset-2 hover:underline">Ver calendario completo</a>
     </div>
     <ul className="grid gap-3 sm:grid-cols-3">
       {shown.map(e => {

@@ -169,7 +169,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#F3F5F2] text-[#1F2933] flex flex-col font-sans antialiased">
       {/* Barra superior */}
-      <header className="sticky top-0 z-30 border-b border-[#DDE3DC] bg-white/95 backdrop-blur-xs">
+      <header className="sticky top-0 z-30 leaf-bar">
         <a href="#contenido" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2">Saltar al contenido</a>
         <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <button onClick={goToHome} className="flex items-center gap-2.5 text-left">
@@ -254,7 +254,7 @@ export default function App() {
       </main>
 
       {/* Minimalist Footer */}
-      <footer className="border-t border-[#DDE3DC] mt-auto py-8 bg-white">
+      <footer className="leaf-bar mt-auto py-8">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-stone-500">
           <div>
             <strong className="text-stone-800 font-semibold block">

@@ -75,7 +75,7 @@ export function ParkView({ semester, user, onPlay }: Props) {
     { label: 'Recorrido completo', on: stations.length > 0 && challengeCount === stations.length },
   ];
 
-  const card = 'rounded-2xl border border-[#DDE3DC] bg-white shadow-[0_1px_2px_rgba(31,41,51,.06),0_6px_18px_rgba(31,41,51,.06)]';
+  const card = 'rounded-[28px] leaf-glass';
 
   return <div className="space-y-6">
     {/* Encabezado */}

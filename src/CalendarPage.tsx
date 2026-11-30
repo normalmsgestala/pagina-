@@ -8,7 +8,7 @@ import { YouTubeEmbed } from './legal/consent';
 type TypeFilter = 'todos' | EventType | 'recuerdo';
 type Range = 'todo' | 'hoy' | 'semana' | 'mes';
 const YEARS = [2026, 2027, 2028, 2029, 2030];
-const card = 'rounded-2xl border border-[#DDE3DC] bg-white shadow-[0_1px_2px_rgba(31,41,51,.06),0_6px_18px_rgba(31,41,51,.06)]';
+const card = 'rounded-[28px] leaf-glass';
 const STATE_STYLE: Record<string, string> = { Hoy: 'bg-[#B4530F] text-white', Recuerdo: 'bg-[#E9ECEA] text-[#3E4C59]', 'Próximo': 'bg-[#DCE8F8] text-[#1D4F91]' };
 
 export default function CalendarPage() {

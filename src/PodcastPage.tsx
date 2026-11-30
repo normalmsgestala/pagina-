@@ -28,7 +28,7 @@ export function parseMoments(raw: unknown): [string, string][] {
   return String(raw || '').split('\n').map(l => l.trim().match(/^\[?((?:\d{1,2}:)?\d{1,2}:\d{2})\]?\s*[-–·:]?\s*(.+)$/)).filter(Boolean).map(m => [m![1], m![2]] as [string, string]).slice(0, 30);
 }
 const toSeconds = (t: string) => t.split(':').map(Number).reduce((a, b) => a * 60 + b, 0);
-const card = 'rounded-2xl border border-[#DDE3DC] bg-white shadow-[0_1px_2px_rgba(31,41,51,.06),0_6px_18px_rgba(31,41,51,.06)]';
+const card = 'rounded-[28px] leaf-glass';
 
 export default function PodcastPage() {
   const posts = usePublicPosts('podcast');

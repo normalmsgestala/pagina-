@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, FerrisWheel, BookOpen, FileText, Mic, CalendarDays, Library, ArrowRight, Play, Eye, EyeOff } from 'lucide-react';
+import { Search, FerrisWheel, BookOpen, FileText, Mic, CalendarDays, Library, Play, Eye, EyeOff } from 'lucide-react';
 import type { Semester } from '../../types/curriculum';
 import type { User } from '../../lib/api';
 import type { SiteDesign } from '../../lib/designSchema';
@@ -20,6 +20,7 @@ const EPISODES = [
   { title: 'Aprendizaje Adaptativo y Analítica Educativa', tag: 'Datos para personalizar el aprendizaje' },
 ];
 const MODULES_COUNT = 5;
+const GLOWS = ['#ffc94d', '#5fd3ad', '#ff9a5c', '#a48bff', '#7cc0ff', '#e0b58a'];
 
 type Hit = { label: string; kind: string; go: () => void };
 
@@ -68,12 +69,12 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
   ];
 
   const sections = design.home.sections.filter(s => s.visible);
-  const card = 'rounded-2xl border border-[#DDE3DC] bg-white shadow-[0_1px_2px_rgba(31,41,51,.06),0_6px_18px_rgba(31,41,51,.06)]';
+  const card = 'rounded-[28px] leaf-glass';
   const h2 = 'font-display text-3xl font-bold text-[#17623F]';
 
   return <div className="leaf-home">
     {/* Hero */}
-    <section className="border-b border-[#DDE3DC] bg-white">
+    <section className="relative">
       <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[5fr_6fr] lg:gap-10 lg:py-14">
         <div className="space-y-5">
           {design.home.badge && <p className="text-xs font-bold uppercase tracking-[.12em] text-[#B4530F]">{design.home.badge}</p>}
@@ -81,12 +82,12 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
           <p className="text-lg leading-relaxed text-[#3E4C59]">El campus digital de la generación 2026–2030 de la Licenciatura en Enseñanza y Aprendizaje de la Física: un parque de atracciones mecánicas y astronómicas para aprender jugando.</p>
 
           <div className="relative">
-            <form role="search" onSubmit={e => { e.preventDefault(); hits[0]?.go(); }} className="flex items-stretch gap-2 rounded-2xl border border-[#C9D2C8] bg-[#F3F5F2] p-1.5">
+            <form role="search" onSubmit={e => { e.preventDefault(); hits[0]?.go(); }} className="leaf-glass flex items-stretch gap-2 rounded-full p-1.5 pl-2">
               <label htmlFor="leaf-buscar" className="sr-only">Buscar en Campus LEAF</label>
               <Search aria-hidden="true" className="ml-2 self-center text-[#5B6670]" size={20} />
               <input id="leaf-buscar" type="search" value={q} onChange={e => setQ(e.target.value)} autoComplete="off"
                 placeholder="Busca materia, semestre o recurso" className="min-w-0 flex-1 bg-transparent px-1 py-2.5 text-base text-[#1F2933] outline-none placeholder:text-[#5B6670]" />
-              <button type="submit" className="min-h-11 rounded-xl bg-[#E8731C] px-5 font-bold text-[#1F2933] hover:bg-[#ed8c43]">Buscar</button>
+              <button type="submit" className="leaf-cta min-h-11 rounded-full px-5 font-bold">Buscar</button>
             </form>
             {q.trim().length >= 2 && <ul role="listbox" aria-label="Resultados" className={`${card} absolute inset-x-0 top-full z-20 mt-2 max-h-80 overflow-auto p-1.5`}>
               {hits.length === 0 && <li className="p-3 text-sm text-[#5B6670]">Sin resultados para «{q.trim()}».</li>}
@@ -101,12 +102,12 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
             <a href="/panel" className="inline-flex min-h-12 items-center px-2 font-semibold text-[#17623F] underline underline-offset-4">{user ? 'Mi panel' : 'Iniciar sesión'}</a>
           </div>
         </div>
-        <figure className="m-0">
+        <figure className="leaf-blob-frame m-0 p-3 sm:p-5">
           <img src="/inicio/mascotas-1600.jpg" srcSet="/inicio/mascotas-900.jpg 900w, /inicio/mascotas-1600.jpg 1600w" sizes="(min-width: 1024px) 640px, 100vw"
             width={1600} height={901} fetchPriority="high"
             alt="Las mascotas de Campus LEAF —Mika, Tiko, Pico, Tato, Chente y el Dr. Moi— dan la bienvenida en la entrada de «El Parque»"
-            className="block h-auto w-full rounded-3xl shadow-[0_10px_30px_rgba(23,98,63,.18)]" />
-          <figcaption className="mt-2.5 text-sm text-[#5B6670]">El elenco del proyecto «El Parque»: Mika, Tiko, Pico, Tato, Chente y el Dr. Moi.</figcaption>
+            className="block h-auto w-full rounded-[36px] shadow-[0_30px_60px_-24px_rgba(23,98,63,.55)]" />
+          <figcaption className="mt-3 text-center text-sm font-medium text-[#3E4C59]">El elenco del proyecto «El Parque»: Mika, Tiko, Pico, Tato, Chente y el Dr. Moi.</figcaption>
         </figure>
       </div>
     </section>
@@ -115,20 +116,20 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
       {/* Zonas */}
       <section aria-labelledby="zonas" className="space-y-5">
         <div><h2 id="zonas" className={h2}>Explora el campus por zonas</h2><p className="mt-1 text-[#5B6670]">Cada zona tiene su color y su propósito.</p></div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {zones.map(z => {
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:pb-8">
+          {zones.map((z, i) => {
             const Icon = z.icon;
             const inner = <>
-              <span className={`inline-flex h-12 w-12 items-center justify-center rounded-xl ${z.tint}`} aria-hidden="true"><Icon size={26} /></span>
+              <span className={`inline-flex h-14 w-14 items-center justify-center rounded-[22px] shadow-[0_10px_22px_-10px_rgba(31,41,51,.35)] ${z.tint}`} aria-hidden="true"><Icon size={28} /></span>
               <span className={`text-xs font-bold uppercase tracking-[.1em] ${z.tint.split(' ')[1]}`}>{z.label}</span>
               <span className="font-display text-2xl font-bold text-[#1F2933]">{z.title}</span>
               <span className="leading-relaxed text-[#3E4C59]">{z.text}</span>
-              <span className="mt-auto inline-flex items-center gap-1 font-semibold text-[#17623F]">{z.cta} <ArrowRight size={16} aria-hidden="true" /></span>
+              <span className="mt-auto pt-1 font-bold text-[#17623F] underline decoration-2 underline-offset-4 decoration-[#E8731C]/60">{z.cta}</span>
             </>;
-            const cls = `${card} flex min-h-11 flex-col gap-2.5 p-6 text-left transition hover:-translate-y-0.5`;
+            const cls = `${card} leaf-glow flex min-h-11 flex-col gap-2.5 p-6 text-left ${i % 3 === 1 ? 'lg:translate-y-8' : ''}`;
             return z.href
-              ? <a key={z.title} href={z.href} className={cls}>{inner}</a>
-              : <button key={z.title} type="button" onClick={z.onClick} className={cls}>{inner}</button>;
+              ? <a key={z.title} href={z.href} className={cls} style={{ '--glow': GLOWS[i % GLOWS.length] } as React.CSSProperties}>{inner}</a>
+              : <button key={z.title} type="button" onClick={z.onClick} className={cls} style={{ '--glow': GLOWS[i % GLOWS.length] } as React.CSSProperties}>{inner}</button>;
           })}
         </div>
       </section>
@@ -189,7 +190,7 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
       {sections.map(({ id }) => id === 'calendario'
         ? <div key={id} id="calendario" className="scroll-mt-20"><CalendarSection /></div>
         : id === 'biblioteca'
-          ? <div key={id} id="biblioteca" className="scroll-mt-20 space-y-3"><ResourcesSection /><a href="/?biblioteca=1" className="inline-flex min-h-11 items-center font-bold text-[#17623F] underline-offset-2 hover:underline">Abrir la biblioteca completa →</a></div>
+          ? <div key={id} id="biblioteca" className="scroll-mt-20 space-y-3"><ResourcesSection /><a href="/?biblioteca=1" className="inline-flex min-h-11 items-center font-bold text-[#17623F] underline-offset-2 hover:underline">Abrir la biblioteca completa</a></div>
           : <section key={id} aria-labelledby="semestres" className="space-y-4">
             <h2 id="semestres" className={h2}>La carrera, semestre a semestre</h2>
             <ol className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">

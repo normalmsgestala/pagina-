@@ -25,4 +25,4 @@ const isAviso = path.endsWith('/aviso-de-privacidad') || params.get('aviso') ===
 const isTerminos = path.endsWith('/terminos') || params.get('terminos') === '1';
 const isLibrary = path.endsWith('/biblioteca') || params.get('biblioteca') === '1';
 const page = isAviso ? <AvisoPage /> : isTerminos ? <TerminosPage /> : isModulos ? <ModulosApp /> : isCalendar ? <CalendarPage /> : isLibrary ? <LibraryPage /> : isPanel ? <PanelPage /> : isPodcast ? <PodcastPage /> : isArticles ? <BlogPage /> : <App />;
-createRoot(document.getElementById('root')!).render(<>{page}<CookieBanner /></>);
+createRoot(document.getElementById('root')!).render(<><div className="leaf-ambient" aria-hidden="true"><span /><span /><span /><span /><span /></div>{page}<CookieBanner /></>);

@@ -1,7 +1,7 @@
 import React from 'react';
 
 export const Tarjeta: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
-  <div className={`bg-white border border-[#DDE3DC] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(31,41,51,.06),0_6px_18px_rgba(31,41,51,.06)] ${className}`}>{children}</div>
+  <div className={`leaf-glass rounded-[28px] p-5 sm:p-6 ${className}`}>{children}</div>
 );
 
 export const Titulo: React.FC<{ children: React.ReactNode; sub?: React.ReactNode }> = ({ children, sub }) => (

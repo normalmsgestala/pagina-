@@ -30,8 +30,8 @@ export function textoAvance(m: Modulo, p?: ProgresoModulo) {
 export function TarjetaModulo({ m, p, activo, onClick }: { m: Modulo; p?: ProgresoModulo; activo?: boolean; onClick: () => void }) {
   const v = vista(m); const t = totalSesiones(m); const n = p ? sesionesTerminadas(m, p) : 0;
   return <button type="button" onClick={onClick} aria-pressed={activo}
-    className={`flex flex-col overflow-hidden rounded-2xl bg-white text-left shadow-[0_1px_2px_rgba(31,41,51,.06),0_6px_18px_rgba(31,41,51,.06)] transition hover:-translate-y-0.5 ${activo ? 'border-2 border-[#E8731C]' : 'border border-[#DDE3DC]'}`}>
-    <span className="block h-2" style={{ background: v.color }} />
+    style={{ '--glow': v.color } as React.CSSProperties}
+    className={`leaf-glass leaf-glow flex flex-col overflow-hidden rounded-[28px] text-left ${activo ? 'leaf-selected' : ''}`}>
     <span className="flex flex-1 flex-col gap-2 p-4">
       <span className="text-xs font-bold uppercase tracking-[.08em]" style={{ color: v.color }}>{v.area}</span>
       <span className="font-display text-[19px] font-bold leading-tight text-[#1F2933]">{v.corto}</span>
@@ -96,7 +96,8 @@ export function ResumenModulo({ m, p, ir, titulo = 'h2' }: { m: Modulo; p: Progr
       {m.fases.map((f, i) => {
         const e = fases[i];
         const activa = e.abierta && !e.aprobada;
-        return <li key={f.numero} className={`flex flex-col gap-2.5 rounded-2xl border-2 p-3.5 ${e.aprobada ? 'border-[#A8D5B8] bg-[#E6F2EB]' : activa ? 'border-[#E8731C] bg-white' : 'border-[#DDE3DC] bg-white'}`}>
+        return <li key={f.numero} style={{ '--glow': e.aprobada ? '#5fd3ad' : activa ? '#ff9a5c' : '#c9d2c8' } as React.CSSProperties}
+          className={`leaf-glass leaf-glow flex flex-col gap-2.5 rounded-[26px] p-3.5 ${activa ? 'leaf-selected' : ''} ${!e.abierta ? 'opacity-80' : ''}`}>
           <span className="flex items-center gap-2.5">
             <span className={`inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full font-bold text-white ${e.aprobada ? 'bg-[#17623F]' : activa ? 'bg-[#B4530F]' : 'bg-[#6B7682]'}`} aria-hidden="true">{e.aprobada ? '✓' : e.abierta ? f.numero : '🔒'}</span>
             <span className="font-bold leading-tight">Fase {f.numero} · {f.nombre}<span className="sr-only">{e.aprobada ? ' (aprobada)' : e.abierta ? ' (abierta)' : ' (cerrada)'}</span></span>

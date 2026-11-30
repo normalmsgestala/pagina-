@@ -3,7 +3,7 @@ import { formatDate, usePublicPosts, type Post } from './lib/api';
 import { ARTICLE_PARTS, lines as refLines, parseFigures } from './lib/articleRubric';
 import { SiteHeader, SiteFooter, Breadcrumb, Chips } from './components/SiteHeader';
 import { ARTICLE_001, ARTICLE_002, ARTICLE_003, type StaticArticle, type ArticleSection } from './data/articlesBitacora';
-import { ArrowRight, Search, BookOpen, X, UserRound, HeartPulse, PenLine } from 'lucide-react';
+import { Search, BookOpen, X, UserRound, HeartPulse, PenLine } from 'lucide-react';
 
 type Article = Omit<StaticArticle, 'imageAlt' | 'method'> & { url?: string; method?: string; imageAlt?: string };
 const STATIC_ARTICLES: Article[] = [ARTICLE_001, ARTICLE_002, ARTICLE_003];
@@ -44,7 +44,7 @@ const readMinutes = (a: Article) => Math.max(1, Math.round([a.abstract, ...a.sec
 /** Las fotos de banco no son del artículo: en su lugar va un ícono. */
 const ownImage = (a: Article) => a.image && !/unsplash\.com/.test(a.image) ? a.image : '';
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
-const card = 'rounded-2xl border border-[#DDE3DC] bg-white shadow-[0_1px_2px_rgba(31,41,51,.06),0_6px_18px_rgba(31,41,51,.06)]';
+const card = 'rounded-[28px] leaf-glass';
 
 function Cover({ a, big }: { a: Article; big?: boolean }) {
   const img = ownImage(a);
@@ -117,7 +117,7 @@ export default function BlogPage() {
             <span className="font-display text-2xl font-bold leading-snug text-[#17623F] sm:text-3xl">{feat.title}</span>
             <span className="leading-relaxed text-[#3E4C59]">{feat.excerpt}</span>
             <span className="text-sm text-[#5B6670]">{feat.author} · {feat.date} · {readMinutes(feat)} min de lectura</span>
-            <span className="inline-flex items-center gap-2 font-bold text-[#17623F] group-hover:underline">Leer artículo <ArrowRight size={16} aria-hidden="true" /></span>
+            <span className="inline-flex items-center gap-2 font-bold text-[#17623F] group-hover:underline">Leer artículo</span>
           </span>
         </button>
       </section>}
@@ -149,7 +149,7 @@ export default function BlogPage() {
               <span aria-hidden="true" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#17623F] font-bold text-white">{initials(name)}</span>
               <span><span className="block font-semibold leading-tight">{name}</span><span className="block text-sm text-[#5B6670]">LEAF 2026–2030 · {n} {n === 1 ? 'artículo' : 'artículos'}</span></span>
             </span>)}
-            {authors.length === 1 && <button type="button" onClick={() => { setQuery(authors[0][0]); setTopic('todos'); }} className="self-start text-sm font-bold text-[#17623F] underline-offset-2 hover:underline">Ver sus artículos →</button>}
+            {authors.length === 1 && <button type="button" onClick={() => { setQuery(authors[0][0]); setTopic('todos'); }} className="self-start text-sm font-bold text-[#17623F] underline-offset-2 hover:underline">Ver sus artículos</button>}
           </div>
           <div className={`${card} flex flex-col gap-2 p-5`}>
             <span className="text-xs font-bold uppercase tracking-[.1em] text-[#5B6670]">Cómo se publica</span>

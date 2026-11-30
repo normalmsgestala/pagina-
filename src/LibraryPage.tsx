@@ -19,7 +19,7 @@ const COLECCIONES: { id: Tipo; label: string; desc: string; color: string; soft:
 const INSTITUCION = 'Campus LEAF, Escuela Normal Superior «Profesor Moisés Sáenz Garza»';
 const TIPO_DOC: Record<Tipo, string> = { documento: 'Documento', fuente: 'Fuente', evidencia: 'Evidencia' };
 const PREVIEW = /^(application\/pdf|image\/(png|jpe?g|gif|webp)|text\/plain|video\/mp4|audio\/)/;
-const card = 'rounded-2xl border border-[#DDE3DC] bg-white shadow-[0_1px_2px_rgba(31,41,51,.06),0_6px_18px_rgba(31,41,51,.06)]';
+const card = 'rounded-[28px] leaf-glass';
 
 /** Proyecto del Parque (sem1-eqN) → nombre del equipo, igual que en la ficha. */
 const equipoDe = (moduleId?: string | null) => { const n = moduleId?.match(/^sem1-eq(\d)$/)?.[1]; return n ? EQUIPOS[Number(n) - 1] || '' : ''; };

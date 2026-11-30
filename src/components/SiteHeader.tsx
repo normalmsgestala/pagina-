@@ -24,7 +24,7 @@ export function SiteHeader({ active, right }: { active?: SiteSection; right?: Re
       : `inline-flex min-h-11 items-center border-b-2 px-0.5 ${on ? 'border-[#E8731C] text-[#17623F]' : 'border-transparent text-[#1F2933] hover:text-[#17623F]'}`;
     return <a key={item.id} href={item.href} aria-current={on ? 'page' : undefined} className={cls}>{item.label}</a>;
   };
-  return <header className="sticky top-0 z-30 border-b border-[#DDE3DC] bg-white/95 backdrop-blur-xs print:hidden">
+  return <header className="sticky top-0 z-30 leaf-bar print:hidden">
     <a href="#contenido" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2">Saltar al contenido</a>
     <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
       <a href="/" className="flex items-center gap-2.5">
@@ -47,7 +47,7 @@ export function SiteHeader({ active, right }: { active?: SiteSection; right?: Re
 }
 
 export function SiteFooter() {
-  return <footer className="mt-auto border-t border-[#DDE3DC] bg-white py-8 print:hidden">
+  return <footer className="leaf-bar mt-auto py-8 print:hidden">
     <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs text-stone-600 sm:flex-row sm:px-6">
       <div>
         <strong className="block font-semibold text-stone-800">Escuela Normal Superior «Profesor Moisés Sáenz Garza»</strong>

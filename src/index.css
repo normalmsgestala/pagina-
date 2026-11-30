@@ -107,3 +107,158 @@ body { background-color: var(--leaf-bg, var(--circus-cream)); color: var(--leaf-
 /* Botón principal (naranja del diseño). Fuera de las capas para ganarle a las utilidades. */
 .leaf-cta { background-color: var(--leaf-button, #e8731c); color: var(--leaf-button-text, #1f2933); }
 .leaf-cta:hover { background-color: var(--leaf-button-hover, #ed8c43); }
+
+/* ============================================================================
+   Campus LEAF · tema «vivo»: luz ambiental, formas orgánicas, vidrio y profundidad.
+   Va fuera de las capas de Tailwind para ganarle a las utilidades.
+   ============================================================================ */
+:root {
+  --leaf-ink: #1f2933;
+  --glass-bg: rgba(255, 255, 255, .5);
+  --glass-bg-strong: rgba(255, 255, 255, .8);
+  --glass-edge: rgba(255, 255, 255, .75);
+  --glass-shadow: 0 1px 1px rgba(23, 98, 63, .04), 0 18px 44px -18px rgba(23, 98, 63, .28), 0 40px 80px -40px rgba(91, 63, 168, .22);
+}
+html { background: #f6f3ec; }
+body {
+  background:
+    radial-gradient(1200px 700px at 8% -10%, rgba(142, 227, 200, .55), transparent 60%),
+    radial-gradient(900px 600px at 100% 0%, rgba(255, 179, 138, .45), transparent 60%),
+    radial-gradient(900px 700px at 50% 110%, rgba(195, 181, 255, .45), transparent 60%),
+    #f6f3ec;
+  background-attachment: fixed;
+}
+/* Las páginas dejan ver el fondo vivo */
+.bg-\[\#F3F5F2\].min-h-screen, .min-h-screen.bg-stone-50 { background-color: transparent !important; }
+
+/* Capa de luz ambiental: manchas de color que flotan muy despacio detrás de todo */
+.leaf-ambient { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.leaf-ambient span {
+  position: absolute; display: block; filter: blur(60px); opacity: .7;
+  border-radius: 42% 58% 63% 37% / 41% 44% 56% 59%;
+}
+.leaf-ambient span:nth-child(1) { width: 46vmax; height: 46vmax; left: -12vmax; top: -10vmax; background: radial-gradient(circle at 30% 30%, #7ee0c2, #2fa77d 70%); }
+.leaf-ambient span:nth-child(2) { width: 38vmax; height: 38vmax; right: -10vmax; top: 6vmax; background: radial-gradient(circle at 60% 40%, #ffc08f, #f0782a 75%); opacity: .55; }
+.leaf-ambient span:nth-child(3) { width: 42vmax; height: 42vmax; left: 28vmax; bottom: -18vmax; background: radial-gradient(circle at 50% 50%, #c7b8ff, #6f53d6 75%); opacity: .5; }
+.leaf-ambient span:nth-child(4) { width: 26vmax; height: 26vmax; left: 52vmax; top: 30vmax; background: radial-gradient(circle, #ffe38a, #f5b70f 75%); opacity: .45; }
+.leaf-ambient span:nth-child(5) { width: 30vmax; height: 30vmax; left: -6vmax; bottom: -6vmax; background: radial-gradient(circle, #9fd6ff, #2f7fd0 75%); opacity: .42; }
+@media (prefers-reduced-motion: no-preference) {
+  .leaf-ambient span { animation: leaf-drift 34s ease-in-out infinite alternate; }
+  .leaf-ambient span:nth-child(2) { animation-duration: 41s; animation-delay: -9s; }
+  .leaf-ambient span:nth-child(3) { animation-duration: 47s; animation-delay: -17s; }
+  .leaf-ambient span:nth-child(4) { animation-duration: 38s; animation-delay: -5s; }
+  .leaf-ambient span:nth-child(5) { animation-duration: 52s; animation-delay: -23s; }
+}
+@keyframes leaf-drift {
+  0%   { transform: translate(0, 0) rotate(0deg) scale(1);       border-radius: 42% 58% 63% 37% / 41% 44% 56% 59%; }
+  50%  { transform: translate(4vmax, 3vmax) rotate(40deg) scale(1.08); border-radius: 58% 42% 38% 62% / 55% 61% 39% 45%; }
+  100% { transform: translate(-3vmax, 5vmax) rotate(80deg) scale(.95); border-radius: 37% 63% 51% 49% / 62% 38% 62% 38%; }
+}
+
+/* Vidrio: superficie translúcida, sin borde marcado, con brillo arriba y sombra difusa */
+.leaf-glass, .bg-white.border-\[\#DDE3DC\] {
+  background: var(--glass-bg) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+  border-color: var(--glass-edge) !important;
+  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, .9) !important;
+}
+.leaf-glass { border: 1px solid var(--glass-edge); }
+:is(a, button).leaf-glass, :is(a, button).bg-white.border-\[\#DDE3DC\] { transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s ease, background .35s ease; }
+:is(a, button).leaf-glass:hover, :is(a, button).bg-white.border-\[\#DDE3DC\]:hover {
+  transform: translateY(-4px);
+  background: var(--glass-bg-strong) !important;
+  box-shadow: 0 1px 1px rgba(23, 98, 63, .05), 0 28px 60px -22px rgba(23, 98, 63, .38), 0 50px 90px -40px rgba(232, 115, 28, .28), inset 0 1px 0 #fff !important;
+}
+/* Superficies grises dentro del vidrio se vuelven velos de luz */
+.leaf-glass .bg-\[\#F3F5F2\], .bg-white.border-\[\#DDE3DC\] .bg-\[\#F3F5F2\], .leaf-glass .bg-\[\#F7F9F6\] { background: rgba(255, 255, 255, .5) !important; }
+.leaf-glass .border-\[\#DDE3DC\], .leaf-glass .border-\[\#E3E8E2\] { border-color: rgba(23, 98, 63, .1) !important; }
+
+/* Barras (encabezado y pie) de vidrio, sin línea dura */
+.leaf-bar {
+  background: rgba(255, 255, 255, .55) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border-color: transparent !important;
+  box-shadow: 0 10px 34px -18px rgba(23, 98, 63, .35), inset 0 -1px 0 rgba(255, 255, 255, .6);
+}
+
+/* Botón principal: degradado cálido con resplandor */
+.leaf-cta, :is(a, button).bg-\[\#E8731C\] {
+  background: linear-gradient(135deg, #f59a4a 0%, var(--leaf-button, #e8731c) 55%, #df6110 100%) !important;
+  color: var(--leaf-button-text, #1f2933) !important;
+  box-shadow: 0 10px 24px -10px rgba(232, 115, 28, .75), inset 0 1px 0 rgba(255, 255, 255, .45);
+  transition: transform .25s ease, box-shadow .25s ease, filter .25s ease;
+}
+.leaf-cta:hover, :is(a, button).bg-\[\#E8731C\]:hover { transform: translateY(-2px); filter: brightness(1.04); box-shadow: 0 16px 30px -10px rgba(232, 115, 28, .85), inset 0 1px 0 rgba(255, 255, 255, .5); }
+/* Botón verde y chips activos: degradado pino → jade */
+:is(a, button).bg-\[\#17623F\] {
+  background: linear-gradient(135deg, #1b7a4f 0%, #17623f 50%, #0e5547 100%) !important;
+  box-shadow: 0 10px 24px -12px rgba(23, 98, 63, .8), inset 0 1px 0 rgba(255, 255, 255, .25);
+  transition: transform .25s ease, box-shadow .25s ease;
+}
+:is(a, button).bg-\[\#17623F\]:hover { transform: translateY(-2px); }
+/* Chips sin seleccionar y botones de contorno: vidrio */
+:is(a, button).bg-white.border-\[\#C9D2C8\], :is(a, button).border-\[\#C9D2C8\]:not([class*="bg-"]) {
+  background: rgba(255, 255, 255, .55) !important;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border-color: rgba(255, 255, 255, .8) !important;
+  box-shadow: 0 6px 16px -10px rgba(23, 98, 63, .35);
+}
+/* Campos de texto de vidrio */
+:is(input, select, textarea).border-\[\#C9D2C8\], span.border-\[\#C9D2C8\].bg-white, form.border-\[\#C9D2C8\] {
+  background: rgba(255, 255, 255, .7) !important;
+  border-color: rgba(255, 255, 255, .85) !important;
+  box-shadow: inset 0 1px 2px rgba(31, 41, 51, .06), 0 8px 22px -14px rgba(23, 98, 63, .35);
+}
+
+/* Títulos grandes con un degradado oscuro (contraste AA en toda la palabra) */
+h1.font-display:not([class*="text-white"]):not(.circus-intro *):not(.leaf-keep *) {
+  background: linear-gradient(115deg, #0f4a2e 0%, #17623f 35%, #0e6b5c 65%, #1d4f91 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent !important;
+}
+
+/* Banda de color del hero del podcast y bloques sólidos verdes: luz interna */
+section.bg-\[\#17623F\], div.bg-\[\#17623F\].rounded-2xl {
+  background:
+    radial-gradient(600px 300px at 85% 10%, rgba(126, 224, 194, .35), transparent 70%),
+    radial-gradient(500px 260px at 10% 110%, rgba(240, 120, 42, .35), transparent 70%),
+    linear-gradient(135deg, #17623f, #0e5547) !important;
+}
+div.bg-\[\#17623F\].rounded-2xl { box-shadow: 0 30px 60px -30px rgba(23, 98, 63, .7); }
+
+/* Halo de color para íconos y tarjetas de zona */
+.leaf-glow { position: relative; isolation: isolate; }
+.leaf-glow::before {
+  content: ""; position: absolute; z-index: -1; width: 170px; height: 170px; right: -40px; top: -50px;
+  background: radial-gradient(circle, var(--glow, #7ee0c2), transparent 68%); opacity: .45; filter: blur(8px);
+  border-radius: 45% 55% 60% 40% / 50% 40% 60% 50%; pointer-events: none;
+}
+.leaf-glow { overflow: hidden; }
+/* Vidrio teñido: cada zona con su propio color */
+.leaf-glass.leaf-glow, :is(a, button).leaf-glass.leaf-glow:hover {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--glow, #7ee0c2) 38%, rgba(255, 255, 255, .55)) 0%, rgba(255, 255, 255, .58) 62%) !important;
+}
+
+/* Forma orgánica detrás de la imagen del hero */
+.leaf-blob-frame { position: relative; isolation: isolate; }
+.leaf-blob-frame::before {
+  content: ""; position: absolute; inset: 0 -2% -3% 0; z-index: -1;
+  background: linear-gradient(135deg, rgba(126, 224, 194, .9), rgba(255, 192, 143, .85) 55%, rgba(199, 184, 255, .9));
+  border-radius: 56% 44% 61% 39% / 46% 58% 42% 54%; filter: blur(2px);
+}
+@media (prefers-reduced-motion: no-preference) { .leaf-blob-frame::before { animation: leaf-morph 26s ease-in-out infinite alternate; } }
+@keyframes leaf-morph {
+  0% { border-radius: 56% 44% 61% 39% / 46% 58% 42% 54%; transform: rotate(-2deg); }
+  50% { border-radius: 41% 59% 45% 55% / 58% 41% 59% 42%; transform: rotate(2deg) scale(1.02); }
+  100% { border-radius: 62% 38% 52% 48% / 40% 55% 45% 60%; transform: rotate(-1deg); }
+}
+/* Sin líneas divisorias duras: el espacio y la luz separan las secciones */
+section.border-t.border-\[\#DDE3DC\], section.border-t.border-stone-200 { border-top-color: transparent !important; }
+
+/* Selección: un halo de luz en vez de un borde grueso */
+.leaf-selected, .border-2.border-\[\#E8731C\] {
+  border-color: transparent !important;
+  box-shadow: 0 0 0 3px rgba(232, 115, 28, .55), 0 24px 46px -20px rgba(232, 115, 28, .65), inset 0 1px 0 #fff !important;
+}
+.border-\[\#E8731C\].bg-\[\#FFF4EA\] { border-color: transparent !important; box-shadow: 0 0 0 2px rgba(232, 115, 28, .5), 0 10px 22px -12px rgba(232, 115, 28, .6); background: linear-gradient(135deg, #fff1e4, #ffe2c9) !important; }
