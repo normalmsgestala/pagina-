@@ -17,6 +17,7 @@ import { AddModuleModal } from './components/AddModuleModal';
 import { CalendarSection } from './components/CalendarSection';
 import { Leaf, Menu, X } from 'lucide-react';
 import { HomePage } from './components/home/HomePage';
+import { LegalLinks } from './legal/Aviso';
 
 export default function App() {
   // El contenido de los semestres se guarda en la base de datos (lo editan moderadores y admin).
@@ -279,6 +280,7 @@ export default function App() {
 
           </div>
         </div>
+        <LegalLinks className="mx-auto mt-4 max-w-6xl border-t border-[#E3E8E2] px-4 pt-4 text-stone-600 sm:px-6" />
       </footer>
 
       {/* Modals */}

@@ -1,3 +1,4 @@
+import { LegalLinks } from './legal/Aviso';
 import React, { useState } from 'react';
 import { ArrowLeft, LogOut, FlaskConical, Wrench, Truck, KeyRound, CheckCircle2 } from 'lucide-react';
 import { api, isMod, isLeader, isApprover, useApprovalCount, AI_TASKS_BY_ROLE, ROLE_DUTIES, ROLE_LABEL, TEAM_DUTIES, TEAM_LABEL, type Team, type User } from './lib/api';
@@ -37,6 +38,7 @@ function Shell({ children, user, team, onLogout, onChangeTeam }: {
       </div>
     </header>
     <main className="mx-auto max-w-6xl px-5 py-10">{children}</main>
+    <footer className="border-t border-stone-200 bg-white px-5 py-5 text-stone-600"><LegalLinks className="mx-auto max-w-6xl" /></footer>
   </div>;
 }
 

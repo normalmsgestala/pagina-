@@ -3,6 +3,7 @@ import { CalendarPlus, Images, X, ExternalLink } from 'lucide-react';
 import { SiteHeader, SiteFooter, Breadcrumb, Chips } from './components/SiteHeader';
 import { useEvents, eventState, daysFromToday, icsHref, TYPE_COLOR, TYPE_LABEL, MONTHS, MONTHS_LONG, fmtDay, type LeafEvent, type EventType } from './lib/events';
 import { youtubeId, useSession } from './lib/api';
+import { YouTubeEmbed } from './legal/consent';
 
 type TypeFilter = 'todos' | EventType | 'recuerdo';
 type Range = 'todo' | 'hoy' | 'semana' | 'mes';
@@ -174,7 +175,7 @@ function Album({ e, onClose }: { e: LeafEvent; onClose: () => void }) {
           {e.mediaUrls.map((u, i) => {
             const yt = youtubeId(u);
             return <li key={u + i} className="overflow-hidden rounded-xl border border-[#DDE3DC]">
-              {yt ? <iframe className="block aspect-video w-full" src={`https://www.youtube.com/embed/${yt}`} title={`Video ${i + 1} de ${e.title}`} loading="lazy" allowFullScreen />
+              {yt ? <YouTubeEmbed id={yt} title={`Video ${i + 1} de ${e.title}`} />
                 : IMG.test(u) ? <img src={u} alt={`Foto ${i + 1} de ${e.title}`} loading="lazy" className="aspect-video w-full object-cover" />
                 : null}
               <a href={u} target="_blank" rel="noreferrer" className="flex min-h-11 items-center gap-1.5 px-3 text-sm font-semibold text-[#17623F]">Abrir {yt ? 'video' : IMG.test(u) ? 'foto' : `enlace ${i + 1}`} <ExternalLink size={14} aria-hidden="true" /></a>

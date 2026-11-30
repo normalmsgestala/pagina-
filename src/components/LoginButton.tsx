@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Lock, LogIn, UserRound, X } from 'lucide-react';
+import { AvisoSimplificado } from '../legal/Aviso';
 import { api, isApprover, useApprovalCount, type User } from '../lib/api';
 
 const inputCls = 'mt-1 w-full rounded-lg border border-stone-300 bg-white p-3 text-sm focus:border-amber-600 focus:outline-none';
@@ -23,6 +24,7 @@ export function LoginForm({ onDone }: { onDone: () => void }) {
     <label className="block text-xs font-semibold">Usuario<input autoFocus autoComplete="username" required value={username} onChange={e => setUsername(e.target.value)} className={inputCls} placeholder="nombre.apellido" /></label>
     <label className="block text-xs font-semibold">Contraseña<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} className={inputCls} /></label>
     {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+    <AvisoSimplificado datos="campus" />
     <button disabled={busy} className="w-full rounded-xl bg-stone-900 py-3 text-sm font-semibold text-white hover:bg-amber-900 disabled:opacity-50">{busy ? 'Entrando…' : 'Entrar'}</button>
     <p className="text-xs text-stone-400">¿Olvidaste tu contraseña? Pídele al administrador que la restablezca.</p>
   </form>;

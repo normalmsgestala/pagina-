@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Leaf, Menu, X } from 'lucide-react';
 import { LoginButton } from './LoginButton';
+import { LegalLinks } from '../legal/Aviso';
 
 /** Menú principal del Campus. Las páginas que viven fuera de App (Módulos, Artículos, Podcast, Calendario, Biblioteca) lo comparten. */
 export const SITE_NAV = [
@@ -57,6 +58,7 @@ export function SiteFooter() {
         <a href="/panel" className="hover:text-[#17623F]">Panel</a>
       </nav>
     </div>
+    <LegalLinks className="mx-auto mt-4 max-w-6xl border-t border-[#E3E8E2] px-4 pt-4 text-stone-600 sm:px-6" />
   </footer>;
 }
 

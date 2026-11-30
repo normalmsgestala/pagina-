@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { formatDate, usePublicPosts, youtubeId } from './lib/api';
 import { SiteHeader, SiteFooter, Breadcrumb, Chips } from './components/SiteHeader';
 import { Mic, Play, ExternalLink, Upload } from 'lucide-react';
+import { YouTubeEmbed } from './legal/consent';
 
 type TopicId = 'todos' | 'tec' | 'elearn' | 'blearn' | 'datos' | 'otros';
 interface Episode {
@@ -81,8 +82,7 @@ export default function PodcastPage() {
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_1fr]">
           <article id="ficha" className={`${card} scroll-mt-20 overflow-hidden`} aria-labelledby="ep-titulo">
             {ep.videoId
-              ? <iframe key={ep.n + '-' + start} className="block aspect-video w-full bg-black" src={`https://www.youtube-nocookie.com/embed/${ep.videoId}${start ? `?start=${start}&autoplay=1` : ''}`}
-                title={`Episodio ${ep.n}: ${ep.title}`} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
+              ? <YouTubeEmbed key={ep.n + '-' + start} id={ep.videoId} title={`Episodio ${ep.n}: ${ep.title}`} start={start} autoplay={start > 0} />
               : <div className="flex aspect-video items-center justify-center bg-[#1F2933] p-6 text-center text-white">Este episodio está fuera de YouTube; ábrelo con el botón de abajo.</div>}
             <div className="flex flex-col gap-3 p-5 sm:p-7">
               <span className="text-xs font-bold uppercase tracking-[.1em] text-[#5B3FA8]">Episodio {ep.n} · {ep.topic}{ep.meta ? ' · ' + ep.meta : ''}</span>

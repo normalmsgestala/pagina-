@@ -10,6 +10,7 @@ import { PanelDocente } from './PanelDocente';
 import { SiteHeader, SiteFooter, Breadcrumb } from '../components/SiteHeader';
 import { TarjetaModulo, ContinuaDonde, ResumenModulo, vista as vistaModulo } from './Camino';
 import { ultimaActividad } from './progreso';
+import { AvisoSimplificado } from '../legal/Aviso';
 
 const BASE = import.meta.env.BASE_URL;
 export const archivoPublico = (m: Modulo, a: string) => `${BASE}modulos/${m.id}/${a}`;
@@ -97,6 +98,7 @@ function Bienvenida({ irRegistro, onOk }: { irRegistro: () => void; onOk: (u: Us
           <Campo label="Correo"><input className={inputCls} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></Campo>
           <Campo label="Contraseña"><input className={inputCls} type="password" required value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" /></Campo>
           {err && <p className="text-sm text-red-700">{err}</p>}
+          <AvisoSimplificado datos="modulos" />
           <BotonP className="w-full" disabled={env}>Entrar</BotonP>
         </form>
         <div className="border-t border-stone-200 pt-4 text-center space-y-2">
@@ -110,7 +112,7 @@ function Bienvenida({ irRegistro, onOk }: { irRegistro: () => void; onOk: (u: Us
 
 function FormRegistro({ onOk }: { onOk: (u: Usuario) => void }) {
   const [d, setD] = useState<Registro>({ nombre: '', edad: 13, escuela: '', ciudad: '', estado: 'Nuevo León', rol: 'alumno', email: '', password: '' });
-  const [pass2, setPass2] = useState(''); const [acepto, setAcepto] = useState(false);
+  const [pass2, setPass2] = useState(''); const [acepto, setAcepto] = useState(false); const [tutor, setTutor] = useState(false);
   const [err, setErr] = useState(''); const [env, setEnv] = useState(false);
   const set = (k: keyof Registro) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setD({ ...d, [k]: k === 'edad' ? Number(e.target.value) : e.target.value });
   return (
@@ -137,14 +139,19 @@ function FormRegistro({ onOk }: { onOk: (u: Usuario) => void }) {
         <div className="sm:col-span-2"><Campo label="Correo"><input className={inputCls} type="email" required value={d.email} onChange={set('email')} autoComplete="email" /></Campo></div>
         <Campo label="Contraseña"><input className={inputCls} type="password" required value={d.password} onChange={set('password')} autoComplete="new-password" /></Campo>
         <Campo label="Repite tu contraseña"><input className={inputCls} type="password" required value={pass2} onChange={(e) => setPass2(e.target.value)} autoComplete="new-password" /></Campo>
+        <AvisoSimplificado datos="modulos" className="sm:col-span-2" />
         <label className="sm:col-span-2 flex gap-2 items-start text-sm text-stone-700">
-          <input type="checkbox" className="mt-1 accent-[#17623F]" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} required />
-          <span>Acepto que mis datos y mi avance se usen solo para dar seguimiento a mi aprendizaje en estos módulos. {d.edad < 18 && 'Como soy menor de edad, mi mamá, papá o tutor sabe que me registro.'}</span>
+          <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[#17623F]" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} required />
+          <span>Leí el <a href="/aviso-de-privacidad" target="_blank" rel="noopener" className="font-semibold text-[#17623F] underline">Aviso de Privacidad</a> y acepto que mis datos y mi avance se usen para las finalidades necesarias de estos módulos.</span>
         </label>
+        {d.edad < 18 && <label className="sm:col-span-2 flex gap-2 items-start rounded-xl border border-[#FDDDC3] bg-[#FFF4EA] p-3 text-sm text-stone-800">
+          <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[#17623F]" checked={tutor} onChange={(e) => setTutor(e.target.checked)} required />
+          <span>Soy menor de edad: mi mamá, papá o tutor leyó el Aviso de Privacidad y autoriza mi registro. Sé que mi docente puede pedir esta autorización por escrito y que mi foto, nombre completo o voz no se publican sin ella.</span>
+        </label>}
         {err && <p className="sm:col-span-2 text-sm text-red-700">{err}</p>}
         <div className="sm:col-span-2 flex gap-3 justify-end">
           <a href="#/" className="px-4 py-2.5 text-sm text-stone-600">Ya tengo usuario</a>
-          <BotonP disabled={env || !acepto}>Crear usuario</BotonP>
+          <BotonP disabled={env || !acepto || (d.edad < 18 && !tutor)}>Crear usuario</BotonP>
         </div>
       </form>
     </Tarjeta>
