@@ -328,12 +328,13 @@ function PortadaTema({ m, p, ir }: { m: Modulo; p: ProgresoModulo; ir: (r: strin
         <Titulo>Recursos del tema</Titulo>
         <div className="grid md:grid-cols-2 gap-4">
           {m.recursos.map((r) => (
-            <Tarjeta key={r.archivo} className="space-y-2">
+            <Tarjeta key={r.archivo || r.titulo} className="space-y-2">
               <div className="font-semibold">{r.titulo}</div>
               <p className="text-sm text-stone-600">{r.descripcion}</p>
               {r.tipo === 'video'
                 ? <video controls preload="metadata" className="w-full rounded-xl bg-black" src={archivoPublico(m, r.archivo)} />
-                : <a className="text-amber-800 font-semibold text-sm" href={archivoPublico(m, r.archivo)} target="_blank" rel="noreferrer">Abrir PDF ↗</a>}
+                : r.tipo === 'enlace' ? <a className="text-amber-800 font-semibold text-sm" href={r.archivo} target="_blank" rel="noreferrer">Abrir enlace ↗</a>
+                : r.archivo ? <a className="text-amber-800 font-semibold text-sm" href={archivoPublico(m, r.archivo)} target="_blank" rel="noreferrer">Abrir PDF ↗</a> : null}
             </Tarjeta>
           ))}
         </div>
