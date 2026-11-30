@@ -1,13 +1,13 @@
 // Aviso de Privacidad (integral y simplificado), Términos de Uso y enlaces legales del pie de página.
 // Base: LFPDPPP publicada en el DOF el 20-03-2025 (arts. 7, 15, 16, 31, 35 y 36). Autoridad: Secretaría Anticorrupción y Buen Gobierno.
-// Lo marcado como <Pendiente> son datos que todavía debe definir el responsable.
 import React from 'react';
 import { SiteHeader, SiteFooter, Breadcrumb } from '../components/SiteHeader';
 import { reopenCookieBanner } from './consent';
 
 export const AVISO = {
   fecha: '30 de noviembre de 2026',
-  responsable: 'Generación LEAF 2026–2030',
+  responsable: 'Carlos Ismael Estala Coronado',
+  proyecto: 'Generación LEAF 2026–2030',
   coordinador: 'Carlos Ismael Estala Coronado',
   encargado: 'Saúl Julián Gonzalez Antonio',
   correo: 'campusleaf.com.mx@gmail.com',
@@ -15,8 +15,6 @@ export const AVISO = {
   url: 'https://campusleaf.com.mx/aviso-de-privacidad',
 };
 
-/** Marca visible de un dato que falta definir. */
-const Pendiente = ({ children }: { children: React.ReactNode }) => <mark className="rounded bg-[#FDF0D5] px-1 font-semibold text-[#8A5A00]">[PENDIENTE: {children}]</mark>;
 const Mail = () => <a href={`mailto:${AVISO.correo}`} className="font-semibold text-[#17623F] underline">{AVISO.correo}</a>;
 
 // ───────────── Pie de página: Aviso de Privacidad · Términos de Uso · Cookies · Contacto de datos ─────────────
@@ -35,7 +33,7 @@ export function AvisoSimplificado({ datos, className = '' }: { datos: 'campus' |
     ? 'nombre completo, usuario, contraseña (guardada cifrada), rol y equipo, lo que publicas o subes y el registro de tus inicios de sesión y acciones'
     : 'nombre completo, correo electrónico, contraseña (guardada cifrada), edad, escuela, ciudad, estado, si eres alumno o docente, tus respuestas, fotos de tus trabajos y tu avance';
   return <div className={`rounded-xl border border-[#DDE3DC] bg-[#F7F9F6] p-3 text-xs leading-relaxed text-[#3E4C59] ${className}`}>
-    <p><strong className="text-[#1F2933]">Aviso de privacidad simplificado.</strong> La {AVISO.responsable} ({AVISO.domicilio}) es responsable de tus datos personales.</p>
+    <p><strong className="text-[#1F2933]">Aviso de privacidad simplificado.</strong> {AVISO.responsable}, coordinador de la {AVISO.proyecto} ({AVISO.domicilio}), es responsable de tus datos personales.</p>
     <ul className="mt-1.5 list-disc space-y-0.5 pl-4">
       <li><strong>Datos que tratamos:</strong> {lista}. No pedimos datos sensibles ni bancarios.</li>
       <li><strong>Para qué:</strong> crear y gestionar tu cuenta, darte acceso a las lecciones y módulos, guardar tu avance y atender tus solicitudes. Solo con tu permiso por escrito publicamos tu nombre, foto o voz junto a tus proyectos; con tu permiso también te enviamos avisos del grupo.</li>
@@ -71,8 +69,8 @@ export function AvisoPage() {
 
     <S n="1" title="Quién es responsable de tus datos">
       <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-[13rem_1fr]">
-        <dt className="font-semibold">Responsable</dt><dd>{AVISO.responsable}</dd>
-        <dt className="font-semibold">Coordinador</dt><dd>{AVISO.coordinador}</dd>
+        <dt className="font-semibold">Responsable</dt><dd>{AVISO.responsable}, coordinador del proyecto</dd>
+        <dt className="font-semibold">Proyecto</dt><dd>{AVISO.proyecto}</dd>
         <dt className="font-semibold">Encargado de datos personales</dt><dd>{AVISO.encargado} (atiende las solicitudes de privacidad y derechos ARCO)</dd>
         <dt className="font-semibold">Correo de privacidad y ARCO</dt><dd><Mail /></dd>
         <dt className="font-semibold">Domicilio para notificaciones</dt><dd>{AVISO.domicilio}</dd>
@@ -144,7 +142,7 @@ export function AvisoPage() {
       <p><strong>Cómo pedirlo:</strong> manda un correo a <Mail />, dirigido a {AVISO.encargado}, encargado de datos personales, con el asunto «Solicitud ARCO» e incluye:</p>
       <UL>
         <li>Tu nombre completo y tu usuario o el correo de tu cuenta.</li>
-        <li>Un documento que acredite tu identidad o, si lo pide alguien por ti, la de tu representante y el documento que lo autoriza. Si eres menor de edad, lo hace tu madre, padre o tutor.</li>
+        <li>Un documento que acredite tu identidad o, si lo pide alguien por ti, la de tu representante y el documento que lo autoriza.</li>
         <li>Qué derecho quieres ejercer y sobre qué datos, explicado con claridad.</li>
         <li>Para rectificar, el dato correcto y, si aplica, el documento que lo respalde.</li>
       </UL>
@@ -178,21 +176,16 @@ export function AvisoPage() {
     </S>
 
     <S n="9" title="Menores de edad">
-      <p>Campus LEAF está dirigido a la comunidad normalista adulta (mayores de 18 años). La sección Módulos de aprendizaje está diseñada para alumnos de secundaria que trabajan con los docentes en formación. Por eso aplicamos estas reglas, con base en el Código Civil Federal (patria potestad y tutela) y en los artículos 76 a 78 de la Ley General de los Derechos de Niñas, Niños y Adolescentes:</p>
-      <UL>
-        <li>Una persona menor de 18 años solo puede registrarse con el consentimiento de su madre, padre o tutor. Al registrarse debe confirmar que cuenta con él, y el docente responsable puede pedir ese consentimiento por escrito. Si se detecta la cuenta de un menor sin consentimiento documentado y no se entrega cuando se pide, la cuenta se da de baja.</li>
-        <li>Nunca se publican la foto, el nombre completo ni la voz de un menor sin la autorización por escrito de su madre, padre o tutor.</li>
-        <li>Las madres, padres o tutores pueden ejercer los derechos ARCO de sus hijos con el procedimiento de la sección 6.</li>
-      </UL>
-      <p><Pendiente>confirmar si las cuentas de menores deben quedar inactivas hasta recibir el consentimiento por escrito; hoy se activan al confirmar la casilla</Pendiente></p>
+      <p>Campus LEAF es solo para personas mayores de 18 años de la comunidad normalista. <strong>No se pueden registrar menores de edad:</strong> el registro pide la edad y no acepta menos de 18 años.</p>
+      <p>Si aun así detectamos la cuenta de un menor, la damos de baja y borramos sus datos. Tampoco publicamos la foto, el nombre completo ni la voz de un menor; si llegara a aparecer en algún proyecto, solo se publicaría con la autorización por escrito de su madre, padre o tutor, con base en el Código Civil Federal y en los artículos 76 a 78 de la Ley General de los Derechos de Niñas, Niños y Adolescentes.</p>
     </S>
 
     <S n="10" title="Cuánto tiempo guardamos tus datos">
       <UL>
         <li>Las sesiones duran 7 días en el campus y 60 días en Módulos de aprendizaje.</li>
         <li>Tu cuenta, tu avance y lo que subes se guardan mientras la Generación LEAF 2026–2030 esté en la Normal, o hasta que pidas cancelarlos.</li>
-        <li>Al egresar la generación (2030), las cuentas se desactivan y sus datos (contraseña, correo, edad, escuela, avance, respuestas y entregas) se borran en un plazo de <Pendiente>número de meses después del egreso</Pendiente>.</li>
-        <li>El registro de actividad se conserva <Pendiente>plazo, por ejemplo 12 meses</Pendiente> y después se borra.</li>
+        <li>Al egresar la generación (2030), las cuentas se desactivan y sus datos (contraseña, correo, edad, escuela, avance, respuestas y entregas) se borran en un plazo máximo de 4 años después del egreso.</li>
+        <li>El registro de actividad se conserva 4 años y después se borra automáticamente.</li>
         <li>Los proyectos, artículos y podcasts publicados con autorización se conservan como archivo histórico de la generación, salvo que su autor pida retirarlos.</li>
         <li>Cuando pides cancelar tus datos, primero se bloquean (ya no se usan) y luego se borran, salvo lo que una ley obligue a conservar.</li>
       </UL>
@@ -220,7 +213,7 @@ export function TerminosPage() {
       <UL>
         <li>Las cuentas del campus las crea el administrador para los integrantes de la generación. Las de Módulos de aprendizaje las crea cada persona.</li>
         <li>Tu cuenta es personal: no compartas tu contraseña. Avísanos a <Mail /> si crees que alguien más la usa.</li>
-        <li>Los menores de 18 años necesitan el consentimiento de su madre, padre o tutor (ver el <a href="/aviso-de-privacidad" className="text-[#17623F] underline">Aviso de Privacidad</a>).</li>
+        <li>Campus LEAF es solo para mayores de 18 años; no se pueden registrar menores de edad.</li>
       </UL>
     </S>
     <S n="3" title="Lo que publicas o subes">

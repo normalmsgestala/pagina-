@@ -81,7 +81,7 @@ export const onRequest = async ({ request, env, params }: Ctx): Promise<Response
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return error('Escribe un correo válido.');
       if (pass.length < 6) return error('La contraseña debe tener al menos 6 caracteres.');
       if (!limpio(b.nombre) || !limpio(b.escuela) || !limpio(b.ciudad) || !limpio(b.estado)) return error('Llena todos los datos.');
-      if (!(edad >= 8 && edad <= 99)) return error('Escribe una edad válida.');
+      if (!(edad >= 18 && edad <= 99)) return error('Campus LEAF es solo para mayores de 18 años.');
       const rol = ['alumno', 'docente', 'otro'].includes(String(b.rol)) ? String(b.rol) : 'otro';
       if (await env.MODULOS_DB.prepare('SELECT 1 FROM usuarios WHERE email = ?').bind(email).first()) return error('Ese correo ya está registrado. Usa "Entrar".');
       const id = crypto.randomUUID(); const salt = aleatorio(16);

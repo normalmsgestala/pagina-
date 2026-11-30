@@ -137,6 +137,8 @@ async function log(db: DB, s: Session | null, action: string, detail = '', who?:
   const u = s?.user || who || {};
   await db.prepare('INSERT INTO activity (user_id, username, full_name, role, team, action, detail) VALUES (?,?,?,?,?,?,?)')
     .bind(u.id ?? null, u.username || '', u.full_name || '', u.role || '', s?.team || '', action, detail.slice(0, 500)).run();
+  // Aviso de Privacidad: el registro de actividad se conserva 4 años (se limpia de vez en cuando)
+  if (Math.random() < 0.02) await db.prepare(`DELETE FROM activity WHERE created_at < datetime('now', '-4 years')`).run();
 }
 
 async function getSession(db: DB, req: Request): Promise<Session | null> {

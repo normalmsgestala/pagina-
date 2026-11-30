@@ -111,8 +111,8 @@ function Bienvenida({ irRegistro, onOk }: { irRegistro: () => void; onOk: (u: Us
 }
 
 function FormRegistro({ onOk }: { onOk: (u: Usuario) => void }) {
-  const [d, setD] = useState<Registro>({ nombre: '', edad: 13, escuela: '', ciudad: '', estado: 'Nuevo León', rol: 'alumno', email: '', password: '' });
-  const [pass2, setPass2] = useState(''); const [acepto, setAcepto] = useState(false); const [tutor, setTutor] = useState(false);
+  const [d, setD] = useState<Registro>({ nombre: '', edad: 18, escuela: '', ciudad: '', estado: 'Nuevo León', rol: 'alumno', email: '', password: '' });
+  const [pass2, setPass2] = useState(''); const [acepto, setAcepto] = useState(false); 
   const [err, setErr] = useState(''); const [env, setEnv] = useState(false);
   const set = (k: keyof Registro) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setD({ ...d, [k]: k === 'edad' ? Number(e.target.value) : e.target.value });
   return (
@@ -120,12 +120,13 @@ function FormRegistro({ onOk }: { onOk: (u: Usuario) => void }) {
       <Titulo sub="Con este usuario guardas tu avance, tus fichas y tus entregas.">Crear mi usuario</Titulo>
       <form className="grid sm:grid-cols-2 gap-4" onSubmit={async (e) => {
         e.preventDefault(); setErr('');
+        if (d.edad < 18) return setErr('Campus LEAF es solo para mayores de 18 años.');
         if (d.password.length < 6) return setErr('La contraseña debe tener al menos 6 caracteres.');
         if (d.password !== pass2) return setErr('Las contraseñas no coinciden.');
         setEnv(true); try { onOk(await api.registro(d)); } catch (x) { setErr((x as Error).message); } setEnv(false);
       }}>
         <div className="sm:col-span-2"><Campo label="Nombre completo"><input className={inputCls} required value={d.nombre} onChange={set('nombre')} autoComplete="name" /></Campo></div>
-        <Campo label="Edad"><input className={inputCls} type="number" min={8} max={99} required value={d.edad} onChange={set('edad')} /></Campo>
+        <Campo label="Edad"><input className={inputCls} type="number" min={18} max={99} required value={d.edad} onChange={set('edad')} /></Campo>
         <Campo label="Soy">
           <select className={inputCls} value={d.rol} onChange={set('rol')}>
             <option value="alumno">Alumno(a)</option><option value="docente">Docente</option><option value="otro">Otro</option>
@@ -144,14 +145,11 @@ function FormRegistro({ onOk }: { onOk: (u: Usuario) => void }) {
           <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[#17623F]" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} required />
           <span>Leí el <a href="/aviso-de-privacidad" target="_blank" rel="noopener" className="font-semibold text-[#17623F] underline">Aviso de Privacidad</a> y acepto que mis datos y mi avance se usen para las finalidades necesarias de estos módulos.</span>
         </label>
-        {d.edad < 18 && <label className="sm:col-span-2 flex gap-2 items-start rounded-xl border border-[#FDDDC3] bg-[#FFF4EA] p-3 text-sm text-stone-800">
-          <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[#17623F]" checked={tutor} onChange={(e) => setTutor(e.target.checked)} required />
-          <span>Soy menor de edad: mi mamá, papá o tutor leyó el Aviso de Privacidad y autoriza mi registro. Sé que mi docente puede pedir esta autorización por escrito y que mi foto, nombre completo o voz no se publican sin ella.</span>
-        </label>}
+        {d.edad < 18 && <p className="sm:col-span-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">Campus LEAF es solo para mayores de 18 años; no se pueden registrar menores de edad.</p>}
         {err && <p className="sm:col-span-2 text-sm text-red-700">{err}</p>}
         <div className="sm:col-span-2 flex gap-3 justify-end">
           <a href="#/" className="px-4 py-2.5 text-sm text-stone-600">Ya tengo usuario</a>
-          <BotonP disabled={env || !acepto || (d.edad < 18 && !tutor)}>Crear usuario</BotonP>
+          <BotonP disabled={env || !acepto || d.edad < 18}>Crear usuario</BotonP>
         </div>
       </form>
     </Tarjeta>
