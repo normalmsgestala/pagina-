@@ -575,7 +575,16 @@ function Certificado({ m, usuario, p, setP }: { m: Modulo; usuario: Usuario; p: 
         <BotonP onClick={() => window.print()}>Descargar PDF</BotonP>
       </div>
       <p className="text-xs text-stone-500 print:hidden">Al presionar "Descargar PDF" elige "Guardar como PDF" y orientación horizontal.</p>
-      <div className="certificado bg-white aspect-[11/8.5] w-full border-[10px] border-double border-[#17623F] p-6 sm:p-12 flex flex-col items-center justify-center text-center gap-2 sm:gap-4">
+      <div className="certificado bg-white aspect-[11/8.5] w-full border-[10px] border-double border-[#17623F] p-4 sm:p-10 flex flex-col items-center justify-center text-center gap-2 sm:gap-4">
+        <div className="w-full flex items-center justify-between gap-2 sm:gap-4 pb-2 sm:pb-4 mb-1 sm:mb-2 border-b border-stone-200">
+          <img src={`${BASE}modulos/encabezado/logo-nl.png`} alt="NL Educación" className="h-8 sm:h-16 w-auto" />
+          <div className="text-[8px] sm:text-xs font-bold uppercase leading-snug text-stone-800">
+            <div>Escuela Normal Superior “Profr. Moisés Sáenz Garza”</div>
+            <div>Lic. en Enseñanza y Aprendizaje de la Física · Primer semestre</div>
+            <div>Ciclo escolar 2026-2027</div>
+          </div>
+          <img src={`${BASE}modulos/encabezado/logo-normal.png`} alt="Escuela Normal Superior" className="h-9 sm:h-[4.5rem] w-auto" />
+        </div>
         <div className="text-xs sm:text-sm tracking-[0.3em] uppercase text-[#17623F] font-semibold">Campus LEAF · Módulos de aprendizaje</div>
         <div className="text-2xl sm:text-5xl font-display font-bold text-stone-900">Certificado</div>
         <div className="text-sm sm:text-base text-stone-600">Se otorga a</div>
@@ -589,7 +598,7 @@ function Certificado({ m, usuario, p, setP }: { m: Modulo; usuario: Usuario; p: 
         </div>
         <div className="text-[10px] sm:text-xs text-stone-500 break-all">Verifica este certificado en: {urlVerif}</div>
       </div>
-      <style>{`@media print { @page { size: letter landscape; margin: 0.4in; } body { background: #fff; } .certificado { aspect-ratio: auto; height: 7.4in; } }`}</style>
+      <style>{`@media print { @page { size: letter landscape; margin: 0.35in; } html, body { background: #fff !important; } body * { visibility: hidden; } .certificado, .certificado * { visibility: visible; } .certificado { position: fixed; inset: 0; width: auto; height: auto; aspect-ratio: auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
     </div>
   );
 }
