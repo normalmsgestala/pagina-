@@ -231,6 +231,15 @@ export const onRequest = async ({ request, env, params }: Ctx): Promise<Response
         const filas = [...mapa.entries()].map(([k, progreso]) => { const [usr, modulo] = k.split('\u0000'); return { usuario: usuarios.get(usr), modulo, progreso }; }).filter((f) => f.usuario);
         return json({ filas });
       }
+      if (ruta === 'admin/actividad') {
+        // Cada evento: [usuario, fecha, módulo]. Sirve para medir usuarios activos por semana.
+        const q = await env.MODULOS_DB.prepare(`SELECT usuario, actualizado AS f, modulo FROM progreso_sesion
+          UNION ALL SELECT usuario, actualizado, modulo FROM repasos
+          UNION ALL SELECT usuario, fecha, modulo FROM entregas
+          UNION ALL SELECT usuario, fecha, modulo FROM certificados
+          UNION ALL SELECT usuario, creado, '' FROM tokens`).all<{ usuario: string; f: string; modulo: string }>();
+        return json({ eventos: q.results.map((r) => [r.usuario, r.f, r.modulo]) });
+      }
       if (ruta === 'admin/entregas' && metodo === 'POST') {
         const b = await request.json() as { id: string; estado: string; comentario?: string };
         if (!['revisada', 'corregir', 'pendiente'].includes(b.estado)) return error('Estado no válido');
