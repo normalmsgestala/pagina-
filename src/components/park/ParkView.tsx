@@ -22,9 +22,11 @@ interface Props {
   semester: Semester;
   user: User | null | undefined;
   onPlay: (mod: ModuleItem) => void;
+  /** Dentro de la página del área: el título del área ya va arriba, aquí solo «Las atracciones». */
+  asSection?: boolean;
 }
 
-export function ParkView({ semester, user, onPlay }: Props) {
+export function ParkView({ semester, user, onPlay, asSection }: Props) {
   const modules = semester.modules;
   const stations = useMemo(() => {
     let extra = 0;
@@ -81,8 +83,10 @@ export function ParkView({ semester, user, onPlay }: Props) {
     {/* Encabezado */}
     <section className="flex flex-wrap items-end justify-between gap-5">
       <div className="max-w-2xl space-y-2.5">
-        <p className="text-xs font-bold uppercase tracking-[.12em] text-[#8A5A00]">Proyecto integrador · {semester.name}</p>
-        <h1 className="font-display text-4xl font-bold leading-tight text-[#17623F] sm:text-5xl">{semester.projectIntegratorTitle || 'Parque Temático de la Física'}</h1>
+        <p className="text-xs font-bold uppercase tracking-[.12em] text-[#8A5A00]">{asSection ? 'Recorrido del Parque' : `Proyecto integrador · ${semester.name}`}</p>
+        {asSection
+          ? <h2 className="font-display text-4xl font-bold leading-tight text-[#17623F]">Las atracciones</h2>
+          : <h1 className="font-display text-4xl font-bold leading-tight text-[#17623F] sm:text-5xl">{semester.projectIntegratorTitle || 'Parque Temático de la Física'}</h1>}
         <p className="text-lg leading-relaxed text-[#3E4C59]">
           {stations.length} atracciones, {stations.length} equipos. Cada una junta {(semester.articulatedSubjects || []).join(', ') || 'las asignaturas del semestre'}. <strong className="text-[#1F2933]">Primero juegas con el simulador, después lees la explicación.</strong>
         </p>

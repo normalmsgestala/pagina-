@@ -37,9 +37,12 @@ export default function App() {
 
   // Navigation state:
   // view: 'home' | 'semester' | 'module'
-  const startInPark = new URLSearchParams(window.location.search).get('parque') === '1';
+  // ?semestre=N abre el área de ese semestre; ?parque=1 es el atajo del 1.er semestre
+  const startParams = new URLSearchParams(window.location.search);
+  const startSemester = startParams.get('parque') === '1' ? 1 : Math.min(8, Math.max(0, Number(startParams.get('semestre')) || 0));
+  const startInPark = startSemester > 0;
   const [view, setView] = useState<'home' | 'semester' | 'module'>(startInPark ? 'semester' : 'home');
-  const [activeSemesterNum, setActiveSemesterNum] = useState<number>(1);
+  const [activeSemesterNum, setActiveSemesterNum] = useState<number>(startSemester || 1);
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
 
   // Edit mode and modal states
@@ -71,6 +74,7 @@ export default function App() {
   const goToHome = () => {
     setView('home');
     setSelectedModuleId(null);
+    try { if (window.location.search) window.history.replaceState(null, '', '/'); } catch { /* nada */ }
   };
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -88,6 +92,8 @@ export default function App() {
     setActiveSemesterNum(semNum);
     setSelectedModuleId(null);
     setView('semester');
+    try { window.history.replaceState(null, '', semNum === 1 ? '/?parque=1' : `/?semestre=${semNum}`); } catch { /* nada */ }
+    window.scrollTo({ top: 0 });
   };
 
   const goToModule = (modId: string, semNum?: number) => {
@@ -235,6 +241,7 @@ export default function App() {
             onUpdateSemester={handleUpdateSemester}
             isEditMode={isEditMode}
             user={userReady ? user : undefined}
+            onSemester={goToSemester}
           />
         )}
 

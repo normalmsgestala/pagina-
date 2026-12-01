@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CircusProjectIntro } from './CircusProjectIntro';
-import { ParkView } from './park/ParkView';
+import { AreaPage } from '../areas/AreaPage';
 import type { User } from '../lib/api';
 import { Semester, ModuleItem, EmergentTechTeamVideo } from '../types/curriculum';
 import { 
@@ -27,6 +27,7 @@ interface SemesterViewProps {
   onUpdateSemester?: (patch: Partial<Semester>) => void;
   isEditMode: boolean;
   user?: User | null;
+  onSemester?: (n: number) => void;
 }
 
 /** Editor del encabezado del semestre (solo en Modo edición). */
@@ -59,7 +60,8 @@ export const SemesterView: React.FC<SemesterViewProps> = ({
   onDeleteModule,
   onUpdateSemester,
   isEditMode,
-  user
+  user,
+  onSemester
 }) => {
   const addButton = isEditMode && (
     <button onClick={onAddNewModule} className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-amber-300 bg-white p-5 text-sm font-semibold text-amber-900 hover:bg-amber-50">
@@ -74,8 +76,8 @@ export const SemesterView: React.FC<SemesterViewProps> = ({
 
   return (
     <div className="space-y-8 animate-fadeIn max-w-6xl mx-auto">
-      {/* Top back navigation */}
-      <div className="flex items-center justify-between pb-4 border-b border-stone-200/70">
+      {/* Top back navigation (solo en Modo edición; el área ya trae su ruta) */}
+      {isEditMode && <div className="flex items-center justify-between pb-4 border-b border-stone-200/70">
         <button
           onClick={onBackToHome}
           className="inline-flex items-center gap-2 text-xs font-semibold text-stone-600 hover:text-stone-900 transition-colors py-1.5 px-3 rounded-lg hover:bg-stone-100 cursor-pointer"
@@ -87,12 +89,14 @@ export const SemesterView: React.FC<SemesterViewProps> = ({
         <span className="text-xs font-mono text-stone-400">
           {semester.name}
         </span>
-      </div>
+      </div>}
 
       {isEditMode && onUpdateSemester && <SemesterInfoEditor key={semester.number} semester={semester} onSave={onUpdateSemester} />}
 
-      {/* Semester Header */}
-      {semester.modules.length === 0 ? (
+      {/* Fuera del modo edición, cada semestre es un área del campus con la misma estructura */}
+      {!isEditMode ? (
+        <AreaPage semester={semester} user={user} onPlay={onSelectModule} onSemester={onSemester || (() => {})} onHome={onBackToHome} />
+      ) : semester.modules.length === 0 ? (
         /* Blank State for Semesters 2 to 8 */
         <div className="space-y-6">
           <h2 className="text-3xl font-bold text-stone-900 font-display tracking-tight">
@@ -105,12 +109,7 @@ export const SemesterView: React.FC<SemesterViewProps> = ({
           {addButton}
         </div>
       ) : (
-        isFirstSemester && !isEditMode ? (
-          <div className="space-y-12">
-            <ParkView semester={semester} user={user} onPlay={onSelectModule} />
-            <CircusProjectIntro />
-          </div>
-        ) : (
+        (
         <div className="space-y-8">
           {/* Project Integrator Header for 1st Semester */}
           {isFirstSemester && <CircusProjectIntro />}

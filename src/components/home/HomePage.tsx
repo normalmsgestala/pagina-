@@ -1,3 +1,4 @@
+import { areaOf } from '../../areas/areas';
 import React, { useMemo, useState } from 'react';
 import { Search, FerrisWheel, BookOpen, FileText, Mic, CalendarDays, Library, Play, Eye, EyeOff } from 'lucide-react';
 import type { Semester } from '../../types/curriculum';
@@ -200,7 +201,7 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
                   <button type="button" onClick={() => onSemester(sem.number)}
                     className={`flex min-h-24 w-full flex-col items-start gap-1 rounded-2xl p-3.5 text-left transition hover:-translate-y-0.5 ${open ? 'bg-[#17623F] text-white' : 'border border-dashed border-[#C9D2C8] bg-white text-[#5B6670]'}`}>
                     <span className={`text-2xl font-bold ${open ? 'text-white' : 'text-[#3E4C59]'}`}>{sem.number}.º</span>
-                    <span className="text-xs font-semibold">{open ? (sem.number === 1 ? 'Parque Temático · Abierto' : 'Abierto') : 'Próximamente'}</span>
+                    <span className="text-xs font-semibold">{open ? `${areaOf(sem.number).name} · Abierta` : 'Área por definir'}</span>
                   </button>
                 </li>;
               })}
