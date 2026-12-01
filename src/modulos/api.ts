@@ -211,6 +211,15 @@ export const api = {
     }
     return (await req<{ filas: FilaPanel[] }>('/admin/panel')).filas;
   },
+  /** Datos para medir el crecimiento de la página (solo administrador). */
+  async actividad(): Promise<{ eventos: [string, string, string][] }> {
+    if (await esDemo()) {
+      const db = leer(); const ev: [string, string, string][] = [];
+      for (const [k, p] of Object.entries(db.progreso)) { const [u, mo] = k.split(':'); for (const s of Object.values(p.sesiones)) if (s.actualizado) ev.push([u, s.actualizado, mo]); }
+      return { eventos: ev };
+    }
+    return req<{ eventos: [string, string, string][] }>('/admin/actividad');
+  },
   async usuarios(): Promise<Usuario[]> {
     if (await esDemo()) return leer().usuarios.map(sinPass);
     return (await req<{ usuarios: Usuario[] }>('/admin/usuarios')).usuarios;
