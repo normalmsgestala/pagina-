@@ -7,6 +7,8 @@ import { estadoFases, porcentaje, puedeCertificado, progresoVacio, sesionEvidenc
 import { SIMULADORES } from './simuladores';
 import { Tarjeta, Titulo, BotonP, Barra, Campo, inputCls, Seguridad, fechaCorta, comprimirImagen } from './ui';
 import { PanelDocente } from './PanelDocente';
+import { AlbumMedallas, TiraMedallas, MedallaSVG } from './Medallas';
+import { estiloModulo } from './reglasMedallas';
 import { SiteHeader, SiteFooter, Breadcrumb } from '../components/SiteHeader';
 import { TarjetaModulo, ContinuaDonde, ResumenModulo, vista as vistaModulo } from './Camino';
 import { ultimaActividad } from './progreso';
@@ -40,6 +42,7 @@ export default function ModulosApp() {
   else if (!usuario) vista = seccion === 'registro' ? <FormRegistro onOk={(u) => { setUsuario(u); ir(''); }} /> : <Bienvenida irRegistro={() => ir('registro')} onOk={(u) => { setUsuario(u); ir(''); }} />;
   else if (seccion === 'docente') vista = usuario.staff ? <PanelDocente usuario={usuario} /> : <p>No tienes acceso al panel docente.</p>;
   else if (seccion === 'cuenta') vista = <Cuenta usuario={usuario} />;
+  else if (seccion === 'medallas') vista = <AlbumMedallas usuario={usuario} />;
   else if (seccion === 'tema' && a) {
     const m = getModulo(a);
     vista = !m ? <p>No encontré ese tema.</p> : <Tema m={m} usuario={usuario} sub={b} n={c ? Number(c) : undefined} ir={ir} />;
@@ -48,6 +51,7 @@ export default function ModulosApp() {
   const derecha = usuario ? (
     <span className="flex items-center gap-1 text-sm font-semibold">
       {usuario.staff && <a href="#/docente" className="hidden min-h-11 items-center rounded-full px-3 text-[#17623F] hover:bg-[#E6F2EB] sm:inline-flex">Panel docente</a>}
+      <a href="#/medallas" className="inline-flex min-h-11 items-center rounded-full px-3 text-[#17623F] hover:bg-[#E6F2EB]" title="Mis medallas">🏅<span className="hidden sm:inline ml-1">Medallas</span></a>
       <a href="#/cuenta" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#E6F2EB] px-3.5 text-[#17623F]" title="Mi cuenta">
         <span aria-hidden="true">●</span><span className="max-w-28 truncate">{usuario.nombre.split(' ')[0]}</span>
       </a>
@@ -193,6 +197,7 @@ function Catalogo({ usuario, ir }: { usuario: Usuario; ir: (r: string) => void }
         <h1 className="font-display text-4xl font-bold leading-tight text-[#17623F] sm:text-[44px]">Módulos de aprendizaje</h1>
         <p className="max-w-3xl text-[17px] leading-relaxed text-[#3E4C59]">Hola, {usuario.nombre.split(' ')[0]}. Proyectos de Física para 2.º de secundaria. Cada módulo es un camino de fases; en cada sesión lees, practicas, haces tu ficha y subes la foto de tu trabajo.</p>
       </div>
+      <TiraMedallas usuario={usuario} />
       {reciente && <ContinuaDonde m={reciente} p={prog[reciente.id]} ir={ir} />}
       <section aria-labelledby="catalogo" className="space-y-3.5">
         <h2 id="catalogo" className="font-display text-[28px] font-bold text-[#17623F]">Los {MODULOS.length} módulos</h2>
@@ -596,6 +601,7 @@ function Certificado({ m, usuario, p, setP }: { m: Modulo; usuario: Usuario; p: 
           <div><div className="font-semibold">{fechaCorta(c.fecha)}</div><div className="text-stone-500">Fecha</div></div>
           <div><div className="font-mono font-semibold">{c.folio}</div><div className="text-stone-500">Folio</div></div>
         </div>
+        <div className="flex items-center gap-2 text-xs sm:text-sm text-stone-600"><MedallaSVG md={{ id: `cert-${m.id}`, nivel: 'modulo', ganada: true, ...estiloModulo(m, MODULOS.indexOf(m)) }} size={34} /><span>Medalla de módulo completo</span></div>
         <div className="text-[10px] sm:text-xs text-stone-500 break-all">Verifica este certificado en: {urlVerif}</div>
       </div>
       <style>{`@media print { @page { size: letter landscape; margin: 0.35in; } html, body { background: #fff !important; } body * { visibility: hidden; } .certificado, .certificado * { visibility: visible; } .certificado { position: fixed; inset: 0; width: auto; height: auto; aspect-ratio: auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
