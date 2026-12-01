@@ -4,8 +4,9 @@ import { MODULOS, getModulo } from './data';
 import { estadoFases, porcentaje, type Entrega } from './progreso';
 import { Tarjeta, Titulo, BotonP, Barra, inputCls, fechaCorta } from './ui';
 import { crearXlsx, descargar, type Celda } from './xlsx';
+import { calcularMedallas } from './reglasMedallas';
 
-type Pestana = 'resumen' | 'alumnos' | 'entregas' | 'materiales' | 'usuarios';
+type Pestana = 'crecimiento' | 'resumen' | 'alumnos' | 'entregas' | 'materiales' | 'usuarios';
 
 const ultimaActividad = (f: FilaPanel) => {
   const fechas = [...Object.values(f.progreso.sesiones).map((s) => s.actualizado), ...f.progreso.entregas.map((e) => e.fecha), f.progreso.certificado?.fecha].filter(Boolean) as string[];
@@ -83,11 +84,12 @@ export function PanelDocente({ usuario }: { usuario: Usuario }) {
       </div>
 
       <div className="flex gap-1 border-b border-stone-200 overflow-x-auto">
-        {([['resumen', 'Resumen'], ['alumnos', `Alumnos (${visibles.length})`], ['entregas', `Entregas por revisar (${pendientes.length})`], ['materiales', 'Materiales del docente']] as [Pestana, string][]).map(([k, t]) => (
+        {([['crecimiento', '📈 Crecimiento'], ['resumen', 'Resumen'], ['alumnos', `Alumnos (${visibles.length})`], ['entregas', `Entregas por revisar (${pendientes.length})`], ['materiales', 'Materiales del docente']] as [Pestana, string][]).map(([k, t]) => (
           <button key={k} onClick={() => setTab(k)} className={`px-4 py-2 text-sm font-semibold whitespace-nowrap border-b-2 -mb-px cursor-pointer ${tab === k ? 'border-amber-700 text-amber-800' : 'border-transparent text-stone-600'}`}>{t}</button>
         ))}
       </div>
 
+      {tab === 'crecimiento' && <Crecimiento filas={filas} usuarios={usuarios} />}
       {tab === 'resumen' && <Resumen filas={visibles} modulo={modulo} pendientes={pendientes.length} />}
       {tab === 'alumnos' && <TablaAlumnos filas={visibles} modulo={modulo} onVer={setDetalle} />}
       {tab === 'entregas' && <Entregas items={pendientes} modulo={modulo} onCambio={cargar} />}
@@ -291,5 +293,116 @@ function Permisos({ usuarios, yo, onCambio }: { usuarios: Usuario[]; yo: Usuario
         ))}
       </ul>
     </Tarjeta>
+  );
+}
+
+// ---------------- Crecimiento de la página ----------------
+const DIA = 86400000;
+const lunes = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const etiquetaSemana = (d: Date) => d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+
+function Barras({ titulo, datos, unidad }: { titulo: string; datos: { etiqueta: string; valor: number }[]; unidad: string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 640, H = 220, izq = 34, abajo = 28, arriba = 14;
+  const max = Math.max(1, ...datos.map((d) => d.valor));
+  const paso = Math.max(1, Math.ceil(max / 4));
+  const tope = paso * 4;
+  const ancho = (W - izq - 8) / datos.length;
+  const y = (v: number) => H - abajo - (v / tope) * (H - abajo - arriba);
+  const ultimo = datos[datos.length - 1];
+  return (
+    <Tarjeta className="space-y-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="font-semibold text-[#1F2933]">{titulo}</h3>
+        <span className="text-sm text-[#5B6670]">{hover !== null ? `${datos[hover].etiqueta}: ${datos[hover].valor} ${unidad}` : `Esta semana: ${ultimo?.valor ?? 0} ${unidad}`}</span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={titulo} onMouseLeave={() => setHover(null)}>
+        {[0, 1, 2, 3, 4].map((k) => (
+          <g key={k}>
+            <line x1={izq} x2={W - 4} y1={y(k * paso)} y2={y(k * paso)} stroke={k ? '#E3E8E2' : '#9AA5A0'} strokeWidth="1" />
+            <text x={izq - 6} y={y(k * paso) + 4} fontSize="11" textAnchor="end" fill="#5B6670">{k * paso}</text>
+          </g>
+        ))}
+        {datos.map((d, i) => {
+          const x = izq + i * ancho + 2, w = Math.max(2, ancho - 4), top = y(d.valor), h = H - abajo - top;
+          return (
+            <g key={i} onMouseEnter={() => setHover(i)}>
+              <rect x={izq + i * ancho} y={arriba} width={ancho} height={H - abajo - arriba} fill={hover === i ? '#17623F' : 'transparent'} opacity="0.06" />
+              {d.valor > 0 && <path d={`M${x},${H - abajo} V${top + 4} q0,-4 4,-4 h${w - 8} q4,0 4,4 V${H - abajo} Z`} fill="#17623F" opacity={hover === null || hover === i ? 1 : 0.55} />}
+              {(i % 2 === datos.length % 2 || datos.length <= 8) && <text x={izq + i * ancho + ancho / 2} y={H - 9} fontSize="10" textAnchor="middle" fill="#5B6670">{d.etiqueta}</text>}
+              <title>{`${d.etiqueta}: ${d.valor} ${unidad}`}</title>
+            </g>
+          );
+        })}
+      </svg>
+    </Tarjeta>
+  );
+}
+
+function Crecimiento({ filas, usuarios }: { filas: FilaPanel[]; usuarios: Usuario[] }) {
+  const [eventos, setEventos] = useState<[string, string, string][] | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { api.actividad().then((r) => setEventos(r.eventos)).catch((x) => setErr((x as Error).message)); }, []);
+  const datos = useMemo(() => {
+    if (!eventos) return null;
+    const ahora = Date.now();
+    const semanas = Array.from({ length: 12 }, (_, i) => { const d = lunes(new Date(ahora - (11 - i) * 7 * DIA)); return d; });
+    const idx = (f: string) => { const t = new Date(f).getTime(); for (let i = 11; i >= 0; i--) if (t >= semanas[i].getTime()) return i; return -1; };
+    const reg = Array(12).fill(0); const act: Set<string>[] = semanas.map(() => new Set());
+    for (const u of usuarios) { const i = idx(u.creado); if (i >= 0) { reg[i]++; act[i].add(u.id); } }
+    for (const [u, f] of eventos) { const i = idx(f); if (i >= 0) act[i].add(u); }
+    const activosEn = (dias: number) => new Set([...eventos.filter(([, f]) => ahora - new Date(f).getTime() <= dias * DIA).map(([u]) => u), ...usuarios.filter((u) => ahora - new Date(u.creado).getTime() <= dias * DIA).map((u) => u.id)]).size;
+    // Medallas por usuario
+    const porUsuario = new Map<string, Record<string, FilaPanel['progreso']>>();
+    for (const f of filas) { const k = f.usuario.id; if (!porUsuario.has(k)) porUsuario.set(k, {}); porUsuario.get(k)![f.modulo] = f.progreso; }
+    let medallas = 0;
+    for (const u of usuarios) medallas += calcularMedallas(MODULOS, porUsuario.get(u.id) ?? {}, u.creado).filter((m) => m.ganada).length;
+    const modulos = MODULOS.map((m) => {
+      const fs = filas.filter((f) => f.modulo === m.id && (Object.keys(f.progreso.sesiones).length || Object.keys(f.progreso.repasos).length));
+      const act30 = new Set(eventos.filter(([, fe, mo]) => mo === m.id && ahora - new Date(fe).getTime() <= 30 * DIA).map(([u]) => u)).size;
+      const ses = fs.reduce((a, f) => a + Object.values(f.progreso.sesiones).filter((s) => s.terminada).length, 0);
+      const cert = fs.filter((f) => f.progreso.certificado).length;
+      return { m, empezaron: fs.length, act30, ses, cert, pct: fs.length ? Math.round(cert / fs.length * 100) : 0 };
+    });
+    const escuelas = Object.entries(usuarios.reduce<Record<string, number>>((a, u) => { a[u.escuela] = (a[u.escuela] ?? 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]);
+    return {
+      semanas: semanas.map(etiquetaSemana), reg, act: act.map((s) => s.size), modulos, escuelas, medallas,
+      kpi: { total: usuarios.length, nuevos7: usuarios.filter((u) => ahora - new Date(u.creado).getTime() <= 7 * DIA).length, a7: activosEn(7), a30: activosEn(30), cert: filas.filter((f) => f.progreso.certificado).length },
+    };
+  }, [eventos, filas, usuarios]);
+  if (err) return <Tarjeta><p className="text-red-700">{err}</p></Tarjeta>;
+  if (!datos) return <p className="text-stone-500">Calculando…</p>;
+  const exportar = () => descargar(crearXlsx([
+    { nombre: 'Semanas', filas: [['Semana (inicia lunes)', 'Registros nuevos', 'Usuarios activos'], ...datos.semanas.map((s, i) => [s, datos.reg[i], datos.act[i]] as Celda[])], anchos: [20, 16, 16] },
+    { nombre: 'Módulos', filas: [['Módulo', 'Empezaron', 'Activos 30 días', 'Sesiones terminadas', 'Certificados', '% que terminan'], ...datos.modulos.map((x) => [x.m.titulo, x.empezaron, x.act30, x.ses, x.cert, x.pct] as Celda[])], anchos: [50, 12, 14, 16, 12, 14] },
+    { nombre: 'Escuelas', filas: [['Escuela', 'Usuarios registrados'], ...datos.escuelas.map(([e, n]) => [e, n] as Celda[])], anchos: [50, 18] },
+  ]), `crecimiento-campus-leaf-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  const K = ({ n, t }: { n: number; t: string }) => <Tarjeta className="!p-4"><div className="text-3xl font-display font-bold text-[#17623F]">{n.toLocaleString('es-MX')}</div><div className="text-sm text-[#3E4C59]">{t}</div></Tarjeta>;
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-[#3E4C59] max-w-2xl">Todos los módulos juntos. Un usuario cuenta como <b>activo</b> si en ese periodo se registró, inició sesión, avanzó una sesión, hizo un repaso, subió una evidencia u obtuvo un certificado.</p>
+        <BotonP variante="secundario" onClick={exportar}>⬇ Excel de crecimiento</BotonP>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <K n={datos.kpi.total} t="usuarios registrados" /><K n={datos.kpi.nuevos7} t="nuevos en 7 días" /><K n={datos.kpi.a7} t="activos en 7 días" />
+        <K n={datos.kpi.a30} t="activos en 30 días" /><K n={datos.kpi.cert} t="certificados" /><K n={datos.medallas} t="medallas ganadas" />
+      </div>
+      <div className="grid lg:grid-cols-2 gap-4">
+        <Barras titulo="Registros nuevos por semana" unidad="registros" datos={datos.semanas.map((e, i) => ({ etiqueta: e, valor: datos.reg[i] }))} />
+        <Barras titulo="Usuarios activos por semana" unidad="usuarios" datos={datos.semanas.map((e, i) => ({ etiqueta: e, valor: datos.act[i] }))} />
+      </div>
+      <Tarjeta className="overflow-x-auto">
+        <h3 className="font-semibold mb-2">Uso de cada módulo</h3>
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-[#5B6670] border-b border-stone-200"><th className="py-2 pr-3">Módulo</th><th className="pr-3 text-right">Empezaron</th><th className="pr-3 text-right">Activos 30 días</th><th className="pr-3 text-right">Sesiones terminadas</th><th className="pr-3 text-right">Certificados</th><th className="text-right">% que terminan</th></tr></thead>
+          <tbody>{datos.modulos.map((x) => <tr key={x.m.id} className="border-b border-stone-100"><td className="py-2 pr-3">{x.m.titulo}</td><td className="pr-3 text-right tabular-nums">{x.empezaron}</td><td className="pr-3 text-right tabular-nums">{x.act30}</td><td className="pr-3 text-right tabular-nums">{x.ses}</td><td className="pr-3 text-right tabular-nums">{x.cert}</td><td className="text-right tabular-nums">{x.pct} %</td></tr>)}</tbody>
+        </table>
+      </Tarjeta>
+      <Tarjeta className="overflow-x-auto">
+        <h3 className="font-semibold mb-2">Usuarios por escuela</h3>
+        <table className="w-full text-sm"><tbody>{datos.escuelas.slice(0, 15).map(([e, n]) => <tr key={e} className="border-b border-stone-100"><td className="py-1.5 pr-3">{e}</td><td className="text-right tabular-nums">{n}</td></tr>)}</tbody></table>
+      </Tarjeta>
+    </div>
   );
 }
