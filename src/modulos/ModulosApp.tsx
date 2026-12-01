@@ -196,7 +196,7 @@ function Catalogo({ usuario, ir }: { usuario: Usuario; ir: (r: string) => void }
       {reciente && <ContinuaDonde m={reciente} p={prog[reciente.id]} ir={ir} />}
       <section aria-labelledby="catalogo" className="space-y-3.5">
         <h2 id="catalogo" className="font-display text-[28px] font-bold text-[#17623F]">Los {MODULOS.length} módulos</h2>
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="leaf-flow">
           {MODULOS.map((m) => <TarjetaModulo key={m.id} m={m} p={prog[m.id]} activo={m.id === elegido.id} onClick={() => { setSel(m.id); setTimeout(() => document.getElementById('modulo-elegido')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); }} />)}
         </div>
       </section>

@@ -84,7 +84,7 @@ export default function LibraryPage() {
         </form>
       </section>
 
-      <section aria-label="Colecciones" className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+      <section aria-label="Colecciones" className="leaf-flow">
         {COLECCIONES.map(c => {
           const on = tipo === c.id;
           return <button key={c.id} type="button" aria-pressed={on} onClick={() => setTipo(on ? '' : c.id)}
@@ -120,7 +120,7 @@ export default function LibraryPage() {
 
       <section aria-labelledby="como" className="space-y-3">
         <h2 id="como" className="font-display text-[28px] font-bold">Cómo llega un archivo a la biblioteca</h2>
-        <ol className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <ol className="leaf-flow">
           {[['El compañero lo sube', 'en «Subir a repositorio», con una nota.'], ['El administrador lo acomoda:', 'completa la ficha (tipo, asignatura, equipo, autor y fecha).'], ['Se publica aquí', 'con su archivo y su cita en APA 7 lista para copiar.']].map(([b, t], i) =>
             <li key={b} className={`${card} flex items-start gap-3 p-4`}>
               <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#17623F] font-bold text-white" aria-hidden="true">{i + 1}</span>

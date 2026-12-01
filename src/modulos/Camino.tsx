@@ -49,7 +49,7 @@ export function ContinuaDonde({ m, p, ir }: { m: Modulo; p: ProgresoModulo; ir: 
   const fase = paso.fase ? m.fases[paso.fase - 1] : undefined;
   return <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#17623F] p-5 text-white sm:px-6">
     <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-xs font-bold uppercase tracking-[.1em] text-[#FDDDC3]">Continúa donde ibas</span>
+      <span className="leaf-hand -rotate-2 self-start text-[#FDDDC3]">continúa donde ibas…</span>
       <span className="font-display text-2xl font-bold">{vista(m).corto} · {paso.tipo === 'sesion' ? `Sesión ${paso.numero}` : paso.tipo === 'repaso' ? `Repaso de la fase ${paso.numero}` : 'Constancia'}</span>
       <span className="text-[15px] text-[#E6F2EB]">{paso.tipo === 'sesion' ? paso.titulo : paso.tipo === 'repaso' ? `Fase ${fase?.numero} · ${fase?.nombre}: contesta el repaso para abrir la siguiente fase` : 'Revisa lo que te falta para recibirla'}</span>
     </div>
