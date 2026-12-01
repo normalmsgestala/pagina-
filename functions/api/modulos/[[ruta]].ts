@@ -2,7 +2,7 @@
 // Rutas (todas bajo /api/modulos/): ping, /api/auth/*, /api/yo, /api/progreso, /api/repaso, /api/entregas,
 //        /api/certificado, /api/admin/*, /api/docente/archivo
 import { getModulo } from '../../../src/modulos/data';
-import { puedeCertificado, type ProgresoModulo, type Entrega } from '../../../src/modulos/progreso';
+import { puedeCertificado, sesionEvidenciaFinal, type ProgresoModulo, type Entrega } from '../../../src/modulos/progreso';
 
 // Tipos mínimos de Cloudflare (para no depender de @cloudflare/workers-types)
 interface D1Result<T> { results: T[] }
@@ -155,6 +155,35 @@ export const onRequest = async ({ request, env, params }: Ctx): Promise<Response
       await env.MODULOS_DB.prepare(`INSERT INTO repasos (usuario, modulo, fase, mejor, intentos, actualizado) VALUES (?,?,?,?,1,?)
         ON CONFLICT(usuario, modulo, fase) DO UPDATE SET mejor = MAX(mejor, excluded.mejor), intentos = intentos + 1, actualizado = excluded.actualizado`)
         .bind(u.id, m.id, fase, aciertos / total, ahora()).run();
+      return json({ progreso: await cargarProgreso(env, u.id, m.id) });
+    }
+
+    // ---------- Modo prueba: solo el administrador puede marcar avance sin hacer las actividades ----------
+    if (ruta === 'prueba' && metodo === 'POST') {
+      if (!u.admin) return error('Solo el administrador puede usar el modo prueba.', 403);
+      const b = await request.json() as { modulo: string; accion: 'sesion' | 'fase' | 'modulo' | 'reiniciar'; n?: number };
+      const m = getModulo(b.modulo); if (!m) return error('Módulo no encontrado', 404);
+      const db = env.MODULOS_DB; const ops: D1Stmt[] = []; const t = ahora();
+      const sesion = (s: number) => ops.push(db.prepare(`INSERT INTO progreso_sesion (usuario, modulo, sesion, terminada, respuestas, simuladores, actualizado) VALUES (?,?,?,1,'{}','[]',?)
+        ON CONFLICT(usuario, modulo, sesion) DO UPDATE SET terminada = 1, actualizado = excluded.actualizado`).bind(u.id, m.id, s, t));
+      const fase = (f: typeof m.fases[number]) => {
+        f.sesiones.forEach((s) => sesion(s.numero));
+        ops.push(db.prepare(`INSERT INTO repasos (usuario, modulo, fase, mejor, intentos, actualizado) VALUES (?,?,?,1,1,?)
+          ON CONFLICT(usuario, modulo, fase) DO UPDATE SET mejor = 1, intentos = intentos + 1, actualizado = excluded.actualizado`).bind(u.id, m.id, f.numero, t));
+      };
+      if (b.accion === 'sesion') { const n = Number(b.n); if (!m.fases.some((f) => f.sesiones.some((s) => s.numero === n))) return error('Sesión no válida'); sesion(n); }
+      else if (b.accion === 'fase') { const f = m.fases.find((x) => x.numero === Number(b.n)); if (!f) return error('Fase no válida'); fase(f); }
+      else if (b.accion === 'modulo') {
+        m.fases.forEach(fase);
+        const ev = sesionEvidenciaFinal(m);
+        const hay = await db.prepare('SELECT COUNT(*) AS n FROM entregas WHERE usuario = ? AND modulo = ? AND sesion = ?').bind(u.id, m.id, ev).first<{ n: number }>();
+        if (!hay?.n) ops.push(db.prepare('INSERT INTO entregas (id, usuario, modulo, sesion, r2_key, nombre, tipo, tamano, estado, fecha, url) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+          .bind(crypto.randomUUID(), u.id, m.id, ev, '', 'Evidencia de prueba', 'enlace', 0, 'revisada', t, 'https://campusleaf.com.mx/'));
+      } else if (b.accion === 'reiniciar') {
+        ops.push(db.prepare("DELETE FROM archivos WHERE id IN (SELECT r2_key FROM entregas WHERE usuario = ? AND modulo = ? AND r2_key <> '')").bind(u.id, m.id));
+        for (const tabla of ['progreso_sesion', 'repasos', 'entregas', 'certificados']) ops.push(db.prepare(`DELETE FROM ${tabla} WHERE usuario = ? AND modulo = ?`).bind(u.id, m.id));
+      } else return error('Acción no válida');
+      await db.batch(ops);
       return json({ progreso: await cargarProgreso(env, u.id, m.id) });
     }
 
