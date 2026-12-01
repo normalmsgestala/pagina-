@@ -221,9 +221,55 @@ function useProgreso(m: Modulo) {
   return [p, setP] as const;
 }
 
-function Tema({ m, usuario, sub, n, ir }: { m: Modulo; usuario: Usuario; sub?: string; n?: number; ir: (r: string) => void }) {
-  const [p, setP] = useProgreso(m);
+function Tema(props: { m: Modulo; usuario: Usuario; sub?: string; n?: number; ir: (r: string) => void }) {
+  const [p, setP] = useProgreso(props.m);
   if (!p) return <p className="text-stone-500">Cargando tu avance…</p>;
+  return <>
+    <TemaVista {...props} p={p} setP={setP} />
+    {props.usuario.admin && <ModoPrueba m={props.m} p={p} setP={setP} sub={props.sub} n={props.n} />}
+  </>;
+}
+
+const AUTO_KEY = 'leaf-prueba-auto';
+/** Herramienta solo para el administrador: avanza el módulo sin hacer las actividades, para revisar los cambios de fase y las evaluaciones. */
+function ModoPrueba({ m, p, setP, sub, n }: { m: Modulo; p: ProgresoModulo; setP: (p: ProgresoModulo) => void; sub?: string; n?: number }) {
+  const [abierto, setAbierto] = useState(false);
+  const [auto, setAuto] = useState(() => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } });
+  const [ocupado, setOcupado] = useState(false);
+  const [msg, setMsg] = useState('');
+  const fases = estadoFases(m, p);
+  const siguiente = fases.find((f) => f.abierta && !f.aprobada);
+  const hacer = async (accion: 'sesion' | 'fase' | 'modulo' | 'reiniciar', num?: number, texto = '') => {
+    setOcupado(true); setMsg('');
+    try { setP(await api.prueba(m.id, accion, num)); setMsg(texto); } catch (x) { setMsg((x as Error).message); }
+    setOcupado(false);
+  };
+  const enSesion = sub === 'sesion' && n ? n : null;
+  useEffect(() => {
+    if (auto && enSesion && fases.some((f) => f.abierta && m.fases[f.numero - 1].sesiones.some((s) => s.numero === enSesion)) && !p.sesiones[enSesion]?.terminada) void hacer('sesion', enSesion, `Sesión ${enSesion} marcada como terminada.`);
+  }, [auto, enSesion]);
+  const cambiarAuto = (v: boolean) => { setAuto(v); try { localStorage.setItem(AUTO_KEY, v ? '1' : '0'); } catch { /* sin almacenamiento */ } };
+  return (
+    <div className="fixed bottom-4 right-4 z-40 print:hidden">
+      {!abierto ? (
+        <button onClick={() => setAbierto(true)} className="rounded-full bg-[#1F2933] text-white px-4 py-2.5 text-sm font-bold shadow-lg cursor-pointer">🧪 Modo prueba{auto ? ' · auto' : ''}</button>
+      ) : (
+        <div className="w-72 rounded-2xl bg-white border border-[#C9D2C8] shadow-xl p-4 space-y-2.5 text-sm">
+          <div className="flex items-center justify-between"><b>🧪 Modo prueba</b><button className="text-[#5B6670] cursor-pointer" onClick={() => setAbierto(false)}>✕</button></div>
+          <p className="text-xs text-[#5B6670]">Solo tú (administrador) ves esto. Marca avance en tu propia cuenta para revisar cómo cambian las fases.</p>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={auto} onChange={(e) => cambiarAuto(e.target.checked)} /> Terminar cada sesión al abrirla</label>
+          {enSesion && <BotonP variante="secundario" className="w-full" disabled={ocupado || !!p.sesiones[enSesion]?.terminada} onClick={() => hacer('sesion', enSesion, `Sesión ${enSesion} terminada.`)}>✓ Terminar esta sesión ({enSesion})</BotonP>}
+          {siguiente && <BotonP variante="secundario" className="w-full" disabled={ocupado} onClick={() => hacer('fase', siguiente.numero, `Fase ${siguiente.numero} aprobada (sesiones y repaso al 100 %).`)}>✓ Aprobar fase {siguiente.numero}</BotonP>}
+          <BotonP variante="secundario" className="w-full" disabled={ocupado} onClick={() => hacer('modulo', undefined, 'Módulo terminado. Abre «Certificado» para generarlo.')}>✓ Terminar todo el módulo</BotonP>
+          <BotonP variante="peligro" className="w-full" disabled={ocupado} onClick={() => { if (window.confirm('¿Borrar todo tu avance de este módulo (sesiones, repasos, evidencias y certificado)? No se puede deshacer.')) void hacer('reiniciar', undefined, 'Avance borrado. El módulo empieza de cero.'); }}>↺ Reiniciar mi avance</BotonP>
+          {msg && <p className="text-xs text-[#17623F]">{msg}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TemaVista({ m, usuario, sub, n, ir, p, setP }: { m: Modulo; usuario: Usuario; sub?: string; n?: number; ir: (r: string) => void; p: ProgresoModulo; setP: (p: ProgresoModulo) => void }) {
   const fases = estadoFases(m, p);
   if (sub === 'sesion' && n) {
     const fase = m.fases.find((f) => f.sesiones.some((s) => s.numero === n));
