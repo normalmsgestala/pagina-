@@ -59,7 +59,7 @@ export default function CalendarPage() {
         {isAdmin && <a href="/panel" className="inline-flex min-h-12 items-center gap-2 rounded-full leaf-cta px-6 font-bold"><CalendarPlus size={18} aria-hidden="true" /> Programar una fecha</a>}
       </section>
 
-      <section aria-label="Fechas destacadas" className="leaf-flow">
+      <section aria-label="Fechas destacadas" className="leaf-asym">
         {featured.map(e => {
           const [fg, bg] = TYPE_COLOR[e.type]; const st = eventState(e);
           return <article key={e.id} className={`${card} flex flex-col gap-3 p-5`}>
@@ -137,7 +137,7 @@ export default function CalendarPage() {
       <section aria-labelledby="linea" className="space-y-3">
         <h2 id="linea" className="font-display text-[28px] font-bold">Línea de tiempo 2026–2030</h2>
         <p className="text-[#3E4C59]">Cada evento que pasa se guarda aquí con su álbum de fotos y videos.</p>
-        <ol className="leaf-flow leaf-flow-sm">
+        <ol className="leaf-asym leaf-asym-sm">
           {YEARS.map(y => {
             const evs = events.filter(e => e.d.getFullYear() === y);
             return <li key={y} className={evs.length ? `${card} flex flex-col gap-1.5 p-4` : 'flex flex-col gap-1.5 rounded-2xl border border-dashed border-[#C9D2C8] p-4'}>

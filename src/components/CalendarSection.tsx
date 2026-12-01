@@ -16,7 +16,7 @@ export function CalendarSection() {
       </div>
       <a href="/?calendario=1" className="inline-flex min-h-11 items-center font-bold text-[#17623F] underline-offset-2 hover:underline">Ver calendario completo</a>
     </div>
-    <ul className="leaf-flow">
+    <ul className="leaf-asym">
       {shown.map(e => {
         const [fg, bg] = TYPE_COLOR[e.type];
         return <li key={e.id} className="flex gap-3.5 rounded-2xl border border-[#DDE3DC] bg-white p-4">

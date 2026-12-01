@@ -107,7 +107,7 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
             width={1600} height={901} fetchPriority="high"
             alt="Las mascotas de Campus LEAF —Mika, Tiko, Pico, Tato, Chente y el Dr. Moi— dan la bienvenida en la entrada de «El Parque»"
             className="block h-auto w-full rounded-[36px] shadow-[0_30px_60px_-24px_rgba(23,98,63,.55)]" />
-          <figcaption className="leaf-hand mt-3 rotate-1 text-center text-[#17623F]">El elenco del proyecto «El Parque»: Mika, Tiko, Pico, Tato, Chente y el Dr. Moi.</figcaption>
+          <figcaption className="mt-3 text-center text-sm font-medium text-[#3E4C59]">El elenco del proyecto «El Parque»: Mika, Tiko, Pico, Tato, Chente y el Dr. Moi.</figcaption>
         </figure>
       </div>
     </section>
@@ -115,8 +115,8 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
     <div className="mx-auto max-w-6xl space-y-14 px-4 py-12 sm:px-6">
       {/* Zonas */}
       <section aria-labelledby="zonas" className="space-y-5">
-        <div><h2 id="zonas" className={h2}>Explora el campus por zonas</h2><p className="leaf-hand mt-2 -rotate-1 text-[#B4530F]">cada zona tiene su color y su propósito</p></div>
-        <div className="leaf-flow">
+        <div><h2 id="zonas" className={h2}>Explora el campus por zonas</h2><p className="mt-1 text-[#5B6670]">Cada zona tiene su color y su propósito.</p></div>
+        <div className="leaf-asym">
           {zones.map((z, i) => {
             const Icon = z.icon;
             const inner = <>
@@ -193,7 +193,7 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
           ? <div key={id} id="biblioteca" className="scroll-mt-20 space-y-3"><ResourcesSection /><a href="/?biblioteca=1" className="inline-flex min-h-11 items-center font-bold text-[#17623F] underline-offset-2 hover:underline">Abrir la biblioteca completa</a></div>
           : <section key={id} aria-labelledby="semestres" className="space-y-4">
             <h2 id="semestres" className={h2}>La carrera, semestre a semestre</h2>
-            <ol className="leaf-flow leaf-flow-sm">
+            <ol className="leaf-asym leaf-asym-sm">
               {curriculum.map(sem => {
                 const open = sem.number === 1 || (sem.modules?.length ?? 0) > 0;
                 return <li key={sem.number}>

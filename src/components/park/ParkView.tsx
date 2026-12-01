@@ -230,7 +230,7 @@ export function ParkView({ semester, user, onPlay }: Props) {
             className={`min-h-10 rounded-full border px-4 text-sm font-semibold ${theme === t.id ? 'border-[#17623F] bg-[#17623F] text-white' : 'border-[#C9D2C8] bg-white text-[#1F2933]'}`}>{t.label}</button>)}
         </div>
       </div>
-      <div className="leaf-flow">
+      <div className="leaf-asym">
         {visible.map(s => {
           const i = stations.indexOf(s);
           return <button key={s.mod.id} type="button" onClick={() => { pick(i); document.getElementById('ficha-atraccion')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}

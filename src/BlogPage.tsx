@@ -114,7 +114,6 @@ export default function BlogPage() {
           <Cover a={feat} big />
           <span className="flex flex-col justify-center gap-3 p-6 sm:p-8">
             <span className="text-xs font-bold uppercase tracking-[.1em] text-[#B4530F]">{query || topic !== 'todos' ? 'Resultado' : 'Lo más reciente'} · {feat.category}</span>
-            {!query && topic === 'todos' && <span className="leaf-hand -mt-1 -rotate-2 self-start text-[#5B3FA8]">¡recién salido!</span>}
             <span className="font-display text-2xl font-bold leading-snug text-[#17623F] sm:text-3xl">{feat.title}</span>
             <span className="leading-relaxed text-[#3E4C59]">{feat.excerpt}</span>
             <span className="text-sm text-[#5B6670]">{feat.author} · {feat.date} · {readMinutes(feat)} min de lectura</span>
@@ -131,7 +130,7 @@ export default function BlogPage() {
             <span className="text-[#3E4C59]">¿Quieres escribir el primero? El formulario te guía con la rúbrica de arbitraje.</span>
             <a href="/panel" className="font-bold text-[#17623F] underline">Escribir un artículo</a>
           </div>}
-          <div className="leaf-flow">
+          <div className="leaf-asym">
             {rest.map(a => <button key={a.id} type="button" onClick={() => setActive(a)} className={`${card} group flex flex-col overflow-hidden text-left`}>
               <Cover a={a} />
               <span className="flex flex-1 flex-col gap-2 p-5">
