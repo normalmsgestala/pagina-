@@ -139,6 +139,10 @@ export const api = {
     }
     return (await req<{ progreso: ProgresoModulo }>('/progreso/sesion', { method: 'PUT', body: JSON.stringify({ modulo, sesion, ...datos }) })).progreso;
   },
+  /** Modo prueba (solo administrador): marca avance sin hacer las actividades. */
+  async prueba(modulo: string, accion: 'sesion' | 'fase' | 'modulo' | 'reiniciar', n?: number): Promise<ProgresoModulo> {
+    return (await req<{ progreso: ProgresoModulo }>('/prueba', { method: 'POST', body: JSON.stringify({ modulo, accion, n }) })).progreso;
+  },
   async repaso(modulo: string, fase: number, aciertos: number, total: number): Promise<ProgresoModulo> {
     if (await esDemo()) {
       const db = leer(); const k = `${getToken()}:${modulo}`;
