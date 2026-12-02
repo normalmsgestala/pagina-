@@ -281,3 +281,42 @@ section.border-t.border-\[\#DDE3DC\], section.border-t.border-stone-200 { border
 /* Esquinas asimétricas: una esquina más abierta que las demás */
 .leaf-asym > .leaf-glass:nth-child(odd), .leaf-asym > .bg-white.border-\[\#DDE3DC\]:nth-child(odd) { border-radius: 30px 14px 30px 14px !important; }
 .leaf-asym > .leaf-glass:nth-child(even), .leaf-asym > .bg-white.border-\[\#DDE3DC\]:nth-child(even) { border-radius: 14px 30px 14px 30px !important; }
+
+/* Confeti de las celebraciones (se queda quieto con «reducir movimiento») */
+.leaf-confetti { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.leaf-confetti span { position: absolute; top: -12px; width: 9px; height: 14px; border-radius: 2px; opacity: .9; }
+@media (prefers-reduced-motion: no-preference) {
+  .leaf-confetti span { animation: leaf-fall linear infinite; }
+}
+@media (prefers-reduced-motion: reduce) { .leaf-confetti { display: none; } }
+@keyframes leaf-fall { 0% { transform: translateY(0) rotate(0); } 100% { transform: translateY(105vh) rotate(540deg); } }
+
+/* Pestañas */
+.leaf-tabs { display: flex; flex-wrap: wrap; gap: .4rem; padding: .35rem; border-radius: 999px; width: fit-content; max-width: 100%; }
+.leaf-tabs [role="tab"] { min-height: 44px; padding: 0 1.1rem; border-radius: 999px; font-weight: 600; color: #3E4C59; }
+.leaf-tabs [role="tab"][aria-selected="true"] { background: linear-gradient(135deg, #1b7a4f, #17623f 50%, #0e5547); color: #fff; box-shadow: 0 8px 18px -10px rgba(23, 98, 63, .8); }
+.leaf-tabs [role="tab"]:focus-visible { outline: 3px solid #E8731C; outline-offset: 2px; }
+
+/* Conexión uniforme: las fases del módulo unidas por un camino */
+.leaf-path { position: relative; }
+@media (min-width: 1024px) {
+  .leaf-path::before { content: ""; position: absolute; left: 4%; right: 4%; top: 31px; height: 4px; border-radius: 4px; z-index: 0;
+    background: repeating-linear-gradient(90deg, #E8731C 0 14px, transparent 14px 22px); opacity: .55; }
+  .leaf-path > li { position: relative; z-index: 1; }
+}
+@media (max-width: 1023px) {
+  .leaf-path::before { content: ""; position: absolute; left: 30px; top: 20px; bottom: 20px; width: 4px; border-radius: 4px; z-index: 0;
+    background: repeating-linear-gradient(180deg, #E8731C 0 14px, transparent 14px 22px); opacity: .5; }
+  .leaf-path > li { position: relative; z-index: 1; }
+}
+
+/* Similitud: el panel usa las mismas superficies y botones que el resto del sitio */
+.bg-white.border-stone-200, .bg-white.border-stone-200\/80 {
+  background: var(--glass-bg) !important; border-color: var(--glass-edge) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(165%); backdrop-filter: blur(18px) saturate(165%);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, .9) !important;
+}
+:is(a, button).bg-\[\#C85A32\], :is(a, button).bg-amber-800, :is(a, button).bg-amber-700, :is(a, button).bg-emerald-800 {
+  background: linear-gradient(135deg, #f59a4a 0%, #e8731c 55%, #df6110 100%) !important; color: #1f2933 !important;
+  box-shadow: 0 10px 24px -10px rgba(232, 115, 28, .75), inset 0 1px 0 rgba(255, 255, 255, .45);
+}

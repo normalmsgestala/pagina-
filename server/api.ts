@@ -747,6 +747,16 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       }
     }
 
+    // ----- Lo más usado (Pareto): cuenta las acciones del registro de actividad; no rastrea visitas -----
+    if (area === 'uso' && m === 'GET') {
+      const ss = needReady(s); need(ss, ['admin', 'maestro', 'capitan']);
+      const days = Math.min(365, Math.max(7, Number(u.searchParams.get('days')) || 30));
+      const r = await db.prepare(`SELECT action, COUNT(*) AS n, COUNT(DISTINCT username) AS people FROM activity
+        WHERE created_at >= datetime('now', ?) AND action NOT IN ('login_fallido', 'inicio_sesion', 'cierre_sesion', '')
+        GROUP BY action ORDER BY n DESC LIMIT 30`).bind(`-${days} days`).all();
+      return json({ days, items: (r.results || []).map(x => ({ action: x.action, n: Number(x.n), people: Number(x.people) })) });
+    }
+
     // ----- bitácora de actividad (admin y maestros) -----
     if (area === 'activity' && m === 'GET') {
       const ss = needReady(s); need(ss, ['admin', 'maestro', 'capitan']);

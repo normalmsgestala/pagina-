@@ -29,7 +29,7 @@ export function SiteHeader({ active, right }: { active?: SiteSection; right?: Re
     <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
       <a href="/" className="flex items-center gap-2.5">
         <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#17623F]" aria-hidden="true"><Leaf size={20} className="text-white" /></span>
-        <span className="whitespace-nowrap font-display text-lg font-bold text-[#17623F]">Campus LEAF</span>
+        <span className="whitespace-nowrap font-display text-lg font-bold text-[#17623F] max-[420px]:sr-only">Campus LEAF</span>
       </a>
       <nav aria-label="Principal" className="flex items-center gap-3">
         <div className="hidden items-center gap-5 text-[15px] font-medium lg:flex">{SITE_NAV.map(link(false))}</div>

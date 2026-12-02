@@ -1,6 +1,6 @@
 // Página de un área del campus (un semestre). Siempre en el mismo orden:
 // 1) inicio del área (encabezado), 2) presentación, 3) recorrido (atracciones o proyectos).
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Play, Lock } from 'lucide-react';
 import type { Semester } from '../types/curriculum';
 import { CAMPUS_AREAS, areaOf } from './areas';
@@ -17,7 +17,11 @@ export function AreaPage({ semester, user, onPlay, onSemester, onHome }: Props) 
   const hasItems = semester.modules.length > 0;
   const Intro = parts.Intro;
   const Content = parts.Content;
-  const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // La presentación se ve completa la primera vez; después queda plegada (se abre con un botón)
+  const seenKey = `leaf-area-presentacion-${semester.number}`;
+  const [introOpen, setIntroOpen] = useState(() => { try { return !localStorage.getItem(seenKey); } catch { return true; } });
+  useEffect(() => { try { localStorage.setItem(seenKey, '1'); } catch { /* nada */ } }, [seenKey]);
+  const go = (id: string) => { if (id === 'area-presentacion') setIntroOpen(true); setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); };
 
   return <div className="space-y-12">
     {/* 1. Inicio del área */}
@@ -58,7 +62,14 @@ export function AreaPage({ semester, user, onPlay, onSemester, onHome }: Props) 
     {area.status === 'por-definir' && !hasItems && <ProximaArea />}
 
     {/* 2. Presentación del área */}
-    {Intro && <section id="area-presentacion" aria-label="Presentación del área" className="scroll-mt-24"><Intro /></section>}
+    {Intro && <section id="area-presentacion" aria-labelledby="area-presentacion-h" className="scroll-mt-24 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="area-presentacion-h" className="font-display text-2xl font-bold">Presentación</h2>
+        <button type="button" aria-expanded={introOpen} aria-controls="area-presentacion-cuerpo" onClick={() => setIntroOpen(o => !o)}
+          className="inline-flex min-h-11 items-center rounded-full border border-[#C9D2C8] bg-white px-4 text-sm font-semibold text-[#17623F]">{introOpen ? 'Ocultar presentación' : 'Ver presentación'}</button>
+      </div>
+      <div id="area-presentacion-cuerpo" hidden={!introOpen}><Intro /></div>
+    </section>}
     {!Intro && area.status === 'abierta' && (semester.projectIntegratorTitle || semester.projectIntegratorPurpose) && <section id="area-presentacion" className="leaf-glass scroll-mt-24 space-y-2 rounded-[14px_30px_14px_30px] p-6">
       <h2 className="font-display text-2xl font-bold">{semester.projectIntegratorTitle || 'Presentación'}</h2>
       {semester.projectIntegratorPurpose && <p className="leading-relaxed text-[#3E4C59]">{semester.projectIntegratorPurpose}</p>}

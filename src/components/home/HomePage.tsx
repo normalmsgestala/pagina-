@@ -98,7 +98,7 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <button onClick={() => onSemester(1)} className="inline-flex min-h-12 items-center rounded-full bg-[#17623F] px-6 font-semibold text-white hover:bg-[#0F4A2E]">Entrar al Parque</button>
+            <button onClick={() => onSemester(1)} className="leaf-cta inline-flex min-h-12 items-center rounded-full px-6 font-bold">Entrar al Parque</button>
             <a href="/modulos" className="inline-flex min-h-12 items-center rounded-full border-2 border-[#17623F] bg-white px-6 font-semibold text-[#17623F] hover:bg-[#E6F2EB]">Ver módulos</a>
             <a href="/panel" className="inline-flex min-h-12 items-center px-2 font-semibold text-[#17623F] underline underline-offset-4">{user ? 'Mi panel' : 'Iniciar sesión'}</a>
           </div>
@@ -144,7 +144,7 @@ export function HomePage({ design, curriculum, user, onSemester, onModule }: Pro
           </div>
           <div className="space-y-4 p-7">
             {featured.text && <p className="leading-relaxed text-[#3E4C59]">{featured.text}</p>}
-            {featured.linkUrl && <a href={featured.linkUrl} className="inline-flex min-h-11 items-center rounded-full bg-[#17623F] px-5 font-semibold text-white hover:bg-[#0F4A2E]">{featured.linkLabel}</a>}
+            {featured.linkUrl && <a href={featured.linkUrl} className="leaf-cta inline-flex min-h-11 items-center rounded-full px-5 font-bold">{featured.linkLabel}</a>}
           </div>
         </article>}
 

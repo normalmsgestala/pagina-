@@ -3,6 +3,7 @@ import { Play, Box, CheckCircle2, Award, Lock, GraduationCap, Target } from 'luc
 import type { ModuleItem, Semester } from '../../types/curriculum';
 import { api, type User } from '../../lib/api';
 import { STATIONS, PARK_THEMES, EXTRA_SPOTS, type StationInfo } from '../../data/parkStations';
+import { Celebration, TimeTag } from '../Celebration';
 
 type Progress = Record<string, { visited: boolean; sim: boolean; challenge: boolean }>;
 
@@ -41,6 +42,8 @@ export function ParkView({ semester, user, onPlay, asSection }: Props) {
   const [theme, setTheme] = useState<string>('todas');
   const [progress, setProgress] = useState<Progress>({});
   const [choice, setChoice] = useState<number | null>(null);
+  const [tab, setTab] = useState<'recorrido' | 'todas' | 'insignias'>('recorrido');
+  const [party, setParty] = useState(false);
   const logged = !!user;
 
   useEffect(() => {
@@ -55,6 +58,11 @@ export function ParkView({ semester, user, onPlay, asSection }: Props) {
       return { ...p, [moduleId]: { visited: true, sim: cur.sim || step === 'sim', challenge: cur.challenge || step === 'challenge' } };
     });
     api('park/progress', { body: { moduleId, step } }).catch(() => {});
+    // Regla del pico y el final: al resolver el último reto, celebración
+    if (step === 'challenge' && !progress[moduleId]?.challenge) {
+      const done = stations.filter(s => s.mod.id === moduleId || progress[s.mod.id]?.challenge).length;
+      if (done === stations.length) setParty(true);
+    }
   };
 
   const statusOf = (id: string) => {
@@ -106,6 +114,18 @@ export function ParkView({ semester, user, onPlay, asSection }: Props) {
       </div>
     </section>
 
+    {party && <Celebration title="¡Recorrido completo!" text={`Resolviste los ${stations.length} retos del Parque y ganaste la insignia «Recorrido completo». ¡Así se aprende física jugando!`}
+      action={{ label: 'Ver mis insignias', onClick: () => setTab('insignias') }} onClose={() => setParty(false)} />}
+
+    {/* Pestañas: una cosa a la vez (carga cognitiva y divulgación progresiva) */}
+    <div role="tablist" aria-label="Secciones del Parque" className="leaf-tabs leaf-glass"
+      onKeyDown={e => { const order = ['recorrido', 'todas', 'insignias'] as const; const i = order.indexOf(tab);
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = order[(i + (e.key === 'ArrowRight' ? 1 : 2)) % 3]; setTab(n); setTimeout(() => document.getElementById('tab-' + n)?.focus(), 0); } }}>
+      {([['recorrido', 'Mapa y ficha'], ['todas', `Todas las atracciones (${stations.length})`], ['insignias', logged ? `Insignias (${badges.filter(b => b.on).length}/${badges.length})` : 'Insignias']] as const).map(([id, label]) =>
+        <button key={id} id={'tab-' + id} type="button" role="tab" aria-selected={tab === id} aria-controls={'panel-' + id} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>)}
+    </div>
+
+    {tab === 'recorrido' && <div id="panel-recorrido" role="tabpanel" aria-labelledby="tab-recorrido" className="space-y-6">
     {/* Mapa del recorrido */}
     <section aria-labelledby="mapa-parque" className="space-y-3">
       <h2 id="mapa-parque" className="text-sm font-bold text-[#3E4C59]">Mapa del recorrido · toca una estación</h2>
@@ -177,19 +197,22 @@ export function ParkView({ semester, user, onPlay, asSection }: Props) {
               .filter(([, v]) => v).map(([k, v]) => <div key={k} className="rounded-xl bg-[#F3F5F2] px-4 py-3">
                 <dt className="text-xs font-bold uppercase text-[#5B6670]">{k}</dt><dd className="mt-0.5 font-semibold text-[#1F2933]">{v}</dd></div>)}
           </dl>
-          <h3 className="pt-1 text-lg font-bold text-[#1F2933]">Qué se aprende, por asignatura</h3>
-          <ul className="list-disc space-y-1.5 pl-5 leading-relaxed text-[#1F2933]">
+          <details className="group rounded-xl bg-white/40 px-4 py-2">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-lg font-bold text-[#1F2933]">Qué se aprende, por asignatura <span className="text-sm font-semibold text-[#17623F] group-open:hidden">Ver</span><span className="hidden text-sm font-semibold text-[#17623F] group-open:inline">Ocultar</span></summary>
+          <ul className="list-disc space-y-1.5 pb-2 pl-5 leading-relaxed text-[#1F2933]">
             <li><strong>Mecánica:</strong> {cur.mod.subjectPurposes.mecanica}</li>
             <li><strong>Álgebra:</strong> {cur.mod.subjectPurposes.algebra}</li>
             <li><strong>Tecnologías:</strong> {cur.mod.subjectPurposes.tecnologias}</li>
             <li><strong>Didáctica:</strong> {cur.mod.subjectPurposes.didactica}</li>
           </ul>
+          </details>
         </div>
       </article>
 
       <aside className="flex flex-col gap-5">
         {ch.question && <div className={`${card} space-y-3 p-5`} aria-labelledby="reto-estacion">
           <span id="reto-estacion" className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.1em] text-[#8A5A00]"><Target size={14} aria-hidden="true" /> Reto de la estación</span>
+          <TimeTag min="≈ 2 min" />
           <p className="text-lg leading-relaxed text-[#1F2933]">{ch.question}</p>
           <fieldset className="space-y-2" disabled={answered && choice === ch.correct}>
             <legend className="sr-only">Elige tu respuesta</legend>
@@ -207,26 +230,31 @@ export function ParkView({ semester, user, onPlay, asSection }: Props) {
           {!logged && <p className="text-sm text-[#5B6670]">Inicia sesión para que el reto cuente en tu recorrido.</p>}
         </div>}
 
-        <div className={`${card} space-y-2.5 p-5`}>
-          <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.1em] text-[#0E6B5C]"><GraduationCap size={14} aria-hidden="true" /> Para el docente</span>
+        <details className={`${card} group space-y-2.5 p-5`}>
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold uppercase tracking-[.1em] text-[#0E6B5C]"><span className="flex items-center gap-2"><GraduationCap size={14} aria-hidden="true" /> Para el docente</span><span className="text-[#5B6670] normal-case tracking-normal group-open:hidden">Mostrar</span><span className="hidden text-[#5B6670] normal-case tracking-normal group-open:inline">Ocultar</span></summary>
           {cur.info.formulas && <p className="leading-relaxed"><strong>Fórmulas clave:</strong> {cur.info.formulas}</p>}
           <p className="leading-relaxed"><strong>Criterio de la rúbrica:</strong> {cur.mod.rubric.criterio}</p>
           <p className="leading-relaxed"><strong>Nivel esperado:</strong> {cur.mod.rubric.nivelEsperado}</p>
           <button type="button" onClick={() => onPlay(cur.mod)} className="inline-flex min-h-11 items-center font-semibold text-[#17623F] underline underline-offset-4">Abrir la guía de {cur.mod.guideSections.length} apartados</button>
-        </div>
+        </details>
 
-        <div className={`${card} space-y-2.5 p-5`}>
-          <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.1em] text-[#5B6670]"><Award size={14} aria-hidden="true" /> Insignias</span>
-          {logged
-            ? <ul className="flex flex-wrap gap-2">{badges.map(b => <li key={b.label} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold ${b.on ? 'bg-[#E6F2EB] text-[#17623F]' : 'bg-[#E9ECEA] text-[#5B6670]'}`}>
-              {!b.on && <Lock size={12} aria-hidden="true" />}{b.label}{!b.on && <span className="sr-only"> (bloqueada)</span>}</li>)}</ul>
-            : <p className="text-sm text-[#5B6670]">Inicia sesión para ganar insignias.</p>}
-        </div>
       </aside>
     </section>
+    </div>}
+
+    {tab === 'insignias' && <div id="panel-insignias" role="tabpanel" aria-labelledby="tab-insignias" className="space-y-4">
+      <div className={`${card} space-y-3 p-6`}>
+        <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.1em] text-[#5B6670]"><Award size={14} aria-hidden="true" /> Insignias</span>
+        {logged
+          ? <ul className="flex flex-wrap gap-2">{badges.map(b => <li key={b.label} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold ${b.on ? 'bg-[#E6F2EB] text-[#17623F]' : 'bg-[#E9ECEA] text-[#5B6670]'}`}>
+            {!b.on && <Lock size={12} aria-hidden="true" />}{b.label}{!b.on && <span className="sr-only"> (bloqueada)</span>}</li>)}</ul>
+          : <p className="text-[#3E4C59]">Inicia sesión para ganar insignias.</p>}
+        {logged && <p className="text-sm text-[#5B6670]">Te faltan {stations.length - challengeCount} reto(s) para la insignia «Recorrido completo».</p>}
+      </div>
+    </div>}
 
     {/* Filtros y todas las atracciones */}
-    <section aria-labelledby="todas-atracciones" className="space-y-4">
+    {tab === 'todas' && <section id="panel-todas" role="tabpanel" aria-labelledby="tab-todas" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="todas-atracciones" className="font-display text-3xl font-bold text-[#17623F]">{theme === 'todas' ? 'Todas las atracciones' : 'Atracciones de este tema'}</h2>
         <div role="group" aria-label="Filtrar por tema" className="flex flex-wrap gap-2">
@@ -237,7 +265,7 @@ export function ParkView({ semester, user, onPlay, asSection }: Props) {
       <div className="leaf-asym">
         {visible.map(s => {
           const i = stations.indexOf(s);
-          return <button key={s.mod.id} type="button" onClick={() => { pick(i); document.getElementById('ficha-atraccion')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}
+          return <button key={s.mod.id} type="button" onClick={() => { pick(i); setTab('recorrido'); setTimeout(() => document.getElementById('ficha-atraccion')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 30); }}
             className={`${card} flex flex-col items-start gap-2 p-5 text-left ${i === sel ? 'border-2 border-[#E8731C]' : ''}`}>
             <span className="inline-flex h-10 w-10 items-center justify-center rounded-full font-bold text-white" style={{ background: s.info.color }}>{s.n}</span>
             <span className="font-display text-xl font-bold text-[#1F2933]">{s.mod.shortName}</span>
@@ -246,6 +274,6 @@ export function ParkView({ semester, user, onPlay, asSection }: Props) {
           </button>;
         })}
       </div>
-    </section>
+    </section>}
   </div>;
 }

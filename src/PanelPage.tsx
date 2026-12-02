@@ -1,3 +1,4 @@
+import { FirstSteps, NextDeadline, MostUsed } from './components/panel/PanelHelpers';
 import { LegalLinks } from './legal/Aviso';
 import React, { useState } from 'react';
 import { ArrowLeft, LogOut, FlaskConical, Wrench, Truck, KeyRound, CheckCircle2 } from 'lucide-react';
@@ -81,6 +82,8 @@ function TeamPicker({ onPick }: { onPick: (t: Team) => void }) {
 /** Pestaña de inicio: qué hace cada quien, accesos rápidos y la gráfica del grupo. */
 function Home({ user, team, go, pending }: { user: User; team: Team | ''; go: (t: Tab) => void; pending: number }) {
   return <div className="space-y-6">
+    <FirstSteps user={user} go={go} />
+    <NextDeadline />
     <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
       <section className="rounded-2xl border border-stone-200 bg-white p-5">
         <p className="text-xs font-semibold uppercase tracking-widest text-amber-800">Tu función como {ROLE_LABEL[user.role].toLowerCase()}</p>
@@ -105,6 +108,7 @@ function Home({ user, team, go, pending }: { user: User; team: Team | ''; go: (t
         <button onClick={() => go('cuenta')} className="mt-3 rounded-full bg-amber-800 px-4 py-2 text-xs font-semibold text-white">Cambiar mi contraseña</button>
       </section>
     </div>
+    {(user.role === 'admin' || user.role === 'maestro' || user.role === 'capitan') && <MostUsed />}
     <ActivityChart />
   </div>;
 }

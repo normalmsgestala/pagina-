@@ -1,3 +1,4 @@
+import { Celebration, TimeTag } from '../Celebration';
 import React, { useState } from 'react';
 import { FileText, Mic, FolderOpen, BookMarked, Camera, CalendarPlus, Send, CheckCircle2 } from 'lucide-react';
 import { INITIAL_CURRICULUM } from '../../data/defaultCurriculum';
@@ -15,6 +16,8 @@ const HINTS: Record<FormKind, string> = {
   evidencia: 'Fotos, videos o archivos que muestran el trabajo realizado.',
   calendario: 'Fecha, actividad realizada o próxima, con fotos o videos.',
 };
+/** Ley de Parkinson: cuánto tarda cada formulario, para planear el tiempo. */
+const MINUTES: Record<FormKind, string> = { articulo: '≈ 45–60 min', podcast: '≈ 5 min', documento: '≈ 3 min', fuente: '≈ 5 min', evidencia: '≈ 3 min', calendario: '≈ 2 min' };
 const AI_FIELDS: Record<FormKind, { id: string; label: string }[]> = {
   articulo: [{ id: 'summary', label: 'Resumen' }, { id: 'intro', label: 'Introducción' }, { id: 'body', label: 'Desarrollo' },
     { id: 'conclusion', label: 'Conclusiones' }, { id: 'references', label: 'Referencias' }, { id: 'keywords', label: 'Palabras clave' }],
@@ -43,7 +46,11 @@ export function availableForms(role: Role, team: Team | ''): FormKind[] {
 const input = 'mt-1 w-full rounded-lg border border-stone-300 bg-white p-2.5 text-sm font-normal text-stone-900 focus:border-amber-600 focus:outline-none';
 const labelCls = 'block text-xs font-semibold text-stone-700';
 
+/** Divulgación progresiva: los campos «(opcional)» se ocultan hasta que la persona los pide. */
+const ShowOptional = React.createContext(true);
 function Field({ label, hint, children, wide }: { label: string; hint?: string; children: React.ReactNode; wide?: boolean }) {
+  const showOptional = React.useContext(ShowOptional);
+  if (!showOptional && /\(opcional\)/i.test(label)) return null;
   return <label className={labelCls + (wide ? ' sm:col-span-2' : '')}>{label}{children}{hint && <span className="mt-1 block text-[11px] font-normal text-stone-400">{hint}</span>}</label>;
 }
 
@@ -51,10 +58,13 @@ export function SubmitPanel({ user, team }: { user: User; team: Team | '' }) {
   const forms = availableForms(user.role, team);
   const [active, setActive] = useState<FormKind | null>(null);
   const [done, setDone] = useState<{ kind: FormKind; status: string } | null>(null);
+  const [party, setParty] = useState(false);
 
   if (!forms.length) return <p className="text-sm text-stone-500">Tu cuenta no tiene opciones de publicación.</p>;
 
   return <div className="space-y-6">
+    {done?.kind === 'articulo' && party && <Celebration title="¡Artículo enviado!" text={done.status === 'approved' ? 'Ya está publicado en Artículos. ¡Gracias por escribir para la generación!' : 'Pasó la rúbrica de arbitraje. Un capitán lo revisa y te avisamos en «Mis envíos».'}
+      action={done.status === 'approved' ? { label: 'Ver artículos', href: '/?articles=1' } : undefined} onClose={() => setParty(false)} />}
     {done && <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
       <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
       <div><strong>{done.kind === 'calendario' ? 'Fecha enviada.' : KIND_LABEL[done.kind as Kind] + ' enviado.'}</strong>{' '}
@@ -68,11 +78,12 @@ export function SubmitPanel({ user, team }: { user: User; team: Team | '' }) {
           <Icon size={20} className="text-amber-800" />
           <p className="mt-3 font-semibold text-stone-900">{k === 'calendario' ? 'Fecha en el calendario' : KIND_LABEL[k]}</p>
           <p className="mt-1 text-xs leading-5 text-stone-500">{HINTS[k]}</p>
+          <TimeTag min={MINUTES[k]} className="mt-2" />
         </button>;
       })}
     </div>
     {active === 'articulo' && <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7"><h3 className="mb-4 font-serif text-2xl">Nuevo artículo</h3>
-      <ArticleForm key="articulo" user={user} onDone={status => { setDone({ kind: 'articulo', status }); setActive(null); }} /></div>}
+      <ArticleForm key="articulo" user={user} onDone={status => { setDone({ kind: 'articulo', status }); setParty(true); setActive(null); }} /></div>}
     {active && active !== 'articulo' && <FormFor key={active} kind={active} user={user} onDone={status => { setDone({ kind: active, status }); setActive(null); }} />}
   </div>;
 }
@@ -81,6 +92,7 @@ function FormFor({ kind, user, onDone }: { kind: FormKind; user: User; onDone: (
   const [f, setF] = useState<Record<string, string>>({ authors: kind === 'articulo' ? user.fullName : '', sourceType: 'libro' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showOpt, setShowOpt] = useState(false);
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF(p => ({ ...p, [k]: e.target.value }));
   const v = (k: string) => f[k] || '';
 
@@ -113,7 +125,7 @@ function FormFor({ kind, user, onDone }: { kind: FormKind; user: User; onDone: (
     </select>
   </Field>;
 
-  return <form onSubmit={submit} className="space-y-5 rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
+  return <ShowOptional.Provider value={showOpt}><form onSubmit={submit} className="space-y-5 rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
     <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{CONSISTENCY_NOTE.replace('La IA junta tu aporte con el contenido existente sin agregar información nueva, y un capitán', 'Un capitán')}</p>
     <h3 className="font-serif text-2xl">{kind === 'calendario' ? 'Nueva fecha en el calendario' : 'Nuevo ' + KIND_LABEL[kind as Kind].toLowerCase()}</h3>
 
@@ -180,11 +192,13 @@ function FormFor({ kind, user, onDone }: { kind: FormKind; user: User; onDone: (
       targetFor={(task, id) => task === 'palabras_clave' ? 'keywords' : task === 'resumir' ? 'summary' : id === '_ref' ? 'summary' : id}
       onApply={(id, value) => setF(p => ({ ...p, [id]: value }))} />
 
+    <button type="button" aria-expanded={showOpt} onClick={() => setShowOpt(o => !o)} className="inline-flex min-h-11 items-center rounded-full border border-stone-300 bg-white px-4 text-sm font-semibold text-[#17623F]">
+      {showOpt ? 'Ocultar los datos opcionales' : 'Agregar datos opcionales (enlace a proyecto, fuentes, minutos clave…)'}</button>
     {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     <div className="flex flex-wrap items-center gap-3">
       <button disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-amber-900 disabled:opacity-50">
         <Send size={15} /> {busy ? 'Enviando…' : user.role === 'admin' || user.role === 'capitan' ? 'Publicar' : 'Enviar a revisión'}</button>
       <span className="text-xs text-stone-500">Los campos con * son obligatorios.</span>
     </div>
-  </form>;
+  </form></ShowOptional.Provider>;
 }

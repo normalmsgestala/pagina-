@@ -86,13 +86,13 @@ export function ResumenModulo({ m, p, ir, titulo = 'h2' }: { m: Modulo; p: Progr
         <H className="font-display text-[28px] font-bold leading-tight text-[#17623F] sm:text-[32px]">{m.titulo}</H>
         <p className="text-base leading-relaxed text-[#3E4C59]">{m.subtitulo}</p>
       </div>
-      <button type="button" onClick={() => ir(paso.ruta)} className="inline-flex min-h-12 items-center rounded-full bg-[#17623F] px-6 font-bold text-white hover:bg-[#0F4A2E]">
+      <button type="button" onClick={() => ir(paso.ruta)} className="leaf-cta inline-flex min-h-12 items-center rounded-full px-6 font-bold">
         {cert ? 'Ver constancia' : n ? 'Continuar módulo' : 'Empezar módulo'}
       </button>
     </div>
 
     <h3 className="text-base font-semibold text-[#3E4C59]">Tu camino · {n ? `${n} de ${t} sesiones` : 'sin empezar'}</h3>
-    <ol className="grid grid-cols-1 gap-3.5 lg:grid-cols-5">
+    <ol className="leaf-path grid grid-cols-1 gap-3.5 lg:grid-cols-5">
       {m.fases.map((f, i) => {
         const e = fases[i];
         const activa = e.abierta && !e.aprobada;

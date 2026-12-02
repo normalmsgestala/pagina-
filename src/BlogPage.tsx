@@ -213,7 +213,7 @@ export default function BlogPage() {
             {active.ethics && active.ethics.length > 0 && <section className="mt-8 rounded-xl border border-stone-200 bg-white p-5"><h2 className="font-serif text-xl">Declaraciones éticas</h2><ul className="mt-3 space-y-2 text-sm leading-6 text-stone-700">{active.ethics.map(x => <li key={x}>{x}</li>)}</ul></section>}
           </div>
         </div>
-        <div className="border-t border-stone-200 px-5 py-5 text-center"><button onClick={() => setActive(null)} className="inline-flex min-h-12 items-center rounded-full bg-[#17623F] px-6 text-sm font-bold text-white hover:bg-[#0F4A2E]">Volver a artículos</button></div>
+        <div className="border-t border-stone-200 px-5 py-5 text-center"><button onClick={() => setActive(null)} className="inline-flex min-h-12 items-center rounded-full border-2 border-[#17623F] bg-white px-6 text-sm font-bold text-[#17623F] hover:bg-[#E6F2EB]">Volver a artículos</button></div>
       </article>
     </div>}
   </div>;

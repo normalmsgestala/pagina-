@@ -13,6 +13,7 @@ import { SiteHeader, SiteFooter, Breadcrumb } from '../components/SiteHeader';
 import { TarjetaModulo, ContinuaDonde, ResumenModulo, vista as vistaModulo } from './Camino';
 import { ultimaActividad } from './progreso';
 import { AvisoSimplificado } from '../legal/Aviso';
+import { Celebration } from '../components/Celebration';
 
 const BASE = import.meta.env.BASE_URL;
 export const archivoPublico = (m: Modulo, a: string) => `${BASE}modulos/${m.id}/${a}`;
@@ -617,10 +618,15 @@ function Certificado({ m, usuario, p, setP }: { m: Modulo; usuario: Usuario; p: 
   const [c, setC] = useState(p.certificado ?? null); const [err, setErr] = useState('');
   useEffect(() => { if (!c && cert.ok) api.certificado(m.id).then((x) => { setC(x); setP({ ...p, certificado: x }); }).catch((x) => setErr(x.message)); }, []); // eslint-disable-line
   const urlVerif = useMemo(() => `${window.location.origin}${window.location.pathname}#/verificar/${c?.folio ?? ''}`, [c]);
+  // Pico y final: la primera vez que se abre la constancia, celebración
+  const fiestaKey = `leaf-festejo-${m.id}`;
+  const [fiesta, setFiesta] = useState(() => { try { return !localStorage.getItem(fiestaKey); } catch { return false; } });
+  const cerrarFiesta = () => { setFiesta(false); try { localStorage.setItem(fiestaKey, '1'); } catch { /* nada */ } };
   if (!cert.ok && !c) return <Tarjeta><Titulo>Todavía no terminas</Titulo><ul className="list-disc pl-5 mt-3">{cert.falta.map((f) => <li key={f}>{f}</li>)}</ul></Tarjeta>;
   if (!c) return <p>{err || 'Generando tu certificado…'}</p>;
   return (
     <div className="space-y-4">
+      {fiesta && <div className="print:hidden"><Celebration title="¡Terminaste el módulo!" text={`Completaste «${m.titulo}»: todas las sesiones, los repasos y la evidencia final. Aquí está tu constancia.`} onClose={cerrarFiesta} /></div>}
       <div className="flex gap-2 print:hidden">
         <a href={`#/tema/${m.id}`} className="text-sm text-[#17623F] font-semibold self-center flex-1">← {m.titulo}</a>
         <BotonP onClick={() => window.print()}>Descargar PDF</BotonP>
