@@ -1,543 +1,380 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import * as THREE from 'three';
-import {
-  Play,
-  Pause,
-  RotateCcw,
-  Sliders,
-  ShieldCheck,
-  XCircle,
-  Eye,
-  Compass,
-} from 'lucide-react';
-import { createPassengerMesh, createCartesianAxesGroup, updateArrowVector } from './threeHelpers';
+// Equipo 3 · El Barco de Vaivén — péndulo físico.
+// Fusión: motor físico RK4 con motor asistido, escenarios, vectores, gráfica en vivo,
+// arrastre del barco y minijuego en primera persona (simuladores «Barco Vikingo»),
+// con el diagnóstico de la versión anterior (no oscila / sobreamortiguado / límite ±75°)
+// y los componentes cartesianos de velocidad y fuerza.
+import React, { useEffect, useRef, useState } from 'react';
+import { Play, Pause, RotateCcw, Zap, Eye, Gamepad2, ShieldCheck, AlertTriangle, BookOpen } from 'lucide-react';
+
+const RAD = Math.PI / 180;
+const LIMIT = 75; // grados que permite la estructura en «A»
+
+interface Phys {
+  th: number; w: number; a: number; L: number; m: number; b: number; g: number; motor: number;
+  auto: boolean; pulse: number; pulseDir: number; paused: boolean; dragging: boolean; t: number;
+  F: { Fg: number; T: number; Ft: number; Fm: number; Ff: number; G: number };
+}
+type VecKey = 'g' | 't' | 'r' | 'm' | 'f';
+const VEC: { k: VecKey; label: string; color: string }[] = [
+  { k: 'g', label: 'Gravedad (m·g)', color: '#60a5fa' },
+  { k: 't', label: 'Tensión del brazo (T)', color: '#4ade80' },
+  { k: 'r', label: 'Restauradora (−m·g·senθ)', color: '#c084fc' },
+  { k: 'm', label: 'Impulso del motor', color: '#fbbf24' },
+  { k: 'f', label: 'Fricción / aire', color: '#f87171' },
+];
+const PRESETS = {
+  familiar: { label: 'Suave familiar', L: 12, m: 2200, motor: 3200, b: 140, th: 25 },
+  extrema: { label: 'Feria extrema', L: 16, m: 2600, motor: 13500, b: 60, th: 50 },
+  ideal: { label: 'Sin fricción (ideal)', L: 12, m: 2000, motor: 0, b: 0, th: 60 },
+  freno: { label: 'Freno de emergencia', L: 12, m: 2200, motor: 0, b: 1100, th: 60 },
+} as const;
+type Preset = keyof typeof PRESETS;
 
 export const SwingingShipSimulator: React.FC = () => {
-  const [amplitudeDeg, setAmplitudeDeg] = useState<number>(38);
-  const [length, setLength] = useState<number>(8.0);
-  const [mass, setMass] = useState<number>(400);
-  const [damping, setDamping] = useState<number>(0.05);
-  const [drivingForceRatio, setDrivingForceRatio] = useState<number>(0.0);
-  const [showVectors, setShowVectors] = useState<boolean>(true);
-  const [showCartesian, setShowCartesian] = useState<boolean>(true);
-  const [time, setTime] = useState<number>(0);
-  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const P = useRef<Phys>({ th: 35 * RAD, w: 0, a: 0, L: 12, m: 2200, b: 120, g: 9.81, motor: 4500, auto: true, pulse: 0, pulseDir: 1, paused: false, dragging: false, t: 0, F: { Fg: 0, T: 0, Ft: 0, Fm: 0, Ff: 0, G: 1 } });
+  const hist = useRef<{ t: number; th: number; w: number; G: number }[]>([]);
+  const game = useRef({ on: false, score: 0, best: 0, combo: 1, time: 60, maxDeg: 0, rings: [] as { deg: number; side: number; on: boolean; pts: number }[], parts: [] as { x: number; y: number; vx: number; vy: number; life: number }[], fb: '', fbT: 0, fbCol: '#fbbf24', cool: 0, over: false });
+  const vis = useRef<{ show: Record<VecKey, boolean>; scale: number; plot: 'th' | 'w' | 'G' }>({ show: { g: true, t: true, r: true, m: true, f: true }, scale: 1, plot: 'th' });
 
-  const mountRef = useRef<HTMLDivElement | null>(null);
-  const animRef = useRef<number | null>(null);
-  const g = 9.81;
+  const simRef = useRef<HTMLCanvasElement>(null);
+  const plotRef = useRef<HTMLCanvasElement>(null);
+  const povRef = useRef<HTMLCanvasElement>(null);
 
-  const omega0 = Math.sqrt(g / length);
-  const omegaD = Math.sqrt(Math.max(0.01, omega0 * omega0 - damping * damping));
-  const period = (2 * Math.PI) / omega0;
-  const frequency = 1 / period;
+  const [mode, setMode] = useState<'sim' | 'pov'>('sim');
+  const modeRef = useRef(mode); modeRef.current = mode;
+  const [ctl, setCtl] = useState({ L: 12, m: 2200, motor: 4500, b: 120, g: 9.81, auto: true, th0: 35 });
+  const [paused, setPaused] = useState(false);
+  const [show, setShow] = useState(vis.current.show);
+  const [scale, setScale] = useState(1);
+  const [plot, setPlot] = useState<'th' | 'w' | 'G'>('th');
+  const [read, setRead] = useState({ ...P.current.F, th: 0, w: 0, a: 0, v: 0, h: 0, maxDeg: 0 });
+  const [hud, setHud] = useState({ on: false, score: 0, best: 0, combo: 1, time: 60, maxDeg: 0, ended: false });
+  const [guide, setGuide] = useState(false);
 
-  const diagnostic = useMemo(() => {
-    if (amplitudeDeg <= 2) {
-      return {
-        hasError: true,
-        type: 'no_oscillation' as const,
-        title: 'ERROR: El barco 3D no oscila (Amplitud inicial θ₀ ≈ 0°)',
-        detail:
-          'Dato inválido: Sin ángulo inicial, la fuerza restauradora tangencial es cero (F_t = -mg·senθ = 0 N) y el barco permanece inmóvil.',
-      };
+  // ---- Física (RK4 con sub-pasos) ----
+  const motorForce = (th: number, w: number) => {
+    const p = P.current; let f = 0;
+    if (p.pulse > 0) f += p.pulseDir * Math.max(p.motor, 5500) * 1.45;
+    if (p.auto && p.motor > 0) {
+      const zone = Math.exp(-(th * th) / (2 * 0.42 * 0.42));
+      const maxA = 0.35 + (p.motor / 15000) * 1.45;
+      const eA = Math.acos(Math.max(-1, Math.min(1, Math.cos(th) - (p.L * w * w) / (2 * p.g))));
+      if (eA < maxA) { const dir = Math.abs(w) > 0.03 ? Math.sign(w) : Math.abs(th) < 0.05 ? 1 : 0; f += dir * p.motor * zone; }
     }
-    if (damping >= 0.45) {
-      return {
-        hasError: true,
-        type: 'overdamped_stuck' as const,
-        title: `ERROR CRÍTICO: Sistema sobreamortiguado (γ = ${damping.toFixed(2)} s⁻¹ excesivo)`,
-        detail:
-          'La fricción en el pivote disipa toda la energía mecánica; el barco 3D se frena y no logra mantener su movimiento armónico.',
-      };
+    return f;
+  };
+  const accel = (th: number, w: number) => { const p = P.current; return (-p.m * p.g * Math.sin(th) - p.b * p.L * w + motorForce(th, w)) / (p.m * p.L); };
+  const forces = () => {
+    const p = P.current, Fm = motorForce(p.th, p.w);
+    p.F = { Fg: p.m * p.g, T: p.m * p.g * Math.cos(p.th) + p.m * p.L * p.w * p.w, Ft: -p.m * p.g * Math.sin(p.th), Fm, Ff: -p.b * p.L * p.w, G: Math.cos(p.th) + (p.L * p.w * p.w) / p.g };
+    p.a = (p.F.Ft + p.F.Ff + Fm) / (p.m * p.L);
+  };
+  const step = (dt: number) => {
+    const p = P.current;
+    if (p.paused || p.dragging) { forces(); return; }
+    const n = 8, h = dt / n;
+    for (let i = 0; i < n; i++) {
+      const th = p.th, w = p.w;
+      const k1t = w, k1w = accel(th, w);
+      const k2t = w + h / 2 * k1w, k2w = accel(th + h / 2 * k1t, k2t);
+      const k3t = w + h / 2 * k2w, k3w = accel(th + h / 2 * k2t, k3t);
+      const k4t = w + h * k3w, k4w = accel(th + h * k3t, k4t);
+      p.th += h / 6 * (k1t + 2 * k2t + 2 * k3t + k4t); p.w += h / 6 * (k1w + 2 * k2w + 2 * k3w + k4w);
+      if (p.th > Math.PI) p.th -= 2 * Math.PI; if (p.th < -Math.PI) p.th += 2 * Math.PI;
+      if (p.pulse > 0) p.pulse = Math.max(0, p.pulse - h);
     }
-    if (amplitudeDeg >= 78 || drivingForceRatio >= 0.5) {
-      return {
-        hasError: true,
-        type: 'structural_limit' as const,
-        title: `¡PELIGRO ESTRUCTURAL! Ángulo o resonancia fuera de límite (θ₀ = ${amplitudeDeg}°)`,
-        detail:
-          'El barco 3D supera el límite de los soportes A-Frame (±75°) y golpea la estructura.',
-      };
-    }
-    return {
-      hasError: false,
-      type: 'ok' as const,
-      title: 'Oscilación Armónica 3D Estable y Ajustada al Modelo',
-      detail: `El barco con sus pasajeros oscila con periodo T = ${period.toFixed(2)} s.`,
-    };
-  }, [amplitudeDeg, damping, drivingForceRatio, period]);
+    p.t += dt; forces();
+    hist.current.push({ t: p.t, th: p.th / RAD, w: p.w, G: p.F.G });
+    while (hist.current.length && hist.current[0].t < p.t - 10) hist.current.shift();
+  };
 
-  const currentOscillation = useMemo(() => {
-    const theta0Rad = (amplitudeDeg * Math.PI) / 180;
-    const growthFactor =
-      drivingForceRatio > 0 ? Math.exp(drivingForceRatio * 0.12 * time) : Math.exp(-damping * time);
-    const rawExpRad = theta0Rad * growthFactor * Math.cos(omegaD * time);
-    const expThetaRad = Math.max(-Math.PI * 0.62, Math.min(Math.PI * 0.62, rawExpRad));
-    const angularVel = -theta0Rad * growthFactor * omegaD * Math.sin(omegaD * time);
-    const tangentialVel = angularVel * length;
+  const push = () => {
+    const p = P.current; if (p.paused) { p.paused = false; setPaused(false); }
+    p.pulse = 0.32; p.pulseDir = Math.abs(p.w) > 0.04 ? Math.sign(p.w) : p.th <= 0 ? 1 : -1;
+  };
+  const reset = (deg = ctl.th0) => { const p = P.current; p.th = deg * RAD; p.w = 0; p.pulse = 0; p.t = 0; hist.current = []; forces(); };
+  const applyCtl = (c: typeof ctl) => { setCtl(c); Object.assign(P.current, { L: c.L, m: c.m, motor: c.motor, b: c.b, g: c.g, auto: c.auto }); };
+  const preset = (k: Preset) => { const s = PRESETS[k]; applyCtl({ ...ctl, L: s.L, m: s.m, motor: s.motor, b: s.b, auto: s.motor > 0, th0: s.th }); reset(s.th); P.current.paused = false; setPaused(false); };
 
-    const restoringForceMag = -mass * g * Math.sin(expThetaRad);
-    const tx = Math.cos(expThetaRad);
-    const ty = Math.sin(expThetaRad);
+  // ---- Minijuego en primera persona ----
+  const rings = () => [{ deg: 30, side: 1, on: true, pts: 200 }, { deg: 45, side: -1, on: true, pts: 350 }, { deg: 60, side: 1, on: true, pts: 500 }, { deg: 72, side: -1, on: true, pts: 800 }];
+  const feedback = (t: string, col: string) => { const g = game.current; g.fb = t; g.fbCol = col; g.fbT = 1.2; };
+  const startGame = () => {
+    const g = game.current; Object.assign(g, { on: true, score: 0, combo: 1, time: 60, maxDeg: 0, rings: rings(), parts: [] });
+    const p = P.current; p.th = 10 * RAD; p.w = 0; p.auto = false; p.paused = false; setPaused(false); hist.current = [];
+    feedback('¡Empuja cuando pases por el centro!', '#38bdf8');
+  };
+  const povAction = () => {
+    const g = game.current, p = P.current; if (!g.on) return;
+    const now = performance.now(); if (now - g.cool < 280) return; g.cool = now;
+    const d = Math.abs(p.th / RAD); p.pulseDir = Math.abs(p.w) > 0.03 ? Math.sign(p.w) : 1;
+    const burst = (n: number) => { for (let i = 0; i < n; i++) g.parts.push({ x: Math.random(), y: Math.random(), vx: (Math.random() - .5) * .01, vy: (Math.random() - .5) * .01, life: 1 }); };
+    if (d <= 10) { g.combo = Math.min(10, g.combo + 1); const pts = 150 * g.combo; g.score += pts; p.pulse = 0.38; p.w += p.pulseDir * 0.38; burst(22); feedback(`¡Impulso perfecto! +${pts} (×${g.combo})`, '#4ade80'); }
+    else if (d <= 24) { const pts = 75 * g.combo; g.score += pts; p.pulse = 0.28; p.w += p.pulseDir * 0.22; burst(10); feedback(`¡Buen impulso! +${pts}`, '#fbbf24'); }
+    else { g.combo = 1; p.pulse = 0.14; feedback('Muy arriba: impulsa en el centro', '#f87171'); }
+  };
+  const gameTick = (dt: number) => {
+    const g = game.current, p = P.current; if (!g.on) return;
+    g.time -= dt; const deg = p.th / RAD; g.maxDeg = Math.max(g.maxDeg, Math.abs(deg));
+    let any = false;
+    g.rings.forEach(r => { if (!r.on) return; any = true; if (Math.sign(deg) === r.side && Math.abs(Math.abs(deg) - r.deg) < 6.5) { r.on = false; const e = r.pts * g.combo; g.score += e; feedback(`¡Aro +${e}!`, '#fbbf24'); } });
+    if (!any) g.rings = rings();
+    // al pasar el límite estructural: pierde el combo y el freno de seguridad quita energía (una vez por cruce)
+    if (Math.abs(deg) > LIMIT && !g.over) { g.over = true; g.combo = 1; feedback(`¡Cuidado! Pasaste el límite de ${LIMIT}°: freno de seguridad`, '#f87171'); p.w *= 0.7; }
+    else if (Math.abs(deg) < LIMIT - 10) g.over = false;
+    g.parts = g.parts.filter(q => (q.x += q.vx, q.y += q.vy, q.life -= dt * 1.8) > 0);
+    if (g.fbT > 0) g.fbT -= dt;
+    if (g.time <= 0) { g.on = false; g.best = Math.max(g.best, g.score); try { localStorage.setItem('leaf-barco-record', String(g.best)); } catch { /* nada */ } }
+  };
 
-    const vx = tangentialVel * tx;
-    const vy = tangentialVel * ty;
-    const fx = restoringForceMag * tx;
-    const fy = restoringForceMag * ty;
+  // ---- Dibujo: vista lateral ----
+  const geom = useRef({ px: 0, py: 0, s: 1 });
+  const arrow = (c: CanvasRenderingContext2D, x: number, y: number, dx: number, dy: number, col: string, tx: string) => {
+    const l = Math.hypot(dx, dy); if (l < 4) return;
+    c.strokeStyle = c.fillStyle = col; c.lineWidth = 3; c.beginPath(); c.moveTo(x, y); c.lineTo(x + dx, y + dy); c.stroke();
+    const a = Math.atan2(dy, dx); c.beginPath(); c.moveTo(x + dx, y + dy); c.lineTo(x + dx - 10 * Math.cos(a - .4), y + dy - 10 * Math.sin(a - .4)); c.lineTo(x + dx - 10 * Math.cos(a + .4), y + dy - 10 * Math.sin(a + .4)); c.fill();
+    c.font = '600 12px system-ui'; c.lineWidth = 3; c.strokeStyle = 'rgba(2,6,23,.85)'; c.strokeText(tx, x + dx + 5, y + dy); c.fillText(tx, x + dx + 5, y + dy);
+  };
+  const drawSim = (c: CanvasRenderingContext2D, W: number, H: number, tm: number) => {
+    const p = P.current, s = (H * 0.74) / (p.L + 3), px = W / 2, py = H * 0.1, th = p.th; geom.current = { px, py, s };
+    let gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#0f1b3d'); gr.addColorStop(1, '#3b2559'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    c.fillStyle = 'rgba(255,255,255,.6)'; for (let i = 0; i < 40; i++) c.fillRect((i * 97) % W, (i * 53) % (H * .5), 1.5, 1.5);
+    // rueda de la fortuna de fondo
+    const fx = W * 0.13, fy = H * 0.42, fr = H * 0.2; c.strokeStyle = 'rgba(203,213,225,.35)'; c.lineWidth = 2; c.beginPath(); c.arc(fx, fy, fr, 0, 7); c.stroke();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + tm * .2; c.beginPath(); c.moveTo(fx, fy); c.lineTo(fx + fr * Math.cos(a), fy + fr * Math.sin(a)); c.stroke(); c.fillStyle = `hsla(${i * 45},90%,65%,.8)`; c.beginPath(); c.arc(fx + fr * Math.cos(a), fy + fr * Math.sin(a), 4, 0, 7); c.fill(); }
+    c.fillStyle = '#1e3a2a'; c.fillRect(0, H * .9, W, H * .1);
+    // arco de trayectoria y límites de ±75°
+    c.setLineDash([5, 6]); c.strokeStyle = 'rgba(148,163,184,.45)'; c.lineWidth = 1.5; c.beginPath(); c.arc(px, py, p.L * s, Math.PI / 2 - 100 * RAD, Math.PI / 2 + 100 * RAD); c.stroke();
+    c.strokeStyle = 'rgba(248,113,113,.75)'; [-1, 1].forEach(k => { const a = k * LIMIT * RAD; c.beginPath(); c.moveTo(px, py); c.lineTo(px + (p.L + 1.5) * s * Math.sin(a), py + (p.L + 1.5) * s * Math.cos(a)); c.stroke(); });
+    c.setLineDash([]); c.fillStyle = 'rgba(248,113,113,.9)'; c.font = '600 11px system-ui'; c.fillText(`límite ±${LIMIT}°`, px + (p.L + 1.2) * s * Math.sin(LIMIT * RAD) - 30, py + (p.L + 1.2) * s * Math.cos(LIMIT * RAD) + 14);
+    // torre en «A»
+    c.strokeStyle = '#8a5a35'; c.lineWidth = 8; c.beginPath(); c.moveTo(px - W * .14, H * .9); c.lineTo(px, py); c.lineTo(px + W * .14, H * .9); c.stroke();
+    c.lineWidth = 3; c.beginPath(); c.moveTo(px - W * .07, H * .5); c.lineTo(px + W * .07, H * .5); c.stroke();
+    // brazo y barco
+    c.save(); c.translate(px, py); c.rotate(-th);
+    c.strokeStyle = '#cbd5e1'; c.lineWidth = 5; c.beginPath(); c.moveTo(0, 0); c.lineTo(-1.6 * s, (p.L - .4) * s); c.moveTo(0, 0); c.lineTo(1.6 * s, (p.L - .4) * s); c.stroke();
+    const L = p.L;
+    c.fillStyle = '#b3541e'; c.beginPath(); c.moveTo(-4.4 * s, (L - 1.3) * s); c.quadraticCurveTo(-3.3 * s, (L + 1.3) * s, 0, (L + 1.3) * s); c.quadraticCurveTo(3.3 * s, (L + 1.3) * s, 4.4 * s, (L - 1.3) * s); c.lineTo(3.6 * s, (L - .5) * s); c.quadraticCurveTo(0, (L + .4) * s, -3.6 * s, (L - .5) * s); c.fill();
+    c.fillStyle = '#f1c232'; [-1, 1].forEach(k => { c.beginPath(); c.arc(k * 4.4 * s, (L - 1.5) * s, .45 * s, 0, 7); c.fill(); });
+    for (let i = -2; i <= 2; i++) { c.fillStyle = ['#f87171', '#60a5fa', '#fbbf24', '#34d399', '#c084fc'][i + 2]; c.beginPath(); c.arc(i * 1.15 * s, (L - .55) * s, .32 * s, 0, 7); c.fill(); c.fillStyle = '#fde68a'; c.beginPath(); c.arc(i * 1.15 * s, (L - 1.05) * s, .22 * s, 0, 7); c.fill(); }
+    c.fillStyle = '#7a3a14'; c.fillRect(-3.5 * s, (L - .1) * s, 7 * s, .3 * s);
+    c.restore();
+    c.fillStyle = '#e2e8f0'; c.beginPath(); c.arc(px, py, 8, 0, 7); c.fill();
+    // arco del ángulo θ
+    c.strokeStyle = '#fbbf24'; c.lineWidth = 2; c.beginPath(); c.arc(px, py, 42, Math.PI / 2, Math.PI / 2 - th, th > 0); c.stroke();
+    c.fillStyle = '#fde68a'; c.font = '700 13px system-ui'; c.fillText(`θ = ${(th / RAD).toFixed(0)}°`, px + 48, py + 30);
+    // vectores sobre el centro de masa
+    const sx = px + L * s * Math.sin(th), sy = py + L * s * Math.cos(th), k = 55 * vis.current.scale, mg = p.m * p.g, ux = Math.cos(th), uy = -Math.sin(th), V = vis.current.show;
+    if (V.g) arrow(c, sx, sy, 0, k, '#60a5fa', 'm·g');
+    if (V.t) arrow(c, sx, sy, -Math.sin(th) * p.F.T / mg * k, -Math.cos(th) * p.F.T / mg * k, '#4ade80', 'T');
+    if (V.r) { const f = p.F.Ft / mg * k; arrow(c, sx, sy, ux * f, uy * f, '#c084fc', 'F_t'); }
+    if (V.m) { const f = p.F.Fm / mg * k * 4; arrow(c, sx, sy, ux * f, uy * f, '#fbbf24', 'F_motor'); }
+    if (V.f) { const f = p.F.Ff / mg * k * 4; arrow(c, sx, sy, ux * f, uy * f, '#f87171', 'F_fric'); }
+    if (!p.dragging) { c.fillStyle = 'rgba(226,232,240,.75)'; c.font = '12px system-ui'; c.fillText('Arrastra el barco para soltarlo desde otro ángulo', 12, H - 12); }
+  };
 
-    return {
-      expThetaDeg: (expThetaRad * 180) / Math.PI,
-      expThetaRad,
-      currentAmpDeg: Math.min(115, amplitudeDeg * growthFactor),
-      tangentialVel,
-      restoringForceMag,
-      vx,
-      vy,
-      fx,
-      fy,
-    };
-  }, [amplitudeDeg, length, mass, damping, drivingForceRatio, time, omegaD]);
-
-  useEffect(() => {
-    if (!isPlaying) {
-      if (animRef.current) cancelAnimationFrame(animRef.current);
-      return;
-    }
-
-    let last = performance.now();
-    const step = (now: number) => {
-      const dt = (now - last) / 1000;
-      last = now;
-      setTime((prev) => {
-        const next = prev + dt;
-        return next > 20 ? 0 : next;
-      });
-      animRef.current = requestAnimationFrame(step);
-    };
-
-    animRef.current = requestAnimationFrame(step);
-    return () => {
-      if (animRef.current) cancelAnimationFrame(animRef.current);
-    };
-  }, [isPlaying]);
-
-  const sceneRefs = useRef<{
-    pendulumPivot?: THREE.Group;
-    armMesh?: THREE.Mesh;
-    boatGroup?: THREE.Group;
-    velArrow?: THREE.ArrowHelper;
-    forceArrow?: THREE.ArrowHelper;
-    gravArrow?: THREE.ArrowHelper;
-    cartesianGroup?: THREE.Group;
-  }>({});
-
-  useEffect(() => {
-    const container = mountRef.current;
-    if (!container) return;
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x090d16);
-
-    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 300);
-    camera.position.set(0, 6.2, 16.5);
-    camera.lookAt(0, 4.5, 0);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
-
-    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.3);
-    sunLight.position.set(10, 20, 15);
-    scene.add(sunLight);
-
-    const sunMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(1.0, 20, 20),
-      new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
-    );
-    sunMesh.position.set(10, 13, -10);
-    scene.add(sunMesh);
-
-    const cartesianGroup = createCartesianAxesGroup(9);
-    scene.add(cartesianGroup);
-
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5, roughness: 0.4 });
-    const legGeo = new THREE.CylinderGeometry(0.18, 0.24, 10.5, 12);
-    [
-      [-2.8, 4.6, -1.6, -0.28],
-      [2.8, 4.6, -1.6, 0.28],
-      [-2.8, 4.6, 1.6, -0.28],
-      [2.8, 4.6, 1.6, 0.28],
-    ].forEach(([lx, ly, lz, rz]) => {
-      const leg = new THREE.Mesh(legGeo, frameMat);
-      leg.position.set(lx, ly, lz);
-      leg.rotation.z = rz;
-      scene.add(leg);
+  // ---- Dibujo: primera persona ----
+  const drawPov = (c: CanvasRenderingContext2D, W: number, H: number, tm: number) => {
+    const p = P.current, g = game.current, pitch = Math.sin(p.th) * H * 0.62, roll = Math.sin(tm * 1.7) * .025 + p.w * .02, sh = Math.min(4, Math.abs(p.w) * 1.4);
+    c.save(); c.translate(W / 2 + (Math.random() - .5) * sh, H / 2 + (Math.random() - .5) * sh); c.rotate(roll);
+    const hy = pitch;
+    let gr = c.createLinearGradient(0, -H * 1.5, 0, hy); gr.addColorStop(0, '#020617'); gr.addColorStop(.6, '#0f172a'); gr.addColorStop(1, '#4a1d5c'); c.fillStyle = gr; c.fillRect(-W, -H * 2, W * 2, H * 2 + hy);
+    c.fillStyle = '#fff'; for (let i = 0; i < 60; i++) { c.globalAlpha = .3 + .5 * Math.abs(Math.sin(tm + i)); c.fillRect(((i * 131) % (W * 2)) - W, hy - 20 - ((i * 71) % (H * 1.6)), 2, 2); } c.globalAlpha = 1;
+    gr = c.createLinearGradient(0, hy, 0, hy + H); gr.addColorStop(0, '#2b3a2e'); gr.addColorStop(1, '#0f1a12'); c.fillStyle = gr; c.fillRect(-W, hy, W * 2, H * 2);
+    c.strokeStyle = 'rgba(251,191,36,.5)'; c.lineWidth = 2; c.beginPath(); c.moveTo(-W, hy); c.lineTo(W, hy); c.stroke();
+    // rueda de la fortuna y carpas en el horizonte
+    const fx = -W * .28, fy = hy - H * .16, fr = H * .14; c.strokeStyle = 'rgba(226,232,240,.7)'; c.beginPath(); c.arc(fx, fy, fr, 0, 7); c.stroke();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + tm * .3; c.beginPath(); c.moveTo(fx, fy); c.lineTo(fx + fr * Math.cos(a), fy + fr * Math.sin(a)); c.stroke(); c.fillStyle = `hsl(${i * 45},90%,60%)`; c.beginPath(); c.arc(fx + fr * Math.cos(a), fy + fr * Math.sin(a), 5, 0, 7); c.fill(); }
+    [[.2, '#d94f4f'], [.36, '#4f9bd9'], [.5, '#e8b84a']].forEach(([x, col]) => { const cx = W * (x as number); c.fillStyle = col as string; c.fillRect(cx - 30, hy - 26, 60, 26); c.beginPath(); c.moveTo(cx - 36, hy - 26); c.lineTo(cx, hy - 52); c.lineTo(cx + 36, hy - 26); c.fill(); });
+    // aros del minijuego: aparecen a la altura de su ángulo
+    if (g.on) g.rings.forEach(r => {
+      if (!r.on) return;
+      const dy = Math.sin(p.th) * H * .62 - Math.sin(r.side * r.deg * RAD) * H * .62, x = r.side * W * .2, y = dy - H * .05;
+      c.save(); c.translate(x, y); c.strokeStyle = '#fde047'; c.shadowColor = '#fde047'; c.shadowBlur = 20; c.lineWidth = 5; c.beginPath(); c.arc(0, 0, 26 + 3 * Math.sin(tm * 4), 0, 7); c.stroke();
+      c.shadowBlur = 0; c.fillStyle = '#fef9c3'; c.font = '700 13px system-ui'; c.textAlign = 'center'; c.fillText(`${r.deg}° ${r.side > 0 ? '→' : '←'}`, 0, 5); c.restore();
     });
+    c.restore();
+    // partículas
+    g.parts.forEach(q => { c.fillStyle = `rgba(253,224,71,${q.life})`; c.fillRect(q.x * W, q.y * H, 3, 3); });
+    // proa del barco en primer plano
+    c.fillStyle = '#5b2a10'; c.beginPath(); c.moveTo(0, H); c.quadraticCurveTo(W / 2, H * .78, W, H); c.fill();
+    c.fillStyle = '#e8b99a'; [W * .3, W * .7].forEach(x => { c.beginPath(); c.arc(x, H * .93, H * .035, 0, 7); c.fill(); });
+    // viñeta por fuerza G
+    const G = p.F.G, dark = Math.max(0, Math.min(.85, (G - 1.15) * .9)), vg = c.createRadialGradient(W / 2, H / 2, H * .25, W / 2, H / 2, H * .95);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(0,0,0,${dark})`); c.fillStyle = vg; c.fillRect(0, 0, W, H);
+    if (G < .6) { c.fillStyle = `rgba(255,255,255,${Math.min(.3, (.6 - G) * .8)})`; c.fillRect(0, 0, W, H); }
+    // medidor de G
+    c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(W - 22, H * .2, 10, H * .5); const gy = H * .7 - Math.max(0, Math.min(2.5, G)) / 2.5 * H * .5;
+    c.fillStyle = G > 1.6 ? '#ef4444' : G < .6 ? '#60a5fa' : '#4ade80'; c.fillRect(W - 22, gy, 10, H * .7 - gy);
+    // retroalimentación
+    if (g.fbT > 0) { c.globalAlpha = Math.min(1, g.fbT * 2); c.font = '800 16px system-ui'; c.textAlign = 'center'; const tw = c.measureText(g.fb).width; c.fillStyle = 'rgba(2,6,23,.85)'; c.fillRect(W / 2 - tw / 2 - 14, H * .16 - 20, tw + 28, 30); c.fillStyle = g.fbCol; c.fillText(g.fb, W / 2, H * .16); c.textAlign = 'start'; c.globalAlpha = 1; }
+  };
 
-    const topCrossbar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 4.0, 12), frameMat);
-    topCrossbar.rotation.x = Math.PI / 2;
-    topCrossbar.position.set(0, 9.2, 0);
-    scene.add(topCrossbar);
+  const drawPlot = (c: CanvasRenderingContext2D, W: number, H: number) => {
+    const k = vis.current.plot, h = hist.current;
+    c.fillStyle = '#0b1220'; c.fillRect(0, 0, W, H); c.strokeStyle = '#1e293b'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, H / 2); c.lineTo(W, H / 2); c.stroke();
+    const val = (q: typeof h[number]) => k === 'th' ? q.th : k === 'w' ? q.w : q.G;
+    const mx = k === 'th' ? 100 : k === 'w' ? Math.max(1, ...h.map(q => Math.abs(q.w))) : 3.5;
+    c.strokeStyle = k === 'th' ? '#fb923c' : k === 'w' ? '#4ade80' : '#60a5fa'; c.lineWidth = 2; c.beginPath();
+    const t0 = h.length ? h[h.length - 1].t - 10 : 0;
+    h.forEach((q, i) => { const x = ((q.t - t0) / 10) * W, y = k === 'G' ? H - (val(q) / mx) * H * .9 : H / 2 - (val(q) / mx) * H * .45; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
+    if (k === 'th') { c.setLineDash([4, 4]); c.strokeStyle = 'rgba(248,113,113,.6)'; [LIMIT, -LIMIT].forEach(d => { const y = H / 2 - (d / mx) * H * .45; c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }); c.setLineDash([]); }
+    c.fillStyle = '#94a3b8'; c.font = '11px system-ui'; c.fillText(k === 'th' ? 'θ(t) en grados · líneas rojas: límite ±75°' : k === 'w' ? `ω(t) · máx ${mx.toFixed(2)} rad/s` : 'Fuerza G(t) · 0 a 3.5 G', 8, 14);
+  };
 
-    const pendulumPivot = new THREE.Group();
-    pendulumPivot.position.set(0, 9.2, 0);
-    scene.add(pendulumPivot);
-
-    const armMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.12, 1, 12),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.4 })
-    );
-    pendulumPivot.add(armMesh);
-
-    const boatGroup = new THREE.Group();
-    const hull = new THREE.Mesh(
-      new THREE.BoxGeometry(3.2, 0.75, 1.35),
-      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 })
-    );
-    boatGroup.add(hull);
-
-    [-0.9, 0, 0.9].forEach((px, idx) => {
-      const p = createPassengerMesh(idx === 1 ? 0x10b981 : 0xf97316, true);
-      p.position.set(px, 0.35, 0);
-      boatGroup.add(p);
-    });
-
-    pendulumPivot.add(boatGroup);
-
-    const velArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 2, 0x10b981);
-    const forceArrow = new THREE.ArrowHelper(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(), 2, 0x38bdf8);
-    const gravArrow = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3(), 2, 0xf43f5e);
-    scene.add(velArrow, forceArrow, gravArrow);
-
-    sceneRefs.current = {
-      pendulumPivot,
-      armMesh,
-      boatGroup,
-      velArrow,
-      forceArrow,
-      gravArrow,
-      cartesianGroup,
-    };
-
-    let reqId: number;
-    const animate = () => {
-      reqId = requestAnimationFrame(animate);
-      renderer.render(scene, camera);
-    };
-    animate();
-
-    const handleResize = () => {
-      if (!container) return;
-      camera.aspect = container.clientWidth / container.clientHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(container.clientWidth, container.clientHeight);
-    };
-    window.addEventListener('resize', handleResize);
-
-    return () => {
-      cancelAnimationFrame(reqId);
-      window.removeEventListener('resize', handleResize);
-      renderer.dispose();
-    };
-  }, []);
-
+  // ---- Bucle principal ----
   useEffect(() => {
-    const { pendulumPivot, armMesh, boatGroup, velArrow, forceArrow, gravArrow, cartesianGroup } =
-      sceneRefs.current;
-    if (!pendulumPivot || !armMesh || !boatGroup || !velArrow || !forceArrow || !gravArrow) return;
+    try { game.current.best = Number(localStorage.getItem('leaf-barco-record')) || 0; } catch { /* nada */ }
+    forces();
+    let raf = 0, last = performance.now(), lastUi = 0;
+    const fit = (cv: HTMLCanvasElement | null) => {
+      if (!cv) return null; const d = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+      if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+      const c = cv.getContext('2d')!; c.setTransform(d, 0, 0, d, 0, 0); return { c, W, H };
+    };
+    const loop = (n: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.033, (n - last) / 1000); last = n;
+      step(dt); if (modeRef.current === 'pov') gameTick(dt);
+      const tm = n / 1000;
+      if (modeRef.current === 'sim') { const a = fit(simRef.current); if (a) drawSim(a.c, a.W, a.H, tm); }
+      else { const a = fit(povRef.current); if (a) drawPov(a.c, a.W, a.H, tm); }
+      const b = fit(plotRef.current); if (b) drawPlot(b.c, b.W, b.H);
+      if (n - lastUi > 120) {
+        lastUi = n; const p = P.current, g = game.current;
+        setRead(r => ({ ...p.F, th: p.th / RAD, w: p.w, a: p.a, v: Math.abs(p.w) * p.L, h: p.L * (1 - Math.cos(p.th)), maxDeg: Math.max(r.maxDeg * 0.995, Math.abs(p.th / RAD)) }));
+        setHud({ on: g.on, score: g.score, best: g.best, combo: g.combo, time: Math.max(0, g.time), maxDeg: g.maxDeg, ended: !g.on && g.time <= 0 });
+      }
+    };
+    raf = requestAnimationFrame(loop);
+    const key = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || (e.target as HTMLElement)?.closest?.('input,select,textarea')) return;
+      // Espacio siempre empuja (aunque el foco esté en un botón del simulador)
+      if (!(e.target as HTMLElement)?.closest?.('[data-sim="barco"]') && (e.target as HTMLElement) !== document.body) return;
+      e.preventDefault(); if (modeRef.current === 'pov') povAction(); else push();
+    };
+    addEventListener('keydown', key);
+    return () => { cancelAnimationFrame(raf); removeEventListener('keydown', key); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const arm3D = 3.2 + length * 0.32;
-    armMesh.scale.set(1, arm3D, 1);
-    armMesh.position.y = -arm3D / 2;
-    boatGroup.position.y = -arm3D;
-    pendulumPivot.rotation.z = currentOscillation.expThetaRad;
+  // Arrastrar el barco (vista lateral)
+  const angleAt = (e: React.PointerEvent) => { const r = simRef.current!.getBoundingClientRect(); return Math.atan2(e.clientX - r.left - geom.current.px, e.clientY - r.top - geom.current.py); };
+  const onDown = (e: React.PointerEvent) => { (e.target as Element).setPointerCapture(e.pointerId); const p = P.current; p.dragging = true; p.w = 0; p.th = angleAt(e); };
+  const onMove = (e: React.PointerEvent) => { const p = P.current; if (!p.dragging) return; p.th = angleAt(e); p.w = 0; };
+  const onUp = () => { P.current.dragging = false; hist.current = []; };
 
-    if (cartesianGroup) cartesianGroup.visible = showCartesian;
+  // Diagnóstico (versión anterior, ahora con la física real)
+  const w0 = Math.sqrt(ctl.g / ctl.L), zeta = (ctl.b / ctl.m) / (2 * w0), period = 2 * Math.PI * Math.sqrt(ctl.L / ctl.g);
+  const diag = read.maxDeg > LIMIT
+    ? { bad: true, title: `¡Peligro estructural! El barco pasó de ±${LIMIT}°`, detail: 'Con ese ángulo el barco golpearía la torre en «A». Baja la potencia del motor o aumenta la fricción.' }
+    : zeta >= 1
+      ? { bad: true, title: `Sistema sobreamortiguado (ζ = ${zeta.toFixed(2)} ≥ 1)`, detail: 'La fricción disipa la energía tan rápido que el barco regresa al centro sin oscilar.' }
+      : read.maxDeg < 2 && !ctl.auto && Math.abs(read.w) < 0.02
+        ? { bad: true, title: 'El barco no oscila (θ ≈ 0°)', detail: 'Sin ángulo inicial la fuerza restauradora F_t = −m·g·senθ es cero. Arrastra el barco o da un empujón.' }
+        : read.G > 3
+          ? { bad: true, title: `Fuerza G muy alta (${read.G.toFixed(1)} G)`, detail: 'En el valle el pasajero siente más de 3 veces su peso. Reduce la amplitud.' }
+          : zeta >= 0.25 ? { bad: false, title: `Frenado fuerte (ζ = ${zeta.toFixed(2)})`, detail: 'La fricción quita mucha energía en cada vaivén: la amplitud baja rápido hasta detenerse. Así funciona el freno de emergencia.' }
+          : { bad: false, title: 'Oscilación estable', detail: `Periodo teórico T = 2π·√(L/g) = ${period.toFixed(2)} s · amortiguamiento ζ = ${zeta.toFixed(2)}.` };
 
-    const boatWorldPos = new THREE.Vector3(
-      arm3D * Math.sin(currentOscillation.expThetaRad),
-      9.2 - arm3D * Math.cos(currentOscillation.expThetaRad),
-      0
-    );
+  const btn = 'inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold cursor-pointer';
+  const slider = (label: string, val: string, input: React.ReactNode) => <label className="block text-xs"><span className="flex justify-between text-slate-300"><span>{label}</span><b className="font-mono text-amber-300">{val}</b></span>{input}</label>;
+  const range = 'mt-1 w-full h-2 accent-amber-500 cursor-pointer';
+  const vx = read.v * Math.cos(read.th * RAD) * Math.sign(read.w || 1), vy = read.v * Math.sin(read.th * RAD) * Math.sign(read.w || 1);
 
-    if (showVectors) {
-      updateArrowVector(
-        velArrow,
-        boatWorldPos,
-        new THREE.Vector3(currentOscillation.vx, currentOscillation.vy, 0),
-        0.18
-      );
-      updateArrowVector(
-        forceArrow,
-        boatWorldPos,
-        new THREE.Vector3(currentOscillation.fx, currentOscillation.fy, 0),
-        0.0008
-      );
-      updateArrowVector(gravArrow, boatWorldPos, new THREE.Vector3(0, -mass * g, 0), 0.0005);
-    } else {
-      velArrow.visible = false;
-      forceArrow.visible = false;
-      gravArrow.visible = false;
-    }
-  }, [currentOscillation, length, mass, showVectors, showCartesian]);
+  return <div data-sim="barco" className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 text-slate-100 shadow-xl">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900 px-4 py-3 text-xs">
+      <span className="font-display text-sm font-bold text-white">⛵ Equipo 3 · El Barco de Vaivén — péndulo físico</span>
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Modo del simulador">
+        <button role="tab" aria-selected={mode === 'sim'} onClick={() => { setMode('sim'); game.current.on = false; P.current.auto = ctl.auto; }} className={`${btn} ${mode === 'sim' ? 'border-sky-400 bg-sky-500 text-slate-950' : 'border-slate-700 text-slate-300'}`}><Eye size={14} /> Laboratorio</button>
+        <button role="tab" aria-selected={mode === 'pov'} onClick={() => { setMode('pov'); if (!game.current.on) startGame(); }} className={`${btn} ${mode === 'pov' ? 'border-amber-400 bg-amber-500 text-slate-950' : 'border-slate-700 text-slate-300'}`}><Gamepad2 size={14} /> Primera persona (minijuego)</button>
+        <button onClick={() => setGuide(g => !g)} aria-expanded={guide} className={`${btn} border-slate-700 text-slate-300`}><BookOpen size={14} /> Guía</button>
+      </div>
+    </div>
 
-  return (
-    <div className="bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 overflow-hidden shadow-xl">
-      <div className="px-5 py-3 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2">
-          <span
-            className={`w-2.5 h-2.5 rounded-full ${
-              diagnostic.hasError ? 'bg-rose-500 animate-ping' : 'bg-emerald-400 animate-pulse'
-            }`}
-          />
-          <span className="font-bold text-white font-display">
-            Simulador 3D Equipo 3: El Barco de Vaivén (Péndulo 3D con Pasajeros y Vectores Cartesianos)
-          </span>
+    {guide && <div className="space-y-2 border-b border-slate-800 bg-slate-900/70 px-5 py-4 text-sm leading-relaxed text-slate-200">
+      <p><b className="text-amber-300">Péndulo físico.</b> El barco cuelga de un brazo de largo L. La componente del peso a lo largo del arco, F_t = −m·g·senθ, siempre lo regresa al centro; para ángulos pequeños el periodo es T = 2π·√(L/g) y no depende de la masa.</p>
+      <p><b className="text-amber-300">Tensión y fuerza G.</b> El brazo tira hacia el pivote con T = m·g·cosθ + m·L·ω². En el valle T es máxima (sientes más peso); en los extremos, mínima (casi flotas).</p>
+      <p><b className="text-amber-300">Energía.</b> El motor da impulso cerca del valle y la fricción con el aire (F = −b·L·ω) la quita. Si ζ = (b/m)/(2·√(g/L)) ≥ 1, el sistema está sobreamortiguado y ya no oscila.</p>
+      <p><b className="text-amber-300">Minijuego.</b> Empuja (Espacio, tocar la pantalla o el botón) cuando pases por el centro para ganar altura y atravesar los aros, sin pasar del límite de ±75°.</p>
+    </div>}
+
+    <div className={`flex items-start gap-2 border-b px-4 py-2.5 text-xs ${diag.bad ? 'border-rose-500/40 bg-rose-950/80 text-rose-200' : 'border-slate-800 bg-emerald-950/40 text-emerald-200'}`} aria-live="polite">
+      {diag.bad ? <AlertTriangle size={16} className="mt-0.5 shrink-0 text-rose-400" /> : <ShieldCheck size={16} className="mt-0.5 shrink-0 text-emerald-400" />}
+      <div><b className="block">{diag.title}</b><span className="opacity-90">{diag.detail}</span></div>
+    </div>
+
+    <div className="grid grid-cols-1 lg:grid-cols-12">
+      <div className="space-y-3 border-b border-slate-800 p-3 sm:p-4 lg:col-span-8 lg:border-b-0 lg:border-r">
+        <div className="relative overflow-hidden rounded-xl border border-slate-800">
+          {mode === 'sim'
+            ? <canvas ref={simRef} className="block aspect-[16/10] w-full cursor-grab touch-none active:cursor-grabbing" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} aria-label="Vista lateral del barco; arrástralo para cambiar el ángulo" />
+            : <canvas ref={povRef} className="block aspect-[16/10] w-full touch-none" onPointerDown={() => povAction()} aria-label="Vista en primera persona desde la proa del barco" />}
+          {mode === 'pov' && <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-slate-950/80 px-3 py-2 font-mono text-xs leading-5">
+            <div>Puntos <b className="text-amber-300">{hud.score}</b> · Récord {hud.best}</div>
+            <div>Combo ×{hud.combo} · ⏱ {hud.time.toFixed(0)} s</div>
+            <div>θ {read.th.toFixed(0)}° · máx {hud.maxDeg.toFixed(0)}° · {read.G.toFixed(2)} G</div>
+          </div>}
+          {mode === 'pov' && hud.ended && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/80 p-4 text-center">
+            <b className="font-display text-2xl text-amber-300">¡Se acabó la vuelta!</b>
+            <span>Puntos: <b>{hud.score}</b> · Récord: <b>{hud.best}</b> · Ángulo máximo: <b>{hud.maxDeg.toFixed(0)}°</b></span>
+            <div className="flex gap-2"><button onClick={startGame} className={`${btn} border-amber-400 bg-amber-500 text-slate-950`}>Jugar otra vez</button><button onClick={() => { setMode('sim'); P.current.auto = ctl.auto; }} className={`${btn} border-slate-600 text-slate-200`}>Volver al laboratorio</button></div>
+          </div>}
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowVectors(!showVectors)}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer flex items-center gap-1 ${
-              showVectors
-                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                : 'bg-slate-800 border-slate-700 text-slate-400'
-            }`}
-          >
-            <Compass className="w-3.5 h-3.5" />
-            <span>Vectores 3D</span>
-          </button>
-          <button
-            onClick={() => setShowCartesian(!showCartesian)}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer flex items-center gap-1 ${
-              showCartesian
-                ? 'bg-sky-500/20 border-sky-400 text-sky-300'
-                : 'bg-slate-800 border-slate-700 text-slate-400'
-            }`}
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>Plano Cartesiano XYZ</span>
-          </button>
+        {mode === 'pov' && <div className="flex flex-wrap items-center gap-3">
+          <button onClick={povAction} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 font-bold text-slate-950"><Zap size={18} /> Empujar (Espacio)</button>
+          <div className="min-w-48 flex-1 text-xs text-slate-300">
+            <span>Momento para empujar</span>
+            <div className="relative mt-1 h-3 rounded-full" style={{ background: 'linear-gradient(90deg,#7f1d1d,#b45309 30%,#15803d 45%,#15803d 55%,#b45309 70%,#7f1d1d)' }}>
+              <span className="absolute -top-1 h-5 w-1.5 rounded bg-white" style={{ left: `${((Math.max(-60, Math.min(60, read.th)) + 60) / 120) * 100}%` }} />
+            </div>
+          </div>
+        </div>}
+        <div>
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs"><span className="font-bold uppercase text-slate-400">Gráfica en vivo (10 s)</span>
+            <div className="flex gap-1">{([['th', 'θ(t)'], ['w', 'ω(t)'], ['G', 'G(t)']] as const).map(([k, l]) => <button key={k} onClick={() => { setPlot(k); vis.current.plot = k; }} aria-pressed={plot === k} className={`rounded-md border px-2 py-1 ${plot === k ? 'border-sky-400 bg-sky-500/20 text-sky-200' : 'border-slate-700 text-slate-400'}`}>{l}</button>)}</div></div>
+          <canvas ref={plotRef} className="block h-28 w-full rounded-lg border border-slate-800" aria-label="Gráfica en el tiempo" />
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 font-mono text-[11px]">
+          <span className="font-bold uppercase text-slate-400">Plano cartesiano:</span>
+          <span><b className="text-emerald-400">v⃗</b> = ({vx.toFixed(1)} î, {vy.toFixed(1)} ĵ) m/s</span>
+          <span><b className="text-purple-300">F⃗_t</b> = ({(read.Ft * Math.cos(read.th * RAD)).toFixed(0)} î, {(read.Ft * Math.sin(read.th * RAD)).toFixed(0)} ĵ) N</span>
+          <span><b className="text-sky-300">F⃗_g</b> = (0 î, −{read.Fg.toFixed(0)} ĵ) N</span>
         </div>
       </div>
 
-      <div
-        className={`px-5 py-2.5 border-b text-xs flex flex-wrap items-center justify-between gap-2 ${
-          diagnostic.hasError
-            ? 'bg-rose-950/90 border-rose-500/50 text-rose-200'
-            : 'bg-emerald-950/40 border-slate-800 text-emerald-300'
-        }`}
-      >
-        <div className="flex items-center gap-2">
-          {diagnostic.hasError ? (
-            <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
-          ) : (
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-          )}
-          <div>
-            <strong className="font-bold block">{diagnostic.title}</strong>
-            <span className="text-[11px] opacity-90">{diagnostic.detail}</span>
-          </div>
+      <div className="space-y-4 bg-slate-900/90 p-4 text-xs lg:col-span-4">
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => { const p = P.current; p.paused = !p.paused; setPaused(p.paused); }} className={`${btn} border-emerald-500 bg-emerald-500 text-slate-950`}>{paused ? <Play size={14} /> : <Pause size={14} />}{paused ? 'Reanudar' : 'Pausar'}</button>
+          <button onClick={() => reset()} className={`${btn} border-slate-700 text-slate-200`}><RotateCcw size={14} /> Reiniciar</button>
+          <button onClick={push} className={`${btn} border-amber-400 text-amber-200`}><Zap size={14} /> Empujón</button>
         </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            onClick={() => {
-              setAmplitudeDeg(38);
-              setDamping(0.05);
-              setDrivingForceRatio(0);
-              setTime(0);
-              setIsPlaying(true);
-            }}
-            className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold cursor-pointer"
-          >
-            ✓ Oscilación Correcta
-          </button>
-          <button
-            onClick={() => {
-              setAmplitudeDeg(38);
-              setDamping(0.75);
-              setDrivingForceRatio(0);
-              setTime(0);
-              setIsPlaying(true);
-            }}
-            className="px-2 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[10px] font-semibold cursor-pointer"
-          >
-            ✗ Se Frena (Fricción excesiva)
-          </button>
-          <button
-            onClick={() => {
-              setAmplitudeDeg(92);
-              setDamping(0.02);
-              setDrivingForceRatio(0.6);
-              setTime(0);
-              setIsPlaying(true);
-            }}
-            className="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-[10px] font-semibold cursor-pointer"
-          >
-            ✗ Golpea Estructura (Resonancia)
-          </button>
+        <div>
+          <span className="mb-1.5 block font-bold uppercase text-slate-400">Escenarios</span>
+          <div className="grid grid-cols-2 gap-1.5">{(Object.keys(PRESETS) as Preset[]).map(k => <button key={k} onClick={() => preset(k)} className="rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 font-semibold text-slate-200 hover:border-amber-400">{PRESETS[k].label}</button>)}</div>
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12">
-        <div className="lg:col-span-8 p-4 bg-slate-900/60 border-b lg:border-b-0 lg:border-r border-slate-800 space-y-4">
-          {/* Pure Unobstructed 3D Viewport */}
-          <div className="rounded-xl border border-slate-800 overflow-hidden bg-slate-950">
-            <div ref={mountRef} className="w-full h-[360px]" />
-          </div>
-
-          {/* Dedicated Cartesian Vector Strip BELOW the 3D Viewport (Nothing covers the 3D figures) */}
-          <div className="bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-[11px] font-mono flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="text-slate-400 font-bold uppercase">Plano Cartesiano (X, Y):</span>
-              <span>
-                <strong className="text-emerald-400">──► v⃗_t:</strong> ({currentOscillation.vx.toFixed(1)} î, {currentOscillation.vy.toFixed(1)} ĵ) m/s
-              </span>
-              <span>
-                <strong className="text-sky-400">──► F⃗_rest:</strong> ({currentOscillation.fx.toFixed(0)} î, {currentOscillation.fy.toFixed(0)} ĵ) N
-              </span>
-              <span>
-                <strong className="text-rose-400">──► W⃗:</strong> (0 î, -{(mass * g).toFixed(0)} ĵ) N
-              </span>
-              <span className="text-amber-400">
-                θ(t) = {currentOscillation.expThetaDeg.toFixed(1)}°
-              </span>
-            </div>
-          </div>
-
-          <div className="p-3.5 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between gap-4 text-xs">
-            <div className="flex items-center gap-2 flex-1">
-              <span className="text-slate-400 font-mono text-[11px] shrink-0">t = {time.toFixed(1)}s</span>
-              <input
-                type="range"
-                min="0"
-                max="20"
-                step="0.1"
-                value={time}
-                onChange={(e) => {
-                  setIsPlaying(false);
-                  setTime(parseFloat(e.target.value));
-                }}
-                className="w-full h-2 bg-slate-800 rounded-lg accent-emerald-500 cursor-pointer"
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setIsPlaying(!isPlaying)}
-                className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                <span>{isPlaying ? 'Pausar 3D' : 'Oscilar 3D'}</span>
-              </button>
-              <button
-                onClick={() => {
-                  setTime(0);
-                  setIsPlaying(true);
-                }}
-                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+        <div className="space-y-2.5">
+          <span className="block font-bold uppercase text-slate-400">Parámetros</span>
+          {slider('Ángulo de salida θ₀', `${ctl.th0}°`, <input type="range" className={range} min={0} max={80} step={1} value={ctl.th0} onChange={e => { const v = +e.target.value; setCtl({ ...ctl, th0: v }); reset(v); }} />)}
+          {slider('Longitud del brazo L', `${ctl.L.toFixed(1)} m`, <input type="range" className={range} min={6} max={20} step={.5} value={ctl.L} onChange={e => applyCtl({ ...ctl, L: +e.target.value })} />)}
+          {slider('Masa con pasajeros m', `${ctl.m} kg`, <input type="range" className={range} min={500} max={4000} step={50} value={ctl.m} onChange={e => applyCtl({ ...ctl, m: +e.target.value })} />)}
+          {slider('Fricción / aire b', `${ctl.b} N·s/m`, <input type="range" className={range} min={0} max={1200} step={10} value={ctl.b} onChange={e => applyCtl({ ...ctl, b: +e.target.value })} />)}
+          {slider('Potencia del motor', `${ctl.motor} N`, <input type="range" className={range} min={0} max={15000} step={100} value={ctl.motor} onChange={e => applyCtl({ ...ctl, motor: +e.target.value })} />)}
+          <label className="block text-xs text-slate-300">Gravedad
+            <select className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-2 py-2" value={ctl.g} onChange={e => applyCtl({ ...ctl, g: +e.target.value })}>
+              <option value={9.81}>Tierra · 9.81 m/s²</option><option value={1.62}>Luna · 1.62 m/s²</option><option value={3.71}>Marte · 3.71 m/s²</option><option value={24.79}>Júpiter · 24.79 m/s²</option>
+            </select></label>
+          <label className="flex items-center gap-2 text-slate-300"><input type="checkbox" checked={ctl.auto} onChange={e => applyCtl({ ...ctl, auto: e.target.checked })} className="h-4 w-4 accent-emerald-500" /> Motor asistido (empuja cerca del valle)</label>
         </div>
-
-        <div className="lg:col-span-4 p-5 space-y-4 bg-slate-900/95 text-xs">
-          <div className="flex items-center gap-2 text-emerald-400 font-bold">
-            <Sliders className="w-4 h-4" />
-            <span>Variables de Oscilación</span>
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <div className="flex justify-between mb-1">
-                <label className="text-slate-300 font-medium">Amplitud Inicial (θ₀):</label>
-                <span className="font-mono text-amber-400">{amplitudeDeg}°</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="1"
-                value={amplitudeDeg}
-                onChange={(e) => setAmplitudeDeg(parseFloat(e.target.value))}
-                className="w-full h-2 bg-slate-800 rounded-lg accent-amber-500 cursor-pointer"
-              />
-            </div>
-
-            <div>
-              <div className="flex justify-between mb-1">
-                <label className="text-slate-300 font-medium">Longitud del Brazo (L):</label>
-                <span className="font-mono text-sky-400">{length.toFixed(1)} m</span>
-              </div>
-              <input
-                type="range"
-                min="3.0"
-                max="15.0"
-                step="0.5"
-                value={length}
-                onChange={(e) => setLength(parseFloat(e.target.value))}
-                className="w-full h-2 bg-slate-800 rounded-lg accent-sky-500 cursor-pointer"
-              />
-            </div>
-
-            <div>
-              <div className="flex justify-between mb-1">
-                <label className="text-slate-300 font-medium">Amortiguamiento / Fricción (γ):</label>
-                <span className="font-mono text-rose-400">{damping.toFixed(2)} s⁻¹</span>
-              </div>
-              <input
-                type="range"
-                min="0.0"
-                max="0.90"
-                step="0.02"
-                value={damping}
-                onChange={(e) => {
-                  setDrivingForceRatio(0);
-                  setDamping(parseFloat(e.target.value));
-                }}
-                className="w-full h-2 bg-slate-800 rounded-lg accent-rose-500 cursor-pointer"
-              />
-            </div>
-
-            <div>
-              <div className="flex justify-between mb-1">
-                <label className="text-slate-300 font-medium">Masa del Barco + Pasajeros (m):</label>
-                <span className="font-mono text-purple-400">{mass} kg</span>
-              </div>
-              <input
-                type="range"
-                min="100"
-                max="1000"
-                step="50"
-                value={mass}
-                onChange={(e) => setMass(parseFloat(e.target.value))}
-                className="w-full h-2 bg-slate-800 rounded-lg accent-purple-500 cursor-pointer"
-              />
-            </div>
-          </div>
-
-          <div className="p-3.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1.5 font-mono text-[11px]">
-            <div className="flex justify-between">
-              <span className="text-slate-400">Periodo Teórico (T):</span>
-              <span className="text-amber-400 font-bold">{period.toFixed(2)} s</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Frecuencia (f = 1/T):</span>
-              <span className="text-emerald-400">{frequency.toFixed(3)} Hz</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Fuerza Restauradora |F⃗_t|:</span>
-              <span className="text-sky-400">{Math.abs(currentOscillation.restoringForceMag).toFixed(0)} N</span>
-            </div>
-          </div>
+        <div className="space-y-1.5">
+          <span className="block font-bold uppercase text-slate-400">Vectores</span>
+          {VEC.map(v => <label key={v.k} className="flex items-center gap-2 text-slate-300"><input type="checkbox" checked={show[v.k]} onChange={e => { const s = { ...show, [v.k]: e.target.checked }; setShow(s); vis.current.show = s; }} className="h-4 w-4" /><i className="inline-block h-3 w-3 rounded" style={{ background: v.color }} />{v.label}</label>)}
+          {slider('Escala de las flechas', `${scale.toFixed(1)}×`, <input type="range" className={range} min={.3} max={2.5} step={.1} value={scale} onChange={e => { setScale(+e.target.value); vis.current.scale = +e.target.value; }} />)}
+        </div>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-[11px]">
+          {([['Ángulo θ', `${read.th.toFixed(1)}°`], ['Vel. angular ω', `${read.w.toFixed(2)} rad/s`], ['Acel. angular α', `${read.a.toFixed(2)} rad/s²`], ['Velocidad v', `${read.v.toFixed(1)} m/s`], ['Altura', `${read.h.toFixed(1)} m`], ['Tensión T', `${(read.T / 1000).toFixed(1)} kN`], ['Restauradora', `${(read.Ft / 1000).toFixed(1)} kN`], ['Motor', `${(read.Fm / 1000).toFixed(1)} kN`], ['Fricción', `${(read.Ff / 1000).toFixed(2)} kN`], ['Peso m·g', `${(read.Fg / 1000).toFixed(1)} kN`], ['Fuerza G', `${read.G.toFixed(2)} G`], ['Periodo teórico', `${period.toFixed(2)} s`]] as const).map(([k, v]) =>
+            <div key={k} className="flex justify-between gap-2 border-b border-dotted border-slate-800"><span className="text-slate-400">{k}</span><b className="text-white">{v}</b></div>)}
         </div>
       </div>
     </div>
-  );
+  </div>;
 };
