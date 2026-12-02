@@ -63,9 +63,6 @@ export function AreaPage({ semester, user, onPlay, onSemester, onHome }: Props) 
             <h1 id="area-titulo" className="font-display text-4xl font-bold leading-tight text-[#17623F] sm:text-5xl">{area.fullName}</h1>
             <p className="max-w-3xl text-lg leading-relaxed text-[#3E4C59]">{area.tagline}</p>
             {semester.articulatedSubjects && semester.articulatedSubjects.length > 0 && <p className="text-sm text-[#5B6670]"><strong className="text-[#1F2933]">Asignaturas que se juntan:</strong> {semester.articulatedSubjects.join(' · ')}</p>}
-            {area.status === 'abierta' && <div className="flex flex-wrap gap-3 pt-2">
-              {hasItems && <button type="button" onClick={() => goStage('recorrido')} className="leaf-cta inline-flex min-h-12 items-center gap-2 rounded-full px-6 font-bold"><Play size={16} className="fill-current" aria-hidden="true" /> {enterLabel} ({semester.modules.length})</button>}
-            </div>}
           </div>
         </div>
       </div>
