@@ -1,7 +1,7 @@
 // Página de un área del campus (un semestre). Siempre en el mismo orden:
 // 1) inicio del área (encabezado), 2) presentación, 3) recorrido (atracciones o proyectos).
 import React, { useEffect, useState } from 'react';
-import { Play, Lock } from 'lucide-react';
+import { Play, Lock, ArrowLeft } from 'lucide-react';
 import type { Semester } from '../types/curriculum';
 import { CAMPUS_AREAS, areaOf } from './areas';
 import { AREA_PARTS, type AreaContentProps } from './index';
@@ -17,11 +17,34 @@ export function AreaPage({ semester, user, onPlay, onSemester, onHome }: Props) 
   const hasItems = semester.modules.length > 0;
   const Intro = parts.Intro;
   const Content = parts.Content;
-  // La presentación se ve completa la primera vez; después queda plegada (se abre con un botón)
-  const seenKey = `leaf-area-presentacion-${semester.number}`;
-  const [introOpen, setIntroOpen] = useState(() => { try { return !localStorage.getItem(seenKey); } catch { return true; } });
-  useEffect(() => { try { localStorage.setItem(seenKey, '1'); } catch { /* nada */ } }, [seenKey]);
-  const go = (id: string) => { if (id === 'area-presentacion') setIntroOpen(true); setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); };
+  // Dos pasos: primero la presentación; con un clic, el recorrido (atracciones). «Atrás» del navegador regresa.
+  const hasIntro = !!Intro || (area.status === 'abierta' && !!(semester.projectIntegratorTitle || semester.projectIntegratorPurpose));
+  const urlStage = () => new URLSearchParams(window.location.search).get('ver') === 'recorrido' ? 'recorrido' : 'presentacion';
+  const [stage, setStage] = useState<'presentacion' | 'recorrido'>(() => (!hasIntro && hasItems ? 'recorrido' : urlStage()));
+  useEffect(() => {
+    const onPop = () => setStage(!hasIntro && hasItems ? 'recorrido' : urlStage());
+    window.addEventListener('popstate', onPop); return () => window.removeEventListener('popstate', onPop);
+  }, [hasIntro, hasItems]);
+  const goStage = (next: 'presentacion' | 'recorrido') => {
+    const u = new URL(window.location.href);
+    if (next === 'recorrido') u.searchParams.set('ver', 'recorrido'); else u.searchParams.delete('ver');
+    try { window.history.pushState(null, '', u.toString()); } catch { /* nada */ }
+    setStage(next); window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const enterLabel = `Entrar a las ${area.itemsLabel}`;
+
+  if (stage === 'recorrido' && hasItems) return <div className="space-y-6">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <nav aria-label="Ruta" className="text-sm text-[#5B6670]">
+        <button type="button" onClick={onHome} className="text-[#17623F] underline-offset-2 hover:underline">Inicio</button> <span aria-hidden="true">›</span>{' '}
+        {hasIntro ? <button type="button" onClick={() => goStage('presentacion')} className="text-[#17623F] underline-offset-2 hover:underline">{area.name}</button> : area.name} <span aria-hidden="true">›</span> <span className="capitalize">{area.itemsLabel}</span>
+      </nav>
+      {hasIntro && <button type="button" onClick={() => goStage('presentacion')} className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#C9D2C8] bg-white px-4 text-sm font-semibold text-[#17623F]"><ArrowLeft size={16} aria-hidden="true" /> Volver a la presentación</button>}
+    </div>
+    <section id="area-recorrido" aria-label={`Las ${area.itemsLabel}`}>
+      {Content ? <Content semester={semester} user={user} onPlay={onPlay} /> : <ListaGenerica semester={semester} onPlay={onPlay} label={area.itemsLabel} />}
+    </section>
+  </div>;
 
   return <div className="space-y-12">
     {/* 1. Inicio del área */}
@@ -41,8 +64,7 @@ export function AreaPage({ semester, user, onPlay, onSemester, onHome }: Props) 
             <p className="max-w-3xl text-lg leading-relaxed text-[#3E4C59]">{area.tagline}</p>
             {semester.articulatedSubjects && semester.articulatedSubjects.length > 0 && <p className="text-sm text-[#5B6670]"><strong className="text-[#1F2933]">Asignaturas que se juntan:</strong> {semester.articulatedSubjects.join(' · ')}</p>}
             {area.status === 'abierta' && <div className="flex flex-wrap gap-3 pt-2">
-              {Intro && <button type="button" onClick={() => go('area-presentacion')} className="inline-flex min-h-12 items-center rounded-full border-2 border-[#17623F] bg-white/70 px-5 font-semibold text-[#17623F] hover:bg-white">Ver la presentación</button>}
-              {hasItems && <button type="button" onClick={() => go('area-recorrido')} className="leaf-cta inline-flex min-h-12 items-center gap-2 rounded-full px-6 font-bold"><Play size={16} className="fill-current" aria-hidden="true" /> Ir a las {area.itemsLabel} ({semester.modules.length})</button>}
+              {hasItems && <button type="button" onClick={() => goStage('recorrido')} className="leaf-cta inline-flex min-h-12 items-center gap-2 rounded-full px-6 font-bold"><Play size={16} className="fill-current" aria-hidden="true" /> {enterLabel} ({semester.modules.length})</button>}
             </div>}
           </div>
         </div>
@@ -62,22 +84,17 @@ export function AreaPage({ semester, user, onPlay, onSemester, onHome }: Props) 
     {area.status === 'por-definir' && !hasItems && <ProximaArea />}
 
     {/* 2. Presentación del área */}
-    {Intro && <section id="area-presentacion" aria-labelledby="area-presentacion-h" className="scroll-mt-24 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="area-presentacion-h" className="font-display text-2xl font-bold">Presentación</h2>
-        <button type="button" aria-expanded={introOpen} aria-controls="area-presentacion-cuerpo" onClick={() => setIntroOpen(o => !o)}
-          className="inline-flex min-h-11 items-center rounded-full border border-[#C9D2C8] bg-white px-4 text-sm font-semibold text-[#17623F]">{introOpen ? 'Ocultar presentación' : 'Ver presentación'}</button>
-      </div>
-      <div id="area-presentacion-cuerpo" hidden={!introOpen}><Intro /></div>
-    </section>}
+    {Intro && <section id="area-presentacion" aria-label="Presentación del área" className="scroll-mt-24"><Intro /></section>}
     {!Intro && area.status === 'abierta' && (semester.projectIntegratorTitle || semester.projectIntegratorPurpose) && <section id="area-presentacion" className="leaf-glass scroll-mt-24 space-y-2 rounded-[14px_30px_14px_30px] p-6">
       <h2 className="font-display text-2xl font-bold">{semester.projectIntegratorTitle || 'Presentación'}</h2>
       {semester.projectIntegratorPurpose && <p className="leading-relaxed text-[#3E4C59]">{semester.projectIntegratorPurpose}</p>}
     </section>}
 
-    {/* 3. Recorrido del área */}
-    {hasItems && <section id="area-recorrido" aria-label={`Las ${area.itemsLabel}`} className="scroll-mt-24">
-      {Content ? <Content semester={semester} user={user} onPlay={onPlay} /> : <ListaGenerica semester={semester} onPlay={onPlay} label={area.itemsLabel} />}
+    {/* 3. Invitación a entrar al recorrido (se abre en su propio paso) */}
+    {hasItems && <section aria-labelledby="entrar-h" className="leaf-glass leaf-glow relative overflow-hidden rounded-[30px_14px_30px_14px] p-7 text-center sm:p-10" style={{ '--glow': area.color } as React.CSSProperties}>
+      <h2 id="entrar-h" className="font-display text-3xl font-bold text-[#17623F] sm:text-4xl">¿Listo para el recorrido?</h2>
+      <p className="mx-auto mt-2 max-w-xl text-lg text-[#3E4C59]">{semester.modules.length} {area.itemsLabel} te esperan, cada una con su simulador, su ficha y su reto.</p>
+      <button type="button" onClick={() => goStage('recorrido')} className="leaf-cta mt-6 inline-flex min-h-14 items-center gap-2 rounded-full px-8 text-lg font-bold"><Play size={18} className="fill-current" aria-hidden="true" /> {enterLabel}</button>
     </section>}
   </div>;
 }

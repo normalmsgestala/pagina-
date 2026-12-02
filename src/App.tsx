@@ -92,7 +92,7 @@ export default function App() {
     setActiveSemesterNum(semNum);
     setSelectedModuleId(null);
     setView('semester');
-    try { window.history.replaceState(null, '', semNum === 1 ? '/?parque=1' : `/?semestre=${semNum}`); } catch { /* nada */ }
+    try { window.history.replaceState(null, '', semNum === 1 ? '/?parque=1' : `/?semestre=${semNum}`); window.dispatchEvent(new PopStateEvent('popstate')); } catch { /* nada */ }
     window.scrollTo({ top: 0 });
   };
 
