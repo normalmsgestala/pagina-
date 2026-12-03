@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador 3D: Sillas Voladoras (Física & POV)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fuente Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Three.js & OrbitControls (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    * { font-family: 'Inter', sans-serif; box-sizing: border-box; }
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #090d16; user-select: none; }
+    #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
+    
+    /* Custom scrollbar para paneles */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.6); }
+
+    /* Custom range sliders */
+    input[type=range] {
+      -webkit-appearance: none;
+      background: transparent;
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      height: 5px;
+      background: rgba(51, 65, 85, 0.9);
+      border-radius: 999px;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 15px;
+      width: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      margin-top: -5px;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+      transition: transform 0.1s ease;
+    }
+    input[type=range]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Etiquetas 3D flotantes */
+    .force-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(9, 13, 22, 0.82);
+      border: 1px solid currentColor;
+      white-space: nowrap;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+      transition: opacity 0.15s ease;
+      z-index: 5;
+    }
+  </style>
+</head>
+<body class="text-slate-100">
+
+  <!-- Contenedor WebGL -->
+  <div id="canvas-container"></div>
+
+  <!-- Capa de Etiquetas 3D Proyectadas -->
+  <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- Barra Superior: Título, Selector de Cámara y Controles Rápidos -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Branding -->
+    <div class="pointer-events-auto flex items-center gap-3 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 px-3.5 py-2 rounded-2xl shadow-xl">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-400 flex items-center justify-center shadow-inner">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v3m0 0l-7 5h14l-7-5zm-5 5l-2 8m12-8l2 8M4 19h16" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm font-bold tracking-tight text-white leading-tight">Sillas Voladoras 3D</h1>
+        <p class="text-[11px] text-slate-400 leading-tight">Dinámica Rotacional & Vectores de Fuerza</p>
+      </div>
+    </div>
+
+    <!-- Selector de Cámaras -->
+    <div class="pointer-events-auto flex items-center gap-1.5 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 p-1.5 rounded-2xl shadow-xl">
+      <button id="btn-cam-orbit" onclick="setCameraMode('orbit')" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 bg-sky-500 text-slate-950 shadow">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg>
+        Orbital
+      </button>
+      <button id="btn-cam-side" onclick="setCameraMode('side')" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 text-slate-300 hover:bg-slate-800">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M4 20h16M12 4v16m0-12l6 8"/></svg>
+        Perfil (Ángulo θ)
+      </button>
+      <button id="btn-cam-pov" onclick="setCameraMode('pov')" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 text-slate-300 hover:bg-slate-800">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+        POV Asiento
+      </button>
+    </div>
+
+    <!-- Controles de reproducción y toggle paneles -->
+    <div class="pointer-events-auto flex items-center gap-2 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 p-1.5 rounded-2xl shadow-xl">
+      <button id="btn-pause" onclick="togglePause()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition flex items-center gap-1.5">
+        <span id="pause-icon">⏸</span> <span id="pause-text">Pausar</span>
+      </button>
+      <button onclick="togglePanels()" id="btn-toggle-ui" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+        Ocultar UI
+      </button>
+    </div>
+  </header>
+
+  <!-- HUD Especial Modo POV (Primera Persona) -->
+  <div id="pov-hud" class="hidden fixed inset-x-0 bottom-5 z-20 pointer-events-none flex flex-col items-center gap-3 px-4">
+    <!-- Retícula sutil -->
+    <div class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-40">
+      <div class="w-6 h-6 border border-sky-400/70 rounded-full flex items-center justify-center">
+        <div class="w-1 h-1 bg-sky-300 rounded-full"></div>
+      </div>
+    </div>
+
+    <!-- Barra de instrumentos POV -->
+    <div class="pointer-events-auto bg-slate-950/80 backdrop-blur-md border border-sky-500/40 rounded-2xl px-4 py-3 shadow-2xl max-w-xl w-full flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-400/30 text-[11px] font-bold uppercase tracking-wider">POV Pasajero</span>
+        <select id="pov-seat-select" onchange="selectSeat(parseInt(this.value))" class="bg-slate-900 border border-slate-700 text-xs font-semibold text-white rounded-lg px-2 py-1 focus:outline-none focus:border-sky-400">
+        </select>
+      </div>
+
+      <div class="flex items-center gap-4 text-xs">
+        <div>
+          <span class="text-slate-400 block text-[10px]">Velocidad</span>
+          <span id="pov-speed" class="font-bold text-white font-mono">0.0 km/h</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">Inclinación θ</span>
+          <span id="pov-angle" class="font-bold text-amber-300 font-mono">0.0°</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">Altura</span>
+          <span id="pov-height" class="font-bold text-emerald-300 font-mono">0.0 m</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">Fuerza G</span>
+          <span id="pov-gforce" class="font-bold text-rose-400 font-mono">1.00 G</span>
+        </div>
+      </div>
+
+      <button onclick="setCameraMode('orbit')" class="px-3 py-1.5 rounded-xl bg-rose-500/90 hover:bg-rose-500 text-white text-xs font-semibold transition shadow">
+        Salir POV
+      </button>
+    </div>
+    <p class="text-[11px] text-slate-300/80 bg-slate-950/60 px-3 py-1 rounded-full backdrop-blur-sm">
+      Arrastra con el ratón o dedo para mirar alrededor desde el asiento • Rueda para zoom
+    </p>
+  </div>
+
+  <!-- Panel Izquierdo: Parámetros Físicos del Juego -->
+  <aside id="panel-left" class="fixed top-16 left-3 bottom-3 w-80 max-w-[calc(100vw-1.5rem)] z-20 flex flex-col gap-3 pointer-events-none transition-all duration-300">
+    <div class="pointer-events-auto bg-slate-900/88 backdrop-blur-md border border-slate-700/75 rounded-2xl p-4 shadow-2xl overflow-y-auto flex-1 space-y-4">
+      
+      <!-- Velocidad Angular -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold uppercase tracking-wider text-sky-400">Velocidad de Giro (ω)</label>
+          <span id="val-rpm" class="text-xs font-mono font-bold text-white bg-slate-800 px-2 py-0.5 rounded-md">8.0 RPM (0.84 rad/s)</span>
+        </div>
+        <input id="slider-rpm" type="range" min="0" max="18" step="0.1" value="8.0" class="w-full" oninput="updateParam('targetRpm', parseFloat(this.value))">
+        <div class="grid grid-cols-4 gap-1.5 pt-0.5">
+          <button onclick="setRpmPreset(0)" class="py-1 rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 border border-slate-700 text-[11px] font-semibold transition">Detener</button>
+          <button onclick="setRpmPreset(5)" class="py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 hover:text-sky-300 border border-slate-700 text-[11px] font-semibold transition">Lento (5)</button>
+          <button onclick="setRpmPreset(10)" class="py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 hover:text-sky-300 border border-slate-700 text-[11px] font-semibold transition">Medio (10)</button>
+          <button onclick="setRpmPreset(16)" class="py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 border border-slate-700 text-[11px] font-semibold transition">Máx (16)</button>
+        </div>
+      </div>
+
+      <hr class="border-slate-800">
+
+      <!-- Asiento Seleccionado y Masa -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold uppercase tracking-wider text-slate-300">Asiento & Pasajero</label>
+          <select id="seat-select" onchange="selectSeat(parseInt(this.value))" class="bg-slate-800 border border-slate-700 text-xs font-semibold text-sky-300 rounded-lg px-2 py-1 focus:outline-none">
+          </select>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-400">Masa Pasajero + Silla (m)</span>
+            <span id="val-mass" class="font-mono font-semibold text-white">75 kg</span>
+          </div>
+          <input id="slider-mass" type="range" min="30" max="150" step="1" value="75" class="w-full" oninput="updateSeatMass(parseFloat(this.value))">
+        </div>
+
+        <label class="flex items-center justify-between cursor-pointer bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-700/60">
+          <span class="text-xs text-slate-300">Masas variadas entre asientos</span>
+          <input id="chk-varied-mass" type="checkbox" class="accent-sky-400 w-4 h-4 rounded" onchange="toggleVariedMass(this.checked)">
+        </label>
+      </div>
+
+      <hr class="border-slate-800">
+
+      <!-- Geometría del Juego -->
+      <div class="space-y-2.5">
+        <label class="text-xs font-bold uppercase tracking-wider text-slate-300 block">Geometría de Estructura</label>
+        
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-400">Longitud de Cadenas (L)</span>
+            <span id="val-length" class="font-mono font-semibold text-white">5.5 m</span>
+          </div>
+          <input id="slider-length" type="range" min="3.0" max="8.0" step="0.1" value="5.5" class="w-full" oninput="updateParam('chainLength', parseFloat(this.value))">
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-400">Radio Corona Superior (R₀)</span>
+            <span id="val-radius" class="font-mono font-semibold text-white">4.2 m</span>
+          </div>
+          <input id="slider-radius" type="range" min="2.5" max="6.5" step="0.1" value="4.2" class="w-full" oninput="updateParam('crownRadius', parseFloat(this.value))">
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-400">Inclinación Ola (Wave Tilt)</span>
+            <span id="val-tilt" class="font-mono font-semibold text-white">0°</span>
+          </div>
+          <input id="slider-tilt" type="range" min="0" max="14" step="1" value="0" class="w-full" oninput="updateParam('crownTiltDeg', parseFloat(this.value))">
+        </div>
+      </div>
+
+      <hr class="border-slate-800">
+
+      <!-- Entorno Físico: Gravedad y Arrastre -->
+      <div class="space-y-2.5">
+        <label class="text-xs font-bold uppercase tracking-wider text-slate-300 block">Entorno Físico</label>
+        
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-400">Gravedad (g)</span>
+            <span id="val-gravity" class="font-mono font-semibold text-emerald-300">9.81 m/s²</span>
+          </div>
+          <input id="slider-gravity" type="range" min="1.0" max="25.0" step="0.01" value="9.81" class="w-full" oninput="updateParam('gravity', parseFloat(this.value))">
+          <div class="grid grid-cols-4 gap-1 mt-1.5">
+            <button onclick="setGravityPreset(1.62)" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-medium border border-slate-700">Luna 1.62</button>
+            <button onclick="setGravityPreset(3.72)" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-medium border border-slate-700">Marte 3.72</button>
+            <button onclick="setGravityPreset(9.81)" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-medium border border-slate-700 text-emerald-300">Tierra 9.81</button>
+            <button onclick="setGravityPreset(24.79)" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-medium border border-slate-700">Júpiter 24.8</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-400">Arrastre Aerodinámico (Cd·A)</span>
+            <span id="val-drag" class="font-mono font-semibold text-pink-300">0.45</span>
+          </div>
+          <input id="slider-drag" type="range" min="0" max="2.5" step="0.05" value="0.45" class="w-full" oninput="updateParam('dragCoeff', parseFloat(this.value))">
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- Panel Derecho: Vectores de Fuerza y Telemetría en Tiempo Real -->
+  <aside id="panel-right" class="fixed top-16 right-3 bottom-3 w-80 max-w-[calc(100vw-1.5rem)] z-20 flex flex-col gap-3 pointer-events-none transition-all duration-300">
+    <div class="pointer-events-auto bg-slate-900/88 backdrop-blur-md border border-slate-700/75 rounded-2xl p-4 shadow-2xl overflow-y-auto flex-1 space-y-4">
+      
+      <!-- Visualización de Vectores -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400">Vectores de Fuerza 3D</h2>
+          <span id="val-vscale" class="text-[11px] font-mono text-slate-400">Escala: 1.0x</span>
+        </div>
+
+        <input id="slider-vscale" type="range" min="0.3" max="2.5" step="0.1" value="1.0" class="w-full" oninput="updateParam('vectorScale', parseFloat(this.value))">
+
+        <!-- Lista de Toggles de Fuerzas -->
+        <div class="space-y-1.5 pt-1">
+          <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800 transition">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-[#22c55e] shadow-[0_0_8px_#22c55e]"></span>
+              <span class="text-xs font-medium">Gravedad (Fg = m·g)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="num-fg" class="text-xs font-mono font-bold text-[#22c55e]">736 N</span>
+              <input type="checkbox" checked onchange="toggleForce('gravity', this.checked)" class="accent-[#22c55e] w-4 h-4">
+            </div>
+          </label>
+
+          <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800 transition">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-[#eab308] shadow-[0_0_8px_#eab308]"></span>
+              <span class="text-xs font-medium">Tensión Cadena (T)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="num-t" class="text-xs font-mono font-bold text-[#eab308]">860 N</span>
+              <input type="checkbox" checked onchange="toggleForce('tension', this.checked)" class="accent-[#eab308] w-4 h-4">
+            </div>
+          </label>
+
+          <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800 transition">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-[#f97316] shadow-[0_0_8px_#f97316]"></span>
+              <span class="text-xs font-medium">F. Centrípeta (Fc)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="num-fc" class="text-xs font-mono font-bold text-[#f97316]">445 N</span>
+              <input type="checkbox" checked onchange="toggleForce('centripetal', this.checked)" class="accent-[#f97316] w-4 h-4">
+            </div>
+          </label>
+
+          <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800 transition">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-[#ef4444] shadow-[0_0_8px_#ef4444]"></span>
+              <span class="text-xs font-medium">Inercia Centrífuga (Fcf)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="num-fcf" class="text-xs font-mono font-bold text-[#ef4444]">445 N</span>
+              <input type="checkbox" onchange="toggleForce('centrifugal', this.checked)" class="accent-[#ef4444] w-4 h-4">
+            </div>
+          </label>
+
+          <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800 transition">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-[#06b6d4] shadow-[0_0_8px_#06b6d4]"></span>
+              <span class="text-xs font-medium">Fuerza Resultante (Fnet)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="num-fnet" class="text-xs font-mono font-bold text-[#06b6d4]">445 N</span>
+              <input type="checkbox" checked onchange="toggleForce('net', this.checked)" class="accent-[#06b6d4] w-4 h-4">
+            </div>
+          </label>
+
+          <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800 transition">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-[#ec4899] shadow-[0_0_8px_#ec4899]"></span>
+              <span class="text-xs font-medium">Arrastre Aire (Fd)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="num-fd" class="text-xs font-mono font-bold text-[#ec4899]">18 N</span>
+              <input type="checkbox" checked onchange="toggleForce('drag', this.checked)" class="accent-[#ec4899] w-4 h-4">
+            </div>
+          </label>
+
+          <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800 transition">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-[#3b82f6] shadow-[0_0_8px_#3b82f6]"></span>
+              <span class="text-xs font-medium">Normal Asiento (N)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="num-fn" class="text-xs font-mono font-bold text-[#3b82f6]">860 N</span>
+              <input type="checkbox" onchange="toggleForce('normal', this.checked)" class="accent-[#3b82f6] w-4 h-4">
+            </div>
+          </label>
+        </div>
+
+        <!-- Opciones extra de visualización -->
+        <div class="grid grid-cols-2 gap-1.5 pt-1">
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-800/50 border border-slate-700/50 cursor-pointer text-[11px]">
+            <input type="checkbox" checked onchange="updateParam('showLabels', this.checked)" class="accent-sky-400">
+            <span>Etiquetas 3D</span>
+          </label>
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-800/50 border border-slate-700/50 cursor-pointer text-[11px]">
+            <input type="checkbox" checked onchange="updateParam('showTrajectory', this.checked)" class="accent-sky-400">
+            <span>Órbita Circular</span>
+          </label>
+          <label class="col-span-2 flex items-center justify-between p-2 rounded-xl bg-slate-800/50 border border-slate-700/50 cursor-pointer text-[11px]">
+            <span>Mostrar vectores en los 16 asientos</span>
+            <input type="checkbox" onchange="updateParam('showAllVectors', this.checked)" class="accent-sky-400">
+          </label>
+        </div>
+      </div>
+
+      <hr class="border-slate-800">
+
+      <!-- Telemetría Cinemática y Dinámica -->
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Telemetría (Asiento #<span id="tel-seat-id">1</span>)</h3>
+        
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-slate-950/60 border border-slate-800 p-2.5 rounded-xl">
+            <span class="text-[10px] text-slate-400 block">Ángulo Apertura (θ)</span>
+            <span id="tel-theta" class="text-sm font-mono font-bold text-amber-300">0.0°</span>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 p-2.5 rounded-xl">
+            <span class="text-[10px] text-slate-400 block">Ángulo Arrastre (φ)</span>
+            <span id="tel-phi" class="text-sm font-mono font-bold text-pink-300">0.0°</span>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 p-2.5 rounded-xl">
+            <span class="text-[10px] text-slate-400 block">Radio Efectivo (r)</span>
+            <span id="tel-radius" class="text-sm font-mono font-bold text-white">4.20 m</span>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 p-2.5 rounded-xl">
+            <span class="text-[10px] text-slate-400 block">Altura Suelo (h)</span>
+            <span id="tel-height" class="text-sm font-mono font-bold text-emerald-300">4.00 m</span>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 p-2.5 rounded-xl">
+            <span class="text-[10px] text-slate-400 block">Vel. Tangencial (v)</span>
+            <span id="tel-vel" class="text-sm font-mono font-bold text-sky-300">0.0 m/s</span>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 p-2.5 rounded-xl">
+            <span class="text-[10px] text-slate-400 block">Fuerza G Percibida</span>
+            <span id="tel-gforce" class="text-sm font-mono font-bold text-rose-400">1.00 G</span>
+          </div>
+        </div>
+
+        <!-- Ecuación de Equilibrio -->
+        <div class="bg-slate-950/80 border border-slate-800/90 p-2.5 rounded-xl text-[11px] text-slate-400 space-y-1">
+          <div class="font-semibold text-slate-300">Equilibrio en estado estacionario:</div>
+          <div class="font-mono text-sky-300 text-[10px]">tan(θ) = (ω² · r) / g &nbsp;|&nbsp; T = m·g / cos(θ)</div>
+          <div id="tel-eq-check" class="font-mono text-[10px] text-slate-400">θ teórico: 0.0°</div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <script>
+    // =========================================================================
+    // 1. ESTADO GLOBAL DE LA SIMULACIÓN Y PARÁMETROS FÍSICOS
+    // =========================================================================
+    const NUM_SEATS = 16;
+    const TOWER_CROWN_HEIGHT = 10.2; // Altura del punto de anclaje de la corona en metros
+
+    const state = {
+      paused: false,
+      uiVisible: true,
+      cameraMode: 'orbit', // 'orbit' | 'side' | 'pov'
+      selectedSeat: 0,
+
+      // Parámetros físicos configurables
+      targetRpm: 8.0,
+      currentOmega: (8.0 * 2 * Math.PI) / 60, // rad/s
+      crownAngle: 0,
+      chainLength: 5.5,
+      crownRadius: 4.2,
+      crownTiltDeg: 0,
+      gravity: 9.81,
+      dragCoeff: 0.45, // Cd * A efectivo
+      airDensity: 1.225, // kg/m³
+      variedMass: false,
+
+      // Visualización de vectores
+      vectorScale: 1.0,
+      showLabels: true,
+      showTrajectory: true,
+      showAllVectors: false,
+      visibleForces: {
+        gravity: true,
+        tension: true,
+        centripetal: true,
+        centrifugal: false,
+        net: true,
+        drag: true,
+        normal: false
+      },
+
+      // Control de vista POV (yaw / pitch relativo al asiento)
+      povYaw: 0,
+      povPitch: -0.08,
+      isDraggingPov: false,
+      lastMouseX: 0,
+      lastMouseY: 0
+    };
+
+    // Paleta de colores para pasajeros
+    const RIDER_COLORS = [
+      0x38bdf8, 0xf43f5e, 0xa855f7, 0x10b981,
+      0xf59e0b, 0xec4899, 0x6366f1, 0x14b8a6
+    ];
+
+    // Datos dinámicos individuales por cada asiento
+    const seatsData = Array.from({ length: NUM_SEATS }, (_, i) => ({
+      index: i,
+      baseAngle: (i / NUM_SEATS) * Math.PI * 2,
+      mass: 75, // kg (pasajero + silla)
+      theta: 0.35, // ángulo radial respecto a la vertical (rad)
+      thetaVel: 0, // velocidad angular radial dθ/dt
+      phi: 0.02, // ángulo de retraso tangencial por arrastre (rad)
+      phiVel: 0,
+      // Magnitudes calculadas en cada frame
+      forces: {
+        Fg: 0, Fc: 0, T: 0, Fd: 0, Fnet: 0, Fn: 0,
+        r: 4.2, h: 4.5, v: 0, gForce: 1.0
+      }
+    }));
+
+    // =========================================================================
+    // 2. INICIALIZACIÓN DE THREE.JS, ESCENA, LUCES Y CÁMARA
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090d16);
+    scene.fog = new THREE.FogExp2(0x090d16, 0.011);
+
+    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 250);
+    camera.position.set(17, 11, 19);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 6.2, 0);
+    controls.maxPolarAngle = Math.PI / 2 - 0.02;
+    controls.minDistance = 4;
+    controls.maxDistance = 65;
+
+    // Iluminación de feria vespertina/nocturna
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.75);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
+    dirLight.position.set(18, 28, 16);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 70;
+    const d = 18;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // Luz cálida central bajo el toldo
+    const underCanopyLight = new THREE.PointLight(0xffb703, 1.8, 22, 1.5);
+    underCanopyLight.position.set(0, TOWER_CROWN_HEIGHT - 0.4, 0);
+    scene.add(underCanopyLight);
+
+    // =========================================================================
+    // 3. CONSTRUCCIÓN DE LA ESCENA 3D (ENTORNO Y ATRACCIÓN)
+    // =========================================================================
+    
+    // Textura procedural para el suelo de feria (cuadrícula asfaltada para apreciar giro)
+    function createGroundTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(0, 0, 512, 512);
+      ctx.strokeStyle = '#172033';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(256, 0); ctx.lineTo(256, 512);
+      ctx.moveTo(0, 256); ctx.lineTo(512, 256);
+      ctx.stroke();
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(36, 36);
+      return tex;
+    }
+
+    const groundMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(90, 64),
+      new THREE.MeshStandardMaterial({ map: createGroundTexture(), roughness: 0.85, metalness: 0.1 })
+    );
+    groundMesh.rotation.x = -Math.PI / 2;
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+
+    // Anillos concéntricos en el suelo como referencia espacial de radio (cada 2 metros)
+    for (let r = 4; r <= 14; r += 2) {
+      const ringGeo = new THREE.RingGeometry(r - 0.03, r + 0.03, 64);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: r === 10 ? 0xf59e0b : 0x334155,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: r === 10 ? 0.55 : 0.35
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.02;
+      scene.add(ring);
+    }
+
+    // Postes de luz periféricos de feria para referencia visual en modo POV
+    const lampPostsGroup = new THREE.Group();
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2 + 0.2;
+      const dist = 21;
+      const postGroup = new THREE.Group();
+      postGroup.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.18, 7.5, 10),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 })
+      );
+      pole.position.y = 3.75;
+      pole.castShadow = true;
+      postGroup.add(pole);
+
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.35, 12, 12),
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfde047 : 0x38bdf8 })
+      );
+      bulb.position.y = 7.6;
+      postGroup.add(bulb);
+
+      lampPostsGroup.add(postGroup);
+    }
+    scene.add(lampPostsGroup);
+
+    // --- ESTRUCTURA CENTRAL DE LAS SILLAS VOLADORAS ---
+    const rideGroup = new THREE.Group();
+    scene.add(rideGroup);
+
+    // Plataforma base circular con escalones
+    const basePlatform = new THREE.Mesh(
+      new THREE.CylinderGeometry(7.2, 7.6, 0.45, 48),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.3 })
+    );
+    basePlatform.position.y = 0.225;
+    basePlatform.receiveShadow = true;
+    rideGroup.add(basePlatform);
+
+    const upperDeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(6.4, 6.6, 0.25, 48),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.4 })
+    );
+    upperDeck.position.y = 0.55;
+    upperDeck.receiveShadow = true;
+    rideGroup.add(upperDeck);
+
+    // Valla perimetral de seguridad
+    const fenceGroup = new THREE.Group();
+    const numPosts = 24;
+    for (let i = 0; i < numPosts; i++) {
+      const a = (i / numPosts) * Math.PI * 2;
+      const p = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 1.0, 8),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6, roughness: 0.3 })
+      );
+      p.position.set(Math.cos(a) * 6.9, 0.9, Math.sin(a) * 6.9);
+      fenceGroup.add(p);
+    }
+    const topRail = new THREE.Mesh(
+      new THREE.TorusGeometry(6.9, 0.05, 8, 64),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.7, roughness: 0.2 })
+    );
+    topRail.rotation.x = Math.PI / 2;
+    topRail.position.y = 1.38;
+    fenceGroup.add(topRail);
+    rideGroup.add(fenceGroup);
+
+    // Columna Central Ornamentada
+    const mainColumn = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.15, 1.45, TOWER_CROWN_HEIGHT, 32),
+      new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.35, metalness: 0.45 })
+    );
+    mainColumn.position.y = TOWER_CROWN_HEIGHT / 2 + 0.4;
+    mainColumn.castShadow = true;
+    mainColumn.receiveShadow = true;
+    rideGroup.add(mainColumn);
+
+    // Anillos dorados decorativos en la columna
+    [2.2, 5.2, 8.2].forEach(yPos => {
+      const collar = new THREE.Mesh(
+        new THREE.TorusGeometry(1.32, 0.14, 12, 32),
+        new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8, roughness: 0.2 })
+      );
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = yPos;
+      rideGroup.add(collar);
+    });
+
+    // --- CORONA GIRATORIA SUPERIOR Y TOLDO RAYADO ---
+    // Grupo que se inclina (Wave Tilt) y gira
+    const tiltPivotGroup = new THREE.Group();
+    tiltPivotGroup.position.y = TOWER_CROWN_HEIGHT;
+    rideGroup.add(tiltPivotGroup);
+
+    const crownSpinGroup = new THREE.Group();
+    tiltPivotGroup.add(crownSpinGroup);
+
+    // Textura rayada festiva para el toldo
+    function createCanopyTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const stripes = 16;
+      const w = canvas.width / stripes;
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#e11d48' : '#fef3c7';
+        ctx.fillRect(i * w, 0, w, canvas.height);
+      }
+      // Borde dorado inferior
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(0, canvas.height - 24, canvas.width, 24);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    const canopyTex = createCanopyTexture();
+
+    // Cono superior del toldo
+    const canopyCone = new THREE.Mesh(
+      new THREE.ConeGeometry(4.6, 2.6, 32, 1, true),
+      new THREE.MeshStandardMaterial({ map: canopyTex, side: THREE.DoubleSide, roughness: 0.45 })
+    );
+    canopyCone.position.y = 1.6;
+    canopyCone.castShadow = true;
+    crownSpinGroup.add(canopyCone);
+
+    // Faldón cilíndrico del toldo
+    const canopyValance = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.6, 4.6, 0.65, 32, 1, true),
+      new THREE.MeshStandardMaterial({ map: canopyTex, side: THREE.DoubleSide, roughness: 0.45 })
+    );
+    canopyValance.position.y = 0.0;
+    crownSpinGroup.add(canopyValance);
+
+    // Aguja / Pináculo superior
+    const spire = new THREE.Mesh(
+      new THREE.ConeGeometry(0.35, 1.8, 16),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.15 })
+    );
+    spire.position.y = 3.7;
+    crownSpinGroup.add(spire);
+
+    // Bombillas perimetrales parpadeantes en la corona
+    const crownBulbs = [];
+    const bulbGeo = new THREE.SphereGeometry(0.11, 8, 8);
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      const mat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfef08a : 0xfb7185 });
+      const b = new THREE.Mesh(bulbGeo, mat);
+      b.position.set(Math.cos(a) * 4.65, -0.3, Math.sin(a) * 4.65);
+      crownSpinGroup.add(b);
+      crownBulbs.push({ mesh: b, index: i });
+    }
+
+    // Aro metálico estructural donde se enganchan las cadenas (escalable con R0)
+    const anchorRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.0, 0.06, 10, 48),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 })
+    );
+    anchorRing.rotation.x = Math.PI / 2;
+    anchorRing.scale.set(state.crownRadius, state.crownRadius, 1);
+    crownSpinGroup.add(anchorRing);
+
+    // =========================================================================
+    // 4. ASIENTOS, PASAJEROS Y FLECHAS 3D DE VECTORES DE FUERZA
+    // =========================================================================
+    const seatMeshes = [];
+
+    // Helper para crear flechas 3D personalizadas y nítidas
+    function createForceArrow(colorHex) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, depthTest: true });
+      
+      // Cilindro del cuerpo (longitud unitaria 1, se escala en Y)
+      const shaftGeo = new THREE.CylinderGeometry(0.045, 0.045, 1, 10);
+      shaftGeo.translate(0, 0.5, 0);
+      const shaft = new THREE.Mesh(shaftGeo, mat);
+
+      // Cono de la punta
+      const headGeo = new THREE.ConeGeometry(0.13, 0.34, 12);
+      const head = new THREE.Mesh(headGeo, mat);
+
+      group.add(shaft);
+      group.add(head);
+      group.visible = false;
+
+      return {
+        group,
+        shaft,
+        head,
+        setVector(dirVec, length) {
+          if (length < 0.05) {
+            group.visible = false;
+            return;
+          }
+          group.visible = true;
+          const totalLen = Math.min(length, 7.5);
+          const headLen = Math.min(0.36, totalLen * 0.35);
+          const shaftLen = Math.max(0.01, totalLen - headLen);
+
+          shaft.scale.set(1, shaftLen, 1);
+          head.scale.set(1, headLen / 0.34, 1);
+          head.position.set(0, shaftLen + headLen * 0.5, 0);
+
+          const up = new THREE.Vector3(0, 1, 0);
+          group.quaternion.setFromUnitVectors(up, dirVec.clone().normalize());
+        }
+      };
+    }
+
+    // Crear los 16 asientos con cadenas, silla, pasajero y vectores
+    for (let i = 0; i < NUM_SEATS; i++) {
+      const angle = seatsData[i].baseAngle;
+      
+      // Pivote anclado en el borde de la corona
+      const hangerPivot = new THREE.Group();
+      hangerPivot.position.set(
+        Math.cos(angle) * state.crownRadius,
+        0,
+        Math.sin(angle) * state.crownRadius
+      );
+      crownSpinGroup.add(hangerPivot);
+
+      // Grupo que rota radialmente (theta) y tangencialmente (phi)
+      const swingArm = new THREE.Group();
+      hangerPivot.add(swingArm);
+
+      // Cadenas dobles (izquierda y derecha del asiento)
+      const chainMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.25 });
+      const chainGeo = new THREE.CylinderGeometry(0.022, 0.022, 1, 8);
+      chainGeo.translate(0, -0.5, 0); // Crece hacia -Y
+
+      const leftChain = new THREE.Mesh(chainGeo, chainMat);
+      leftChain.position.set(0, 0, -0.26);
+      leftChain.scale.set(1, state.chainLength, 1);
+      swingArm.add(leftChain);
+
+      const rightChain = new THREE.Mesh(chainGeo, chainMat);
+      rightChain.position.set(0, 0, 0.26);
+      rightChain.scale.set(1, state.chainLength, 1);
+      swingArm.add(rightChain);
+
+      // Contenedor del Asiento + Pasajero (ubicado al final de la cadena -L)
+      const chairGroup = new THREE.Group();
+      chairGroup.position.set(0, -state.chainLength, 0);
+      swingArm.add(chairGroup);
+
+      // Base del asiento y respaldo
+      const seatColor = i === 0 ? 0x38bdf8 : (i % 2 === 0 ? 0xf43f5e : 0xfbbf24);
+      const seatMat = new THREE.MeshStandardMaterial({ color: seatColor, roughness: 0.4, metalness: 0.2 });
+
+      const seatPan = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.08, 0.56), seatMat);
+      seatPan.castShadow = true;
+      chairGroup.add(seatPan);
+
+      const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.56), seatMat);
+      seatBack.position.set(-0.22, 0.28, 0);
+      seatBack.castShadow = true;
+      chairGroup.add(seatBack);
+
+      // Barra de seguridad frontal
+      const safetyBar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, 0.04, 0.58),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8 })
+      );
+      safetyBar.position.set(0.22, 0.22, 0);
+      chairGroup.add(safetyBar);
+
+      // --- PASAJERO ESTILIZADO ---
+      // Orientación del asiento: mirando hacia adelante en dirección tangencial (+Z local)
+      const riderGroup = new THREE.Group();
+      // Giramos el asiento y pasajero para que miren tangencialmente al giro (+Z)
+      chairGroup.rotation.y = -Math.PI / 2;
+      chairGroup.add(riderGroup);
+
+      const shirtMat = new THREE.MeshStandardMaterial({
+        color: RIDER_COLORS[i % RIDER_COLORS.length],
+        roughness: 0.6
+      });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.5 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+
+      // Torso
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.32), shirtMat);
+      torso.position.set(-0.04, 0.25, 0);
+      torso.castShadow = true;
+      riderGroup.add(torso);
+
+      // Cabeza (punto de referencia para cámara POV)
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 14), skinMat);
+      head.position.set(-0.02, 0.58, 0);
+      head.castShadow = true;
+      riderGroup.add(head);
+
+      // Piernas dobladas
+      const thighs = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.11, 0.28), pantsMat);
+      thighs.position.set(0.14, 0.08, 0);
+      riderGroup.add(thighs);
+
+      const calves = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.28), pantsMat);
+      calves.position.set(0.27, -0.08, 0);
+      riderGroup.add(calves);
+
+      // Brazos sujetando cadenas/barra
+      const armGeo = new THREE.BoxGeometry(0.26, 0.08, 0.08);
+      const leftArm = new THREE.Mesh(armGeo, shirtMat);
+      leftArm.position.set(0.08, 0.32, -0.19);
+      leftArm.rotation.z = -0.35;
+      riderGroup.add(leftArm);
+
+      const rightArm = new THREE.Mesh(armGeo, shirtMat);
+      rightArm.position.set(0.08, 0.32, 0.19);
+      rightArm.rotation.z = -0.35;
+      riderGroup.add(rightArm);
+
+      // Aro resaltador en el asiento seleccionado
+      const highlightRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.48, 0.03, 8, 24),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      highlightRing.rotation.x = Math.PI / 2;
+      highlightRing.position.y = -0.05;
+      highlightRing.visible = (i === 0);
+      chairGroup.add(highlightRing);
+
+      // --- CONTENEDOR DE VECTORES DE FUERZA (en espacio mundo para evitar deformación por rotación) ---
+      const vectorAnchor = new THREE.Group();
+      scene.add(vectorAnchor);
+
+      const arrows = {
+        gravity: createForceArrow(0x22c55e),
+        tension: createForceArrow(0xeab308),
+        centripetal: createForceArrow(0xf97316),
+        centrifugal: createForceArrow(0xef4444),
+        net: createForceArrow(0x06b6d4),
+        drag: createForceArrow(0xec4899),
+        normal: createForceArrow(0x3b82f6)
+      };
+
+      Object.values(arrows).forEach(a => vectorAnchor.add(a.group));
+
+      seatMeshes.push({
+        hangerPivot,
+        swingArm,
+        leftChain,
+        rightChain,
+        chairGroup,
+        head,
+        highlightRing,
+        vectorAnchor,
+        arrows
+      });
+    }
+
+    // Anillo 3D de trayectoria circular del asiento seleccionado
+    const trajectoryGeo = new THREE.RingGeometry(4.17, 4.23, 96);
+    const trajectoryMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.55
+    });
+    const trajectoryRing = new THREE.Mesh(trajectoryGeo, trajectoryMat);
+    trajectoryRing.rotation.x = -Math.PI / 2;
+    scene.add(trajectoryRing);
+
+    // =========================================================================
+    // 5. ETIQUETAS 3D FLOTANTES (HTML PROYECTADO)
+    // =========================================================================
+    const labelsLayer = document.getElementById('labels-layer');
+    const labelConfigs = [
+      { key: 'gravity', name: 'Fg', color: '#22c55e' },
+      { key: 'tension', name: 'T', color: '#eab308' },
+      { key: 'centripetal', name: 'Fc', color: '#f97316' },
+      { key: 'centrifugal', name: 'Fcf', color: '#ef4444' },
+      { key: 'net', name: 'Fnet', color: '#06b6d4' },
+      { key: 'drag', name: 'Fd', color: '#ec4899' },
+      { key: 'normal', name: 'N', color: '#3b82f6' }
+    ];
+
+    const labelElements = {};
+    labelConfigs.forEach(cfg => {
+      const el = document.createElement('div');
+      el.className = 'force-label';
+      el.style.color = cfg.color;
+      el.style.display = 'none';
+      labelsLayer.appendChild(el);
+      labelElements[cfg.key] = el;
+    });
+
+    // =========================================================================
+    // 6. INICIALIZACIÓN DE SELECTORES DE UI
+    // =========================================================================
+    function populateSeatSelectors() {
+      const sel1 = document.getElementById('seat-select');
+      const sel2 = document.getElementById('pov-seat-select');
+      sel1.innerHTML = '';
+      sel2.innerHTML = '';
+      for (let i = 0; i < NUM_SEATS; i++) {
+        const opt1 = document.createElement('option');
+        opt1.value = i;
+        opt1.textContent = `Asiento #${i + 1} (${seatsData[i].mass} kg)`;
+        sel1.appendChild(opt1);
+
+        const opt2 = document.createElement('option');
+        opt2.value = i;
+        opt2.textContent = `Asiento #${i + 1}`;
+        sel2.appendChild(opt2);
+      }
+    }
+    populateSeatSelectors();
+
+    // =========================================================================
+    // 7. CONTROLADORES DE INTERFAZ Y CÁMARAS
+    // =========================================================================
+    function updateParam(key, value) {
+      state[key] = value;
+
+      if (key === 'targetRpm') {
+        const rads = (value * 2 * Math.PI) / 60;
+        document.getElementById('val-rpm').textContent = `${value.toFixed(1)} RPM (${rads.toFixed(2)} rad/s)`;
+      } else if (key === 'chainLength') {
+        document.getElementById('val-length').textContent = `${value.toFixed(1)} m`;
+        seatMeshes.forEach(sm => {
+          sm.leftChain.scale.set(1, value, 1);
+          sm.rightChain.scale.set(1, value, 1);
+          sm.chairGroup.position.set(0, -value, 0);
+        });
+      } else if (key === 'crownRadius') {
+        document.getElementById('val-radius').textContent = `${value.toFixed(1)} m`;
+        anchorRing.scale.set(value, value, 1);
+        canopyCone.scale.set(value / 4.2, 1, value / 4.2);
+        canopyValance.scale.set(value / 4.2, 1, value / 4.2);
+        crownBulbs.forEach(b => {
+          const a = (b.index / 32) * Math.PI * 2;
+          b.mesh.position.set(Math.cos(a) * (value + 0.45), -0.3, Math.sin(a) * (value + 0.45));
+        });
+        seatMeshes.forEach((sm, i) => {
+          const a = seatsData[i].baseAngle;
+          sm.hangerPivot.position.set(Math.cos(a) * value, 0, Math.sin(a) * value);
+        });
+      } else if (key === 'crownTiltDeg') {
+        document.getElementById('val-tilt').textContent = `${value}°`;
+      } else if (key === 'gravity') {
+        document.getElementById('val-gravity').textContent = `${value.toFixed(2)} m/s²`;
+      } else if (key === 'dragCoeff') {
+        document.getElementById('val-drag').textContent = value.toFixed(2);
+      } else if (key === 'vectorScale') {
+        document.getElementById('val-vscale').textContent = `Escala: ${value.toFixed(1)}x`;
+      }
+    }
+
+    function setRpmPreset(rpm) {
+      document.getElementById('slider-rpm').value = rpm;
+      updateParam('targetRpm', rpm);
+    }
+
+    function setGravityPreset(g) {
+      document.getElementById('slider-gravity').value = g;
+      updateParam('gravity', g);
+    }
+
+    function selectSeat(idx) {
+      state.selectedSeat = idx;
+      document.getElementById('seat-select').value = idx;
+      document.getElementById('pov-seat-select').value = idx;
+      document.getElementById('tel-seat-id').textContent = idx + 1;
+
+      const m = seatsData[idx].mass;
+      document.getElementById('slider-mass').value = m;
+      document.getElementById('val-mass').textContent = `${m} kg`;
+
+      seatMeshes.forEach((sm, i) => {
+        sm.highlightRing.visible = (i === idx);
+      });
+    }
+
+    function updateSeatMass(mass) {
+      seatsData[state.selectedSeat].mass = mass;
+      document.getElementById('val-mass').textContent = `${mass} kg`;
+      populateSeatSelectors();
+      document.getElementById('seat-select').value = state.selectedSeat;
+    }
+
+    function toggleVariedMass(enabled) {
+      state.variedMass = enabled;
+      for (let i = 0; i < NUM_SEATS; i++) {
+        seatsData[i].mass = enabled ? (45 + ((i * 17) % 85)) : 75;
+      }
+      populateSeatSelectors();
+      selectSeat(state.selectedSeat);
+    }
+
+    function toggleForce(forceKey, visible) {
+      state.visibleForces[forceKey] = visible;
+    }
+
+    function togglePause() {
+      state.paused = !state.paused;
+      document.getElementById('pause-icon').textContent = state.paused ? '▶' : '⏸';
+      document.getElementById('pause-text').textContent = state.paused ? 'Reanudar' : 'Pausar';
+    }
+
+    function togglePanels() {
+      state.uiVisible = !state.uiVisible;
+      const left = document.getElementById('panel-left');
+      const right = document.getElementById('panel-right');
+      const btn = document.getElementById('btn-toggle-ui');
+      if (state.uiVisible && state.cameraMode !== 'pov') {
+        left.classList.remove('-translate-x-[120%]', 'opacity-0');
+        right.classList.remove('translate-x-[120%]', 'opacity-0');
+        btn.textContent = 'Ocultar UI';
+      } else {
+        left.classList.add('-translate-x-[120%]', 'opacity-0');
+        right.classList.add('translate-x-[120%]', 'opacity-0');
+        btn.textContent = 'Mostrar UI';
+      }
+    }
+
+    function setCameraMode(mode) {
+      state.cameraMode = mode;
+
+      // Actualizar estilos de botones
+      document.querySelectorAll('.cam-btn').forEach(b => {
+        b.classList.remove('bg-sky-500', 'text-slate-950', 'shadow');
+        b.classList.add('text-slate-300');
+      });
+      const activeBtn = document.getElementById(`btn-cam-${mode}`);
+      activeBtn.classList.add('bg-sky-500', 'text-slate-950', 'shadow');
+      activeBtn.classList.remove('text-slate-300');
+
+      const povHud = document.getElementById('pov-hud');
+      const leftPanel = document.getElementById('panel-left');
+      const rightPanel = document.getElementById('panel-right');
+
+      if (mode === 'orbit') {
+        controls.enabled = true;
+        povHud.classList.add('hidden');
+        if (state.uiVisible) {
+          leftPanel.classList.remove('-translate-x-[120%]', 'opacity-0');
+          rightPanel.classList.remove('translate-x-[120%]', 'opacity-0');
+        }
+        camera.position.set(17, 11, 19);
+        controls.target.set(0, 6.2, 0);
+      } else if (mode === 'side') {
+        controls.enabled = true;
+        povHud.classList.add('hidden');
+        if (state.uiVisible) {
+          leftPanel.classList.remove('-translate-x-[120%]', 'opacity-0');
+          rightPanel.classList.remove('translate-x-[120%]', 'opacity-0');
+        }
+        // Vista lateral ortogonal perfecta para apreciar el ángulo θ respecto a la vertical
+        camera.position.set(0, 6.5, 22);
+        controls.target.set(0, 6.5, 0);
+      } else if (mode === 'pov') {
+        controls.enabled = false;
+        povHud.classList.remove('hidden');
+        // Ocultar paneles laterales para inmersión total en POV
+        leftPanel.classList.add('-translate-x-[120%]', 'opacity-0');
+        rightPanel.classList.add('translate-x-[120%]', 'opacity-0');
+        state.povYaw = 0;
+        state.povPitch = -0.06;
+      }
+    }
+
+    // =========================================================================
+    // 8. CONTROLES DE RATÓN / TÁCTIL PARA MIRAR ALREDEDOR EN MODO POV
+    // =========================================================================
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (state.cameraMode === 'pov') {
+        state.isDraggingPov = true;
+        state.lastMouseX = e.clientX;
+        state.lastMouseY = e.clientY;
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (state.cameraMode === 'pov' && state.isDraggingPov) {
+        const dx = e.clientX - state.lastMouseX;
+        const dy = e.clientY - state.lastMouseY;
+        state.lastMouseX = e.clientX;
+        state.lastMouseY = e.clientY;
+
+        state.povYaw -= dx * 0.0045;
+        state.povPitch = Math.max(-1.1, Math.min(1.1, state.povPitch - dy * 0.0045));
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      state.isDraggingPov = false;
+    });
+
+    // =========================================================================
+    // 9. MOTOR DE FÍSICA EN TIEMPO REAL Y ACTUALIZACIÓN DE VECTORES
+    // =========================================================================
+    const tempVecA = new THREE.Vector3();
+    const tempVecB = new THREE.Vector3();
+    const tempQuat = new THREE.Quaternion();
+
+    function stepPhysics(dt) {
+      // 1. Aceleración/frenado suave del motor hacia targetRpm
+      const targetOmega = (state.targetRpm * 2 * Math.PI) / 60;
+      const motorResponse = 1.6; // inercia rotacional del motor
+      state.currentOmega += (targetOmega - state.currentOmega) * Math.min(1, motorResponse * dt);
+      state.crownAngle = (state.crownAngle + state.currentOmega * dt) % (Math.PI * 2);
+
+      // Aplicar giro e inclinación (wave swinger) a la corona
+      crownSpinGroup.rotation.y = state.crownAngle;
+      const tiltRad = THREE.MathUtils.degToRad(state.crownTiltDeg);
+      tiltPivotGroup.rotation.z = tiltRad;
+
+      const omega = state.currentOmega;
+      const g = state.gravity;
+      const L = state.chainLength;
+      const R0 = state.crownRadius;
+
+      // 2. Dinámica individual de cada asiento (péndulo cónico amortiguado + arrastre)
+      for (let i = 0; i < NUM_SEATS; i++) {
+        const seat = seatsData[i];
+        const sm = seatMeshes[i];
+
+        // Efecto adicional de inclinación de la corona (si Wave Tilt > 0)
+        const worldSeatAngle = state.crownAngle + seat.baseAngle;
+        const tiltMod = Math.sin(worldSeatAngle) * tiltRad * 0.65;
+
+        // Radio horizontal efectivo r = R0 + L * sin(theta)
+        const r = R0 + L * Math.sin(seat.theta);
+
+        // Aceleración angular radial d²θ/dt²:
+        // Torque centrífugo hacia afuera: (ω² * r / L) * cos(θ)
+        // Torque gravitacional restaurador: -(g / L) * sin(θ)
+        // Amortiguamiento estructural/aire: -damping * dθ/dt
+        const centrifugalAcc = ((omega * omega * r) / L) * Math.cos(seat.theta);
+        const gravityAcc = (g / L) * Math.sin(seat.theta);
+        const dampingRadial = 1.35 * seat.thetaVel;
+
+        const thetaAcc = centrifugalAcc - gravityAcc - dampingRadial + tiltMod * (g / L);
+        seat.thetaVel += thetaAcc * dt;
+        seat.theta += seat.thetaVel * dt;
+
+        // Limitar θ a rango físico válido [-0.15 rad, 1.48 rad (~85°)]
+        seat.theta = Math.max(-0.15, Math.min(1.48, seat.theta));
+
+        // Velocidad tangencial v = ω * r
+        const v = Math.abs(omega * r);
+
+        // Fuerza de arrastre aerodinámico Fd = 0.5 * ρ * (Cd*A) * v²
+        const Fd = 0.5 * state.airDensity * state.dragCoeff * v * v;
+
+        // Ángulo de retraso tangencial φ debido al arrastre aerodinámico
+        // En equilibrio: T * sin(φ) ≈ Fd  =>  tan(φ) ≈ Fd / (m * g)
+        const targetPhi = Math.atan2(Fd, seat.mass * g);
+        const phiAcc = (targetPhi - seat.phi) * 14.0 - 4.5 * seat.phiVel;
+        seat.phiVel += phiAcc * dt;
+        seat.phi += seat.phiVel * dt;
+
+        // Aplicar inclinación radial (Z local) y retraso tangencial (X local) al brazo
+        // En el sistema local del hangerPivot:
+        // +X apunta radialmente hacia afuera (cos(baseAngle), 0, sin(baseAngle))
+        // +Z apunta en dirección contraria al giro antihorario (+Y rotation)
+        sm.swingArm.rotation.set(0, 0, 0);
+        sm.swingArm.rotateY(-seat.baseAngle); // Alinear +X local con el radio hacia afuera
+        sm.swingArm.rotateZ(seat.theta);       // Abrir hacia +X (afuera)
+        sm.swingArm.rotateX(seat.phi);         // Retraso aerodinámico hacia atrás
+
+        // Actualizar matriz mundial para calcular posiciones y vectores exactos en espacio 3D
+        sm.chairGroup.updateWorldMatrix(true, false);
+        const seatWorldPos = new THREE.Vector3();
+        sm.chairGroup.getWorldPosition(seatWorldPos);
+
+        const pivotWorldPos = new THREE.Vector3();
+        sm.hangerPivot.getWorldPosition(pivotWorldPos);
+
+        // --- CÁLCULO EXACTO DE FUERZAS EN NEWTONS ---
+        const m = seat.mass;
+        const Fg = m * g;
+        const Fc = m * omega * omega * r; // Fuerza centrípeta necesaria para órbita circular
+
+        // Vector unitario desde el asiento hacia el pivote de la corona (dirección de la cadena)
+        const chainDir = pivotWorldPos.clone().sub(seatWorldPos).normalize();
+
+        // Magnitud de la tensión T de la cadena:
+        // Equilibra la componente vertical del peso y la componente radial centrípeta
+        const T = Math.sqrt(Fg * Fg + Fc * Fc + Fd * Fd);
+
+        // Vector Gravedad (hacia -Y)
+        const vecFg = new THREE.Vector3(0, -Fg, 0);
+
+        // Vector Tensión (a lo largo de la cadena hacia arriba)
+        const vecT = chainDir.clone().multiplyScalar(T);
+
+        // Vector radial horizontal hacia el eje central (Centrípeto)
+        const radialInward = new THREE.Vector3(-seatWorldPos.x, 0, -seatWorldPos.z).normalize();
+        const vecFc = radialInward.clone().multiplyScalar(Fc);
+
+        // Vector Centrífugo aparente (marco no inercial del pasajero, hacia afuera)
+        const vecFcf = radialInward.clone().negate().multiplyScalar(Fc);
+
+        // Vector tangencial opuesto al movimiento (Arrastre aerodinámico Fd)
+        // Movimiento es antihorario visto desde arriba (+Y), tangente de avance = (-z, 0, x)
+        // Por tanto, el arrastre apunta en dirección (z, 0, -x)
+        const tangentBack = new THREE.Vector3(seatWorldPos.z, 0, -seatWorldPos.x).normalize();
+        const vecFd = tangentBack.clone().multiplyScalar(Fd);
+
+        // Fuerza Neta / Resultante: Fnet = T + Fg + Fd
+        const vecFnet = new THREE.Vector3().add(vecT).add(vecFg).add(vecFd);
+
+        // Fuerza Normal ejercida por el asiento sobre el pasajero (reacción opuesta a gravedad + centrífuga)
+        const vecFn = chainDir.clone().multiplyScalar(Math.sqrt(Fg * Fg + Fc * Fc));
+
+        // Fuerza G percibida por el pasajero = N / (m * g)
+        const gForce = Math.sqrt(Fg * Fg + Fc * Fc) / Math.max(0.1, Fg);
+
+        // Guardar telemetría del asiento
+        seat.forces = {
+          Fg, Fc, T, Fd,
+          Fnet: vecFnet.length(),
+          Fn: vecFn.length(),
+          r: Math.hypot(seatWorldPos.x, seatWorldPos.z),
+          h: Math.max(0, seatWorldPos.y),
+          v,
+          gForce
+        };
+
+        // --- ACTUALIZAR FLECHAS 3D DE ESTE ASIENTO ---
+        const showThisSeatVectors = (i === state.selectedSeat) || state.showAllVectors;
+        sm.vectorAnchor.visible = showThisSeatVectors;
+
+        if (showThisSeatVectors) {
+          sm.vectorAnchor.position.copy(seatWorldPos);
+          // Escala visual: 1000 N -> ~3.2 metros * vectorScale
+          const k = 0.0032 * state.vectorScale;
+
+          sm.arrows.gravity.setVector(vecFg, state.visibleForces.gravity ? Fg * k : 0);
+          sm.arrows.tension.setVector(vecT, state.visibleForces.tension ? T * k : 0);
+          sm.arrows.centripetal.setVector(vecFc, state.visibleForces.centripetal ? Fc * k : 0);
+          sm.arrows.centrifugal.setVector(vecFcf, state.visibleForces.centrifugal ? Fc * k : 0);
+          sm.arrows.net.setVector(vecFnet, state.visibleForces.net ? vecFnet.length() * k : 0);
+          // Escalamos ligeramente el arrastre para que sea legible incluso a bajas velocidades
+          sm.arrows.drag.setVector(vecFd, state.visibleForces.drag ? Math.max(Fd * k * 2.5, Fd > 0.5 ? 0.35 : 0) : 0);
+          sm.arrows.normal.setVector(vecFn, state.visibleForces.normal ? vecFn.length() * k : 0);
+        }
+
+        // Actualizar anillo de órbita del asiento seleccionado
+        if (i === state.selectedSeat) {
+          trajectoryRing.visible = state.showTrajectory;
+          if (state.showTrajectory) {
+            const effR = seat.forces.r;
+            trajectoryRing.scale.set(effR / 4.2, effR / 4.2, 1);
+            trajectoryRing.position.y = seatWorldPos.y;
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 10. ACTUALIZACIÓN DE CÁMARA POV, ETIQUETAS 3D Y TELEMETRÍA UI
+    // =========================================================================
+    function updateCameraAndHUD(timeSec) {
+      const selIdx = state.selectedSeat;
+      const selData = seatsData[selIdx];
+      const selMesh = seatMeshes[selIdx];
+
+      // Parpadeo festivo de las bombillas de la corona
+      const phase = Math.floor(timeSec * 4) % 2;
+      crownBulbs.forEach(b => {
+        const isOn = (b.index % 2) === phase;
+        b.mesh.material.color.setHex(isOn ? 0xfef08a : 0x9f1239);
+      });
+
+      // Modo POV (Primera Persona)
+      if (state.cameraMode === 'pov') {
+        selMesh.head.updateWorldMatrix(true, false);
+        const headWorldPos = new THREE.Vector3();
+        selMesh.head.getWorldPosition(headWorldPos);
+
+        const headWorldQuat = new THREE.Quaternion();
+        selMesh.head.getWorldQuaternion(headWorldQuat);
+
+        // En el modelo del pasajero, el frente del rostro apunta hacia +X local de riderGroup
+        const forwardLocal = new THREE.Vector3(1, 0, 0);
+        const upLocal = new THREE.Vector3(0, 1, 0);
+        const rightLocal = new THREE.Vector3(0, 0, 1);
+
+        // Aplicar rotación de mirada libre del usuario (yaw alrededor de Y local, pitch alrededor de Z local)
+        const lookDir = forwardLocal.clone()
+          .applyAxisAngle(upLocal, state.povYaw)
+          .applyAxisAngle(rightLocal, state.povPitch)
+          .applyQuaternion(headWorldQuat)
+          .normalize();
+
+        // Posicionar cámara ligeramente delante de los ojos para evitar clipping con la cabeza
+        camera.position.copy(headWorldPos).addScaledVector(lookDir, 0.16);
+        camera.up.set(0, 1, 0);
+        camera.lookAt(camera.position.clone().add(lookDir));
+
+        // Actualizar instrumentos del HUD POV
+        const kmh = selData.forces.v * 3.6;
+        document.getElementById('pov-speed').textContent = `${kmh.toFixed(1)} km/h`;
+        document.getElementById('pov-angle').textContent = `${THREE.MathUtils.radToDeg(selData.theta).toFixed(1)}°`;
+        document.getElementById('pov-height').textContent = `${selData.forces.h.toFixed(2)} m`;
+        document.getElementById('pov-gforce').textContent = `${selData.forces.gForce.toFixed(2)} G`;
+      } else {
+        controls.update();
+      }
+
+      // Actualizar etiquetas 3D proyectadas en pantalla
+      const f = selData.forces;
+      const forceValuesMap = {
+        gravity: f.Fg,
+        tension: f.T,
+        centripetal: f.Fc,
+        centrifugal: f.Fc,
+        net: f.Fnet,
+        drag: f.Fd,
+        normal: f.Fn
+      };
+
+      labelConfigs.forEach(cfg => {
+        const el = labelElements[cfg.key];
+        const arrowObj = selMesh.arrows[cfg.key];
+        const isVisible = state.showLabels && state.visibleForces[cfg.key] && arrowObj.group.visible && selMesh.vectorAnchor.visible;
+
+        if (!isVisible) {
+          el.style.display = 'none';
+          return;
+        }
+
+        // Obtener posición de la punta de la flecha en espacio mundo
+        arrowObj.head.updateWorldMatrix(true, false);
+        const tipPos = new THREE.Vector3();
+        arrowObj.head.getWorldPosition(tipPos);
+        tipPos.y += 0.18;
+
+        // Proyectar a coordenadas de pantalla 2D
+        tipPos.project(camera);
+        if (tipPos.z > 1) {
+          el.style.display = 'none';
+          return;
+        }
+
+        const x = (tipPos.x * 0.5 + 0.5) * window.innerWidth;
+        const y = (-(tipPos.y * 0.5) + 0.5) * window.innerHeight;
+
+        el.style.display = 'block';
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.textContent = `${cfg.name}: ${Math.round(forceValuesMap[cfg.key])} N`;
+      });
+
+      // Actualizar panel derecho de telemetría
+      document.getElementById('num-fg').textContent = `${Math.round(f.Fg)} N`;
+      document.getElementById('num-t').textContent = `${Math.round(f.T)} N`;
+      document.getElementById('num-fc').textContent = `${Math.round(f.Fc)} N`;
+      document.getElementById('num-fcf').textContent = `${Math.round(f.Fc)} N`;
+      document.getElementById('num-fnet').textContent = `${Math.round(f.Fnet)} N`;
+      document.getElementById('num-fd').textContent = `${f.Fd.toFixed(1)} N`;
+      document.getElementById('num-fn').textContent = `${Math.round(f.Fn)} N`;
+
+      const thetaDeg = THREE.MathUtils.radToDeg(selData.theta);
+      const phiDeg = THREE.MathUtils.radToDeg(selData.phi);
+      document.getElementById('tel-theta').textContent = `${thetaDeg.toFixed(1)}°`;
+      document.getElementById('tel-phi').textContent = `${phiDeg.toFixed(1)}°`;
+      document.getElementById('tel-radius').textContent = `${f.r.toFixed(2)} m`;
+      document.getElementById('tel-height').textContent = `${f.h.toFixed(2)} m`;
+      document.getElementById('tel-vel').textContent = `${f.v.toFixed(1)} m/s`;
+      document.getElementById('tel-gforce').textContent = `${f.gForce.toFixed(2)} G`;
+
+      // Ángulo teórico estacionario tan(θ) = ω²·r / g
+      const theoreticalTheta = THREE.MathUtils.radToDeg(
+        Math.atan2(state.currentOmega * state.currentOmega * f.r, state.gravity)
+      );
+      document.getElementById('tel-eq-check').textContent = `θ teórico estacionario: ${theoreticalTheta.toFixed(1)}°`;
+    }
+
+    // =========================================================================
+    // 11. BUCLE PRINCIPAL DE ANIMACIÓN Y RESPONSIVIDAD
+    // =========================================================================
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05); // Cap dt a 50ms para estabilidad numérica
+      lastTime = now;
+
+      if (!state.paused) {
+        stepPhysics(dt);
+      }
+      updateCameraAndHUD(now / 1000);
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = function () {
+      selectSeat(0);
+      animate(performance.now());
+    };
+  </script>
+</body>
+</html>
