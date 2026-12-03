@@ -935,7 +935,8 @@
                     const label = ROMANOS[h % 12];
                     ctx.save();
                     ctx.translate(cx + sx * 425, cy + sy * 425);
-                    ctx.rotate(Math.atan2(sx, -sy));
+                    // Números derechos para quien mira la cara: su "arriba" es el borde alto del disco
+                    if (isTop) ctx.rotate(Math.PI);
                     ctx.fillStyle = h === 12 ? '#b45309' : '#1c1917';
                     ctx.font = `bold ${h === 12 ? 62 : 50}px Georgia, serif`;
                     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -945,9 +946,13 @@
             }
             ctx.fillStyle = '#334155'; ctx.font = 'bold 34px sans-serif';
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillText(isTop ? 'Cara de primavera–verano' : 'Cara de otoño–invierno', cx, cy + (isTop ? 170 : -170));
+            ctx.save();
+            ctx.translate(cx, cy);
+            if (isTop) ctx.rotate(Math.PI);
+            ctx.fillText(isTop ? 'Cara de primavera–verano' : 'Cara de otoño–invierno', 0, -175);
             ctx.font = '26px sans-serif';
-            ctx.fillText('15° = 1 hora', cx, cy + (isTop ? 215 : -215));
+            ctx.fillText('15° = 1 hora', 0, -130);
+            ctx.restore();
             const tex = new THREE.CanvasTexture(canvas); tex.anisotropy = 8;
             return tex;
         }
