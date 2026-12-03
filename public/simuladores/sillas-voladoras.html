@@ -1205,7 +1205,7 @@
       state.crownAngle = (state.crownAngle + state.currentOmega * dt) % (Math.PI * 2);
 
       // Aplicar giro e inclinación (wave swinger) a la corona
-      crownSpinGroup.rotation.y = state.crownAngle;
+      crownSpinGroup.rotation.y = -state.crownAngle; // giro antihorario visto desde arriba: las sillas avanzan hacia donde miran los pasajeros
       const tiltRad = THREE.MathUtils.degToRad(state.crownTiltDeg);
       tiltPivotGroup.rotation.z = tiltRad;
 
