@@ -244,12 +244,13 @@
                                 <span class="text-amber-300 flex items-center gap-1">🕒 Hora solar</span>
                                 <span id="time-period-label" class="text-slate-300">Mañana de Estudio</span>
                             </div>
-                            <input id="time-slider" type="range" min="5" max="20" step="0.05" value="10.25" class="w-full" aria-label="Hora solar">
+                            <input id="time-slider" type="range" min="5" max="21" step="0.05" value="10.25" class="w-full" aria-label="Hora solar">
                             <div class="flex justify-between text-[10px] text-slate-400 font-semibold mt-0.5">
                                 <span>5:00</span>
-                                <span>10:00</span>
-                                <span>15:00</span>
-                                <span>20:00</span>
+                                <span>9:00</span>
+                                <span>13:00</span>
+                                <span>17:00</span>
+                                <span>21:00</span>
                             </div>
                         </div>
 
@@ -411,6 +412,10 @@
             isLyingDown: false
         };
 
+        // Mesa de cocina y campamento: fuera del pedestal (radio 4.5) para que el zorro sí pueda llegar
+        const COOK_POS = { x: 6.4, z: 3.2 };
+        const CAMP_POS = { x: -6.3, z: 3.2 };
+
         // Zonas y rutas de patrullaje alrededor del pedestal del reloj solar (radio seguro >= 5.2)
         const ROUTINE_WAYPOINTS = {
             morning_stretch: [
@@ -424,10 +429,10 @@
                 { x: -5.4, z: -2.2, lookAtClock: true, pause: 2.0 },
                 { x: -1.8, z: 5.7, lookAtClock: true, pause: 2.2 }
             ],
-            cooking: [
-                { x: 3.5, z: 2.4, lookAtTable: true, pause: 2.2 },
-                { x: 4.3, z: 2.7, lookAtTable: true, pause: 2.6 },
-                { x: 4.9, z: 1.7, lookAtTable: true, pause: 2.0 }
+            cooking: [   // detrás de la mesa, de frente a la cámara
+                { x: 6.25, z: 2.4, lookAtTable: true, pause: 4.0 },
+                { x: 6.75, z: 2.4, lookAtTable: true, pause: 3.5 },
+                { x: 5.95, z: 2.45, lookAtTable: true, pause: 3.0 }
             ],
             afternoon: [
                 { x: -2.2, z: 5.6, lookAtClock: true, pause: 2.0 },
@@ -436,15 +441,15 @@
                 { x: 0.2, z: 6.0, lookAtClock: true, pause: 1.8 }
             ],
             night_sleep: [
-                { x: -4.8, z: 3.1, lookAtCamp: true, pause: 1.4 },
-                { x: -3.6, z: 2.8, lookAtCamp: true, pause: 1.4 },
-                { x: -4.2, z: 2.0, sleepSpot: true, pause: 999 }
+                { x: -5.4, z: 4.5, lookAtCamp: true, pause: 1.4 },
+                { x: -5.5, z: 2.1, lookAtCamp: true, pause: 1.4 },
+                { x: -6.3, z: 3.2, sleepSpot: true, pause: 999 }
             ]
         };
 
         // Estado de la simulación
         const state = {
-            hour: 10.25,          // Hora solar verdadera, de 5 a 20
+            hour: 10.25,          // Hora solar verdadera, de 5 a 21
             day: 79,              // Día del año (1 = 1 de enero)
             declination: 0,       // δ calculada a partir del día
             latitude: 25.7,       // Latitud φ (Monterrey ≈ 25.7° N)
@@ -1466,8 +1471,8 @@
         function buildRoutineProps() {
             // 1. ESTACIÓN DE COCINA PARA EL MEDIODÍA (Zona Sureste: x: 4.5, z: 1.8)
             const cookingStation = new THREE.Group();
-            cookingStation.position.set(4.5, 0, 1.8);
-            cookingStation.rotation.y = -0.55;
+            cookingStation.position.set(COOK_POS.x, 0, COOK_POS.z);
+            cookingStation.rotation.y = 0;
             cookingStation.visible = false;
 
             const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
@@ -1528,7 +1533,7 @@
 
             // 2. CAMPAMENTO NOCTURNO (Zona Suroeste: x: -4.2, z: 2.0)
             const sleepCamp = new THREE.Group();
-            sleepCamp.position.set(-4.2, 0, 2.0);
+            sleepCamp.position.set(CAMP_POS.x, 0, CAMP_POS.z);
             sleepCamp.rotation.y = 0.45;
             sleepCamp.visible = false;
 
@@ -1958,7 +1963,8 @@
             toTarget.y = 0;
             const dist = toTarget.length();
 
-            const walkSpeed = (state.routine === 'night_sleep') ? 1.85 : 2.25;
+            // Si su siguiente actividad queda lejos, trota para llegar a tiempo
+            const walkSpeed = ((state.routine === 'night_sleep') ? 1.85 : 2.25) * (dist > 3 ? 1.9 : 1);
 
             if (dist > 0.14) {
                 // El zorro está caminando hacia su objetivo
@@ -2000,9 +2006,9 @@
                     if (currentWp.lookAtClock) {
                         foxMover.targetFacingY = Math.atan2(-foxMover.pos.x, -foxMover.pos.z);
                     } else if (currentWp.lookAtTable) {
-                        foxMover.targetFacingY = Math.atan2(4.5 - foxMover.pos.x, 1.8 - foxMover.pos.z);
+                        foxMover.targetFacingY = Math.atan2(COOK_POS.x - foxMover.pos.x, COOK_POS.z - foxMover.pos.z);
                     } else if (currentWp.lookAtCamp) {
-                        foxMover.targetFacingY = Math.atan2(-4.2 - foxMover.pos.x, 2.0 - foxMover.pos.z);
+                        foxMover.targetFacingY = Math.atan2(CAMP_POS.x - foxMover.pos.x, CAMP_POS.z - foxMover.pos.z);
                     }
 
                     // Esperar el tiempo de pausa de la actividad antes de caminar al siguiente punto
@@ -2207,7 +2213,7 @@
                 foxRig.rightEye.brow.position.y = foxRig.rightEye.baseBrowY + 0.018;
 
                 // Vapor saliendo de la sartén en la mesa de cocina (4.5, 1.05, 1.8)
-                animateSteam(t, new THREE.Vector3(4.42, 1.08, 1.76), 0.72);
+                animateSteam(t, new THREE.Vector3(COOK_POS.x - 0.12, 1.08, COOK_POS.z), 0.72);
 
             } else if (state.routine === 'afternoon') {
                 // 4. TARDE: Observa la posición del Sol en el cielo y escribe apuntes en su libreta
@@ -2380,7 +2386,7 @@
                 let bestHour = state.hour;
                 let minDist = Infinity;
 
-                for (let h = 5.0; h <= 20.0; h += 0.05) {
+                for (let h = 5.0; h <= 21.0; h += 0.05) {
                     const pt = calculateSunCoords(h, state.declination);
                     const dist = raycaster.ray.distanceToPoint(pt);
                     if (dist < minDist) {
@@ -2571,8 +2577,8 @@
             lastFrameTime = t;
 
             if (state.isPlaying) {
-                state.hour += 0.02;
-                if (state.hour > 20.0) state.hour = 5.0;
+                state.hour += dt * 0.2;   // 1 hora solar = 5 s: le da tiempo al Dr. Moi de hacer cada actividad
+                if (state.hour > 21.0) state.hour = 5.0;
                 timeSlider.value = state.hour;
                 updateSunPosition();
             }
