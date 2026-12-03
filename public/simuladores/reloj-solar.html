@@ -311,6 +311,16 @@
         </div>
     </div>
 
+    <!-- LUPA DEL RELOJ: vista fija de la cara iluminada, siempre visible durante el recorrido -->
+    <div id="lupa-frame" class="fixed left-3 z-[9] pointer-events-none rounded-2xl border-[3px] border-amber-400 shadow-2xl" style="top:86px">
+        <div class="absolute -top-0.5 left-0 right-0 flex items-center justify-between gap-1 px-2 py-1 bg-slate-900/85 rounded-t-xl text-[11px] font-bold text-amber-200">
+            <span id="lupa-label">⌚ Lupa del reloj</span>
+            <button type="button" id="lupa-close" class="pointer-events-auto w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white" aria-label="Ocultar la lupa">✕</button>
+        </div>
+        <div id="lupa-night" class="hidden absolute inset-0 top-7 flex items-center justify-center text-center text-xs font-bold text-indigo-100 bg-slate-950/60 rounded-b-xl px-3">🌙 Sin Sol: el reloj de sol no marca la hora de noche</div>
+    </div>
+    <button type="button" id="lupa-open" class="hidden fixed left-3 z-[9] bg-amber-500 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl shadow-lg" style="top:86px">⌚ Ver lupa del reloj</button>
+
     <!-- PANEL: MEDICIONES Y RETOS -->
     <aside id="data-panel" class="fixed right-3 top-[86px] z-20 w-[min(310px,calc(100vw-24px))] max-h-[calc(100vh-110px)] lg:max-h-[calc(100vh-330px)] overflow-y-auto bg-slate-900/92 backdrop-blur-md text-white rounded-2xl border-2 border-slate-700 shadow-2xl hidden" aria-label="Mediciones y retos">
         <div class="flex items-center gap-1 p-1.5 border-b border-slate-700 sticky top-0 bg-slate-900/95">
@@ -391,6 +401,10 @@
         const DIAL_CENTER = new THREE.Vector3(0, 3.2, 0);   // centro del disco ecuatorial
         const GNOMON_HALF = 2.0;                           // media longitud de la varilla
         let clouds = [];
+        let trees = [];
+        const ambient = { birds: [], butterflies: [], flowers: [], fireflies: [], lamps: [], bunting: [], ferris: null, carousel: null, balloon: null, star: null, starT: 0 };
+        let dialCam, shadowStripTop, shadowStripBottom;
+        const lupa = { on: true, top: 86, size: 220 };
 
         // Objetos del personaje 3D Dr. Moi y sus accesorios de rutina
         let foxRig = {};
@@ -593,6 +607,9 @@
             buildDrMoi3D();
             buildRoutineProps();
             buildSunAndTrajectory();
+            buildAmbient();
+            dialCam = new THREE.PerspectiveCamera(46, 1, 0.1, 60);
+            camera.layers.enable(1);
 
             // 6. Eventos de interacción
             setupEvents();
@@ -682,6 +699,8 @@
             ];
             treePositions.forEach(([x, z, scale]) => {
                 const tree = createStylizedTree();
+                trees.push(tree);
+                tree.userData.phase = x * 0.37 + z * 0.21;
                 tree.position.set(x, 0, z);
                 tree.scale.setScalar(scale);
                 scene.add(tree);
@@ -730,6 +749,268 @@
             moonMesh = new THREE.Mesh(moonGeo, moonMat);
             moonMesh.position.set(-14, 14, -18);
             scene.add(moonMesh);
+        }
+
+        // ==========================================
+        // FONDO ANIMADO: feria a lo lejos, aves, mariposas, flores, faroles, luciérnagas
+        // ==========================================
+        function buildAmbient() {
+            const rnd = (() => { let a = 7; return () => (a = (a * 16807) % 2147483647) / 2147483647; })();
+
+            // --- Rueda de la fortuna detrás del muro ---
+            const ferris = new THREE.Group();
+            ferris.position.set(-15, 0, -31);
+            const steel = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6, roughness: 0.35 });
+            [-1, 1].forEach(sd => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 9.6, 8), steel);
+                leg.position.set(sd * 2.2, 4.4, 0.8); leg.rotation.z = sd * 0.25; ferris.add(leg);
+                const leg2 = leg.clone(); leg2.position.z = -0.8; ferris.add(leg2);
+            });
+            const wheel = new THREE.Group();
+            wheel.position.y = 8.6;
+            const rim = new THREE.Mesh(new THREE.TorusGeometry(6, 0.14, 8, 48), new THREE.MeshStandardMaterial({ color: 0xf43f5e, metalness: 0.4, roughness: 0.4 }));
+            wheel.add(rim);
+            const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.8, 16), steel);
+            hub.rotation.x = Math.PI / 2; wheel.add(hub);
+            const cabinColors = [0xfacc15, 0x38bdf8, 0x4ade80, 0xf472b6, 0xa78bfa, 0xfb923c];
+            const cabins = [];
+            const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0.2 });
+            for (let i = 0; i < 12; i++) {
+                const a = (i / 12) * Math.PI * 2;
+                const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 6, 6), steel);
+                spoke.position.set(Math.cos(a) * 3, Math.sin(a) * 3, 0); spoke.rotation.z = a - Math.PI / 2;
+                wheel.add(spoke);
+                const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.8), new THREE.MeshStandardMaterial({ color: cabinColors[i % cabinColors.length], roughness: 0.5 }));
+                cabin.position.set(Math.cos(a) * 6, Math.sin(a) * 6 - 0.55, 0);
+                wheel.add(cabin); cabins.push({ mesh: cabin, a });
+                const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), bulbMat);
+                bulb.position.set(Math.cos(a + 0.26) * 6, Math.sin(a + 0.26) * 6, 0.2);
+                wheel.add(bulb);
+            }
+            ferris.add(wheel);
+            scene.add(ferris);
+            ambient.ferris = { wheel, cabins, bulbMat };
+
+            // --- Carrusel a lo lejos ---
+            const carousel = new THREE.Group();
+            carousel.position.set(16, 0, -30);
+            const cBase = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 0.5, 24), new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 }));
+            cBase.position.y = 0.25; carousel.add(cBase);
+            const spin = new THREE.Group(); carousel.add(spin);
+            const roof = new THREE.Mesh(new THREE.ConeGeometry(3.9, 2.2, 16), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 }));
+            roof.position.y = 4.6; spin.add(roof);
+            const roofTip = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.5 }));
+            roofTip.position.y = 5.8; spin.add(roofTip);
+            const horses = [];
+            for (let i = 0; i < 8; i++) {
+                const a = (i / 8) * Math.PI * 2;
+                const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.2, 6), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6 }));
+                pole.position.set(Math.cos(a) * 2.6, 2.1, Math.sin(a) * 2.6); spin.add(pole);
+                const horse = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.45, 0.9), new THREE.MeshStandardMaterial({ color: cabinColors[i % cabinColors.length], roughness: 0.5 }));
+                horse.position.set(Math.cos(a) * 2.6, 1.6, Math.sin(a) * 2.6); horse.rotation.y = -a;
+                spin.add(horse); horses.push({ mesh: horse, phase: i });
+            }
+            scene.add(carousel);
+            ambient.carousel = { spin, horses };
+
+            // --- Banderines sobre el muro ---
+            const flagColors = [0xef4444, 0xf59e0b, 0x22c55e, 0x3b82f6, 0xa855f7, 0xec4899];
+            const flagGeo = new THREE.BufferGeometry();
+            flagGeo.setAttribute('position', new THREE.Float32BufferAttribute([-0.3, 0, 0, 0.3, 0, 0, 0, -0.6, 0], 3));
+            flagGeo.computeVertexNormals();
+            for (let i = 0; i < 46; i++) {
+                const th = Math.PI * 0.66 + (i / 45) * Math.PI * 0.68;
+                const flag = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({ color: flagColors[i % flagColors.length], side: THREE.DoubleSide, roughness: 0.6 }));
+                flag.position.set(Math.sin(th) * 22.8, 2.35 + Math.sin(i * 0.9) * 0.08, Math.cos(th) * 22.8);
+                flag.rotation.y = th + Math.PI;
+                scene.add(flag);
+                ambient.bunting.push({ mesh: flag, phase: i * 0.5 });
+            }
+
+            // --- Flores en el pasto ---
+            const petalColors = [0xf43f5e, 0xfacc15, 0xffffff, 0xa78bfa, 0xfb923c, 0x38bdf8];
+            const stemMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+            for (let i = 0; i < 90; i++) {
+                const a = rnd() * Math.PI * 2, r = 10 + rnd() * 11;
+                const f = new THREE.Group();
+                f.position.set(Math.sin(a) * r, 0, Math.cos(a) * r);
+                const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.5, 5), stemMat);
+                stem.position.y = 0.25; f.add(stem);
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshStandardMaterial({ color: petalColors[i % petalColors.length], roughness: 0.6 }));
+                head.position.y = 0.52; head.scale.y = 0.6; f.add(head);
+                f.scale.setScalar(0.8 + rnd() * 0.7);
+                scene.add(f);
+                ambient.flowers.push({ g: f, phase: rnd() * 6 });
+            }
+
+            // --- Aves en el cielo ---
+            const birdMat = new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.DoubleSide });
+            const wingGeo = new THREE.PlaneGeometry(0.7, 0.22);
+            wingGeo.translate(0.35, 0, 0);
+            for (let i = 0; i < 7; i++) {
+                const b = new THREE.Group();
+                const body = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), birdMat);
+                body.scale.set(1, 0.8, 1.8); b.add(body);
+                const wl = new THREE.Mesh(wingGeo, birdMat); wl.rotation.x = -Math.PI / 2; wl.scale.x = -1;
+                const wr = new THREE.Mesh(wingGeo, birdMat); wr.rotation.x = -Math.PI / 2;
+                const pl = new THREE.Group(); pl.add(wl); const pr = new THREE.Group(); pr.add(wr);
+                b.add(pl, pr);
+                scene.add(b);
+                ambient.birds.push({ g: b, pl, pr, r: 9 + i * 1.6, h: 12 + (i % 3) * 1.6, speed: 0.16 + (i % 4) * 0.03, phase: i * 0.9, cx: -2 + (i % 2) * 4, cz: -10 });
+            }
+
+            // --- Mariposas ---
+            for (let i = 0; i < 8; i++) {
+                const g = new THREE.Group();
+                const mat = new THREE.MeshBasicMaterial({ color: petalColors[(i + 2) % petalColors.length], side: THREE.DoubleSide });
+                const wg = new THREE.CircleGeometry(0.16, 10); wg.translate(0.15, 0, 0);
+                const l = new THREE.Group(), r = new THREE.Group();
+                const lw = new THREE.Mesh(wg, mat); lw.scale.x = -1; lw.rotation.x = -Math.PI / 2; l.add(lw);
+                const rw = new THREE.Mesh(wg, mat); rw.rotation.x = -Math.PI / 2; r.add(rw);
+                g.add(l, r);
+                scene.add(g);
+                const a = rnd() * Math.PI * 2, rad = 10 + rnd() * 8;
+                ambient.butterflies.push({ g, l, r, bx: Math.sin(a) * rad, bz: Math.cos(a) * rad, phase: rnd() * 10 });
+            }
+
+            // --- Faroles alrededor del jardín (se encienden de noche) ---
+            [[8.4, -2.4], [2.4, -8.6], [-8.8, 0.6], [2.6, 8.6]].forEach(([x, z]) => {
+                const g = new THREE.Group(); g.position.set(x, 0, z);
+                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 2.6, 8), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 }));
+                post.position.y = 1.3; post.castShadow = true;
+                const lampMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0 });
+                const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), lampMat);
+                lamp.position.y = 2.75;
+                const light = new THREE.PointLight(0xfbbf24, 0, 7);
+                light.position.y = 2.6;
+                g.add(post, lamp, light);
+                scene.add(g);
+                ambient.lamps.push({ lampMat, light });
+            });
+
+            // --- Luciérnagas ---
+            const ffMat = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0 });
+            for (let i = 0; i < 30; i++) {
+                const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), ffMat.clone());
+                scene.add(m);
+                const a = rnd() * Math.PI * 2, r = 6 + rnd() * 12;
+                ambient.fireflies.push({ m, x: Math.sin(a) * r, z: Math.cos(a) * r, phase: rnd() * 20 });
+            }
+
+            // --- Globo aerostático ---
+            const balloon = new THREE.Group();
+            const env = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 16), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 }));
+            env.scale.y = 1.2;
+            const band = new THREE.Mesh(new THREE.TorusGeometry(1.58, 0.12, 8, 24), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+            band.rotation.x = Math.PI / 2;
+            const basket = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.6), new THREE.MeshStandardMaterial({ color: 0x92400e }));
+            basket.position.y = -2.5;
+            balloon.add(env, band, basket);
+            balloon.position.set(-30, 17, -26);
+            scene.add(balloon);
+            ambient.balloon = balloon;
+
+            // --- Estrella fugaz ---
+            const star = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.0, 3.2, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }));
+            scene.add(star);
+            ambient.star = star;
+        }
+
+        function animateAmbient(t, dt) {
+            const night = state.nightFactor || 0;
+            const day = 1 - night;
+
+            // Feria: la rueda y el carrusel giran; de noche se encienden los focos
+            if (ambient.ferris) {
+                ambient.ferris.wheel.rotation.z += dt * 0.12;
+                ambient.ferris.cabins.forEach(c => { c.mesh.rotation.z = -ambient.ferris.wheel.rotation.z; });
+                ambient.ferris.bulbMat.emissiveIntensity = 0.15 + night * 1.6 * (0.8 + Math.sin(t * 6) * 0.2);
+            }
+            if (ambient.carousel) {
+                ambient.carousel.spin.rotation.y += dt * 0.5;
+                ambient.carousel.horses.forEach(h => { h.mesh.position.y = 1.6 + Math.sin(t * 2.4 + h.phase) * 0.35; });
+            }
+            // Árboles, banderines y flores con el viento
+            trees.forEach(tr => { tr.rotation.z = Math.sin(t * 0.9 + tr.userData.phase) * 0.025; tr.rotation.x = Math.cos(t * 0.7 + tr.userData.phase) * 0.015; });
+            ambient.bunting.forEach(b => { b.mesh.rotation.x = Math.sin(t * 2.2 + b.phase) * 0.35; });
+            ambient.flowers.forEach(f => { f.g.rotation.z = Math.sin(t * 1.6 + f.phase) * 0.12; });
+
+            // Aves en círculos (sólo de día)
+            ambient.birds.forEach(b => {
+                b.g.visible = day > 0.3;
+                const a = t * b.speed + b.phase;
+                b.g.position.set(b.cx + Math.cos(a) * b.r, b.h + Math.sin(t * 0.8 + b.phase) * 0.6, b.cz + Math.sin(a) * b.r);
+                b.g.rotation.y = -a;
+                const flap = Math.sin(t * 9 + b.phase) * 0.6;
+                b.pl.rotation.z = flap; b.pr.rotation.z = -flap;
+            });
+            // Mariposas revoloteando sobre las flores (de día)
+            ambient.butterflies.forEach(m => {
+                m.g.visible = day > 0.4;
+                const k = t * 0.5 + m.phase;
+                m.g.position.set(m.bx + Math.sin(k) * 1.6, 0.7 + Math.abs(Math.sin(k * 2.7)) * 0.7, m.bz + Math.sin(k * 1.3) * 1.4);
+                m.g.rotation.y = k;
+                const flap = Math.sin(t * 18 + m.phase) * 0.9;
+                m.l.rotation.z = flap; m.r.rotation.z = -flap;
+            });
+            // Faroles y luciérnagas (de noche)
+            ambient.lamps.forEach(l => { l.lampMat.emissiveIntensity = night * 1.8; l.light.intensity = night * 1.3; });
+            ambient.fireflies.forEach(f => {
+                const k = t * 0.4 + f.phase;
+                f.m.position.set(f.x + Math.sin(k) * 1.2, 0.5 + Math.sin(k * 1.7) * 0.4 + 0.4, f.z + Math.cos(k * 0.8) * 1.2);
+                f.m.material.opacity = night * (0.45 + 0.55 * Math.max(0, Math.sin(t * 3 + f.phase)));
+                f.m.visible = night > 0.05;
+            });
+            // Globo que cruza el cielo despacio
+            if (ambient.balloon) {
+                ambient.balloon.position.x += dt * 0.5;
+                ambient.balloon.position.y = 17 + Math.sin(t * 0.3) * 1.2;
+                if (ambient.balloon.position.x > 34) ambient.balloon.position.x = -34;
+                ambient.balloon.visible = day > 0.2;
+            }
+            // Estrella fugaz de vez en cuando
+            if (ambient.star) {
+                ambient.starT -= dt;
+                if (night > 0.8 && ambient.starT < -1.2 && Math.random() < dt * 0.25) ambient.starT = 1.0;
+                const st = ambient.star;
+                if (ambient.starT > 0) {
+                    const k = 1 - ambient.starT;
+                    st.position.set(-20 + k * 26, 24 - k * 8, -28);
+                    st.rotation.z = 1.25;
+                    st.material.opacity = Math.sin(k * Math.PI) * night;
+                } else st.material.opacity = 0;
+            }
+        }
+
+        // Lupa: cámara fija frente a la cara iluminada del disco
+        function renderLupa() {
+            const frame = document.getElementById('lupa-frame');
+            if (!lupa.on || !dialCam) { frame.style.display = 'none'; return; }
+            const size = Math.round(Math.min(220, window.innerWidth * 0.3, window.innerHeight * 0.32));
+            frame.style.display = 'block';
+            frame.style.width = `${size}px`;
+            frame.style.height = `${size + 26}px`;
+            const top = lupa.top + 26;
+            const left = 12 + 3;
+            const inner = size - 6;
+            const axis = gnomonAxis();
+            const up = new THREE.Vector3(0, Math.cos(state.latitude * DEG), Math.sin(state.latitude * DEG));
+            const sign = state.declination >= 0 ? 1 : -1;
+            dialCam.position.copy(DIAL_CENTER).addScaledVector(axis, 4.6 * sign);
+            dialCam.up.copy(up);
+            dialCam.lookAt(DIAL_CENTER);
+            dialCam.aspect = 1;
+            dialCam.updateProjectionMatrix();
+            const night = (state.altDeg ?? 1) <= 0;
+            document.getElementById('lupa-night').classList.toggle('hidden', !night);
+            setText('lupa-label', `⌚ Lupa · cara ${sign > 0 ? 'de arriba' : 'de abajo'} · ${fmtHour(state.hour)}`);
+            const y = window.innerHeight - top - inner;
+            renderer.setScissorTest(true);
+            renderer.setViewport(left, y, inner, inner);
+            renderer.setScissor(left, y, inner, inner);
+            renderer.render(scene, dialCam);
+            renderer.setScissorTest(false);
+            renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
         }
 
         function createStylizedTree() {
@@ -832,6 +1113,7 @@
                 new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.6, metalness: 0.3 })
             );
             gnomonPillar.castShadow = true;
+            gnomonPillar.layers.set(1);
             gnomonPillar.receiveShadow = true;
             sundialGroup.add(gnomonPillar);
 
@@ -877,6 +1159,16 @@
             tip.position.y = GNOMON_HALF + 0.16;
             tip.castShadow = true;
             equatorialGroup.add(tip);
+
+            // Franja de lectura: refuerza la sombra del gnomon sobre la cara que ilumina el Sol
+            const stripMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.5, depthWrite: false });
+            const stripGeo = new THREE.BoxGeometry(0.09, 0.004, 1.62);
+            stripGeo.translate(0, 0, -0.81);
+            shadowStripTop = new THREE.Mesh(stripGeo, stripMat);
+            shadowStripTop.position.y = 0.037;
+            shadowStripBottom = new THREE.Mesh(stripGeo, stripMat.clone());
+            shadowStripBottom.position.y = -0.037;
+            equatorialGroup.add(shadowStripTop, shadowStripBottom);
 
             sundialGroup.add(equatorialGroup);
             scene.add(sundialGroup);
@@ -1904,6 +2196,19 @@
             }
 
             scene.background = skyColor;
+            state.nightFactor = nightFactor;
+            state.altDeg = altDeg;
+            if (shadowStripTop) {
+                const faceDot = dir.dot(gnomonAxis());
+                const H = (state.hour - 12) * 15 * DEG;
+                const strength = altDeg > 0 ? Math.min(0.55, Math.abs(faceDot) * 4) : 0;
+                shadowStripTop.rotation.y = -H;
+                shadowStripBottom.rotation.y = -H;
+                shadowStripTop.visible = faceDot > 0 && strength > 0.02;
+                shadowStripBottom.visible = faceDot < 0 && strength > 0.02;
+                shadowStripTop.material.opacity = strength;
+                shadowStripBottom.material.opacity = strength;
+            }
             scene.fog.color.copy(skyColor);
 
             // Estrellas, Luna y Farolito nocturno
@@ -1915,9 +2220,9 @@
 
             // Intensidad de luces ambientales y solares
             const heightRatio = Math.min(1, Math.max(0, altDeg / 65));
-            sunLight.intensity = isNight ? 0.28 : (0.65 + heightRatio * 0.95);
+            sunLight.intensity = isNight ? 0.28 : (0.55 + heightRatio * 0.4);
             sunLight.color.set(isNight ? 0x93c5fd : (heightRatio < 0.3 ? 0xfdba74 : 0xfffbeb));
-            hemiLight.intensity = isNight ? 0.25 : 0.65;
+            hemiLight.intensity = isNight ? 0.25 : (0.62 - heightRatio * 0.18);
 
             // Determinar rutina actual de Dr. Moi según la hora
             updateFoxRoutineState(altDeg);
@@ -2648,7 +2953,8 @@
                 const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
                 const y = (-(projected.y * 0.5) + 0.5) * window.innerHeight;
 
-                el.style.opacity = '1';
+                const inLupa = lupa.on && x < 12 + 240 && y < lupa.top + 270;
+                el.style.opacity = inLupa ? '0' : '1';
                 el.style.left = `${x}px`;
                 el.style.top = `${y}px`;
             });
@@ -2774,6 +3080,9 @@
             });
             renderRetos();
             showData(window.innerWidth >= 1280);
+            const lupaOpen = document.getElementById('lupa-open');
+            document.getElementById('lupa-close').addEventListener('click', () => { lupa.on = false; lupaOpen.classList.remove('hidden'); });
+            lupaOpen.addEventListener('click', () => { lupa.on = true; lupaOpen.classList.add('hidden'); });
             const marcarUso = () => { state.interacted = true; };
             document.addEventListener('pointerdown', marcarUso, true);
             document.addEventListener('keydown', marcarUso, true);
@@ -2919,9 +3228,12 @@
                 if (cloud.position.x > 32) cloud.position.x = -32;
             });
 
+            animateAmbient(t, dt);
+
             controls.update();
             updateSkyLabels();
             renderer.render(scene, camera);
+            renderLupa();
         }
 
         window.onload = init;
