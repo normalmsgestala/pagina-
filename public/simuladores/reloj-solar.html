@@ -359,7 +359,7 @@
                 </li>
                 <li class="flex items-start gap-2">
                     <span class="text-orange-500 font-bold">🦊</span>
-                    <span><strong>Rutinas de Dr. Moi en 3D:</strong> Observa al zorro junto al reloj: se despereza con café al amanecer, enseña por la mañana, cocina al mediodía, toma notas en la tarde y se prepara para dormir bajo las estrellas por la noche.</span>
+                    <span><strong>Rutinas de Dr. Moi en 3D:</strong> Observa al zorro junto al reloj: se despereza con café al amanecer, estudia el reloj por la mañana, cocina al mediodía, da clase de 2:30 a 4:30 y luego se lava la cara, se cepilla los dientes y la cola, se pone su gorro y se duerme bajo las estrellas.</span>
                 </li>
                 <li class="flex items-start gap-2">
                     <span class="text-sky-500 font-bold">📐</span>
@@ -397,6 +397,7 @@
         let propsRig = {};
         let steamParticles = [];
         let zzzSprites = [];
+        let waterDrops = [];
         let lastFrameTime = Date.now() * 0.001;
 
         // Estado de locomoción y desplazamiento de Dr. Moi por el jardín
@@ -415,6 +416,12 @@
         // Mesa de cocina y campamento: fuera del pedestal (radio 4.5) para que el zorro sí pueda llegar
         const COOK_POS = { x: 6.4, z: 3.2 };
         const CAMP_POS = { x: -6.3, z: 3.2 };
+        // Salón al aire libre (pizarrón mirando hacia la cámara) y lavabo para el aseo
+        const CLASS_POS = { x: -6.6, z: -5.4 };
+        const CLASS_N = { x: 0.301, z: 0.954 };      // frente del pizarrón
+        const CLASS_T = { x: 0.954, z: -0.301 };     // a lo largo del pizarrón
+        const PUPILS_CENTER = { x: CLASS_POS.x + CLASS_N.x * 2.4, z: CLASS_POS.z + CLASS_N.z * 2.4 };
+        const WASH_POS = { x: -4.6, z: 7.4 };
 
         // Zonas y rutas de patrullaje alrededor del pedestal del reloj solar (radio seguro >= 5.2)
         const ROUTINE_WAYPOINTS = {
@@ -440,6 +447,19 @@
                 { x: 4.8, z: 3.6, lookAtClock: true, pause: 2.0 },
                 { x: 0.2, z: 6.0, lookAtClock: true, pause: 1.8 }
             ],
+            class: [     // junto al pizarrón, de frente a sus alumnos
+                { x: -7.91, z: -4.41, look: PUPILS_CENTER, pause: 6.0 },
+                { x: -7.45, z: -3.95, look: PUPILS_CENTER, pause: 5.0 }
+            ],
+            wash_face: [
+                { x: WASH_POS.x, z: WASH_POS.z - 0.62, look: WASH_POS, pause: 999 }
+            ],
+            brush_teeth: [
+                { x: WASH_POS.x + 0.15, z: WASH_POS.z - 0.62, look: { x: WASH_POS.x + 0.15, z: WASH_POS.z + 2 }, pause: 999 }
+            ],
+            comb_tail: [
+                { x: -7.6, z: 4.6, look: { x: -6.6, z: 8 }, pause: 999 }
+            ],
             night_sleep: [
                 { x: -5.4, z: 4.5, lookAtCamp: true, pause: 1.4 },
                 { x: -5.5, z: 2.1, lookAtCamp: true, pause: 1.4 },
@@ -455,7 +475,7 @@
             latitude: 25.7,       // Latitud φ (Monterrey ≈ 25.7° N)
             isPlaying: false,
             isDraggingSun: false,
-            routine: 'study',     // 'morning_stretch' | 'study' | 'cooking' | 'afternoon' | 'night_sleep'
+            routine: 'study',     // 'morning_stretch' | 'study' | 'cooking' | 'class' | 'wash_face' | 'brush_teeth' | 'comb_tail' | 'night_sleep'
             cameraMode: 'general' // 'general' | 'fox' | 'top' | 'side'
         };
 
@@ -1417,6 +1437,32 @@
             shakerGroup.add(shakerBody, shakerCap);
             leftArm.elbowPivot.add(shakerGroup);
 
+            // Cepillo de dientes (mano derecha)
+            const toothbrushGroup = new THREE.Group();
+            toothbrushGroup.position.set(0, -0.34, 0.12);
+            toothbrushGroup.rotation.x = Math.PI / 2;
+            toothbrushGroup.visible = false;
+            const tbHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.3, 10), new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.35 }));
+            const tbHead = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, 0.03), new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.35 }));
+            tbHead.position.y = 0.17;
+            const tbBristles = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.06, 0.035), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }));
+            tbBristles.position.set(0, 0.17, 0.03);
+            toothbrushGroup.add(tbHandle, tbHead, tbBristles);
+            rightArm.elbowPivot.add(toothbrushGroup);
+
+            // Cepillo para la cola (mano derecha)
+            const hairbrushGroup = new THREE.Group();
+            hairbrushGroup.position.set(0, -0.36, 0.1);
+            hairbrushGroup.visible = false;
+            const hbHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.22, 10), new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.4 }));
+            hbHandle.rotation.x = Math.PI / 2;
+            const hbHead = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.11), new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.4 }));
+            hbHead.position.set(0, 0, 0.17);
+            const hbBristles = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.09), new THREE.MeshStandardMaterial({ color: 0xf5f5f4, roughness: 0.9 }));
+            hbBristles.position.set(0, -0.04, 0.17);
+            hairbrushGroup.add(hbHandle, hbHead, hbBristles);
+            rightArm.elbowPivot.add(hairbrushGroup);
+
             scene.add(root);
 
             foxRig = {
@@ -1442,7 +1488,9 @@
                 chalkStick,
                 mugGroup,
                 spatulaGroup,
-                shakerGroup
+                shakerGroup,
+                toothbrushGroup,
+                hairbrushGroup
             };
         }
 
@@ -1607,11 +1655,148 @@
                 zzzSprites.push({ sprite: sp, phase: i * 2.1 });
             }
 
+            // 5. SALÓN AL AIRE LIBRE: pizarrón y tres alumnos
+            const classroom = new THREE.Group();
+            classroom.visible = false;
+            const board = new THREE.Group();
+            board.position.set(CLASS_POS.x, 0, CLASS_POS.z);
+            board.rotation.y = Math.atan2(CLASS_N.x, CLASS_N.z);
+            const woodDark = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.75 });
+            const frame = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.7, 0.1), woodDark);
+            frame.position.y = 1.75;
+            frame.castShadow = true;
+            const slate = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.5), new THREE.MeshStandardMaterial({ map: createBoardTexture(), roughness: 0.9 }));
+            slate.position.set(0, 1.75, 0.056);
+            [-1.15, 1.15].forEach(lx => {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.6, 0.1), woodDark);
+                leg.position.set(lx, 1.3, -0.02);
+                leg.castShadow = true;
+                board.add(leg);
+            });
+            const tray = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.05, 0.16), woodDark);
+            tray.position.set(0, 0.88, 0.1);
+            board.add(frame, slate, tray);
+            classroom.add(board);
+
+            const pupils = [];
+            const PUPIL_LOOKS = [
+                { body: 0x38bdf8, fur: 0x94a3b8, ears: 'round' },    // ratoncito
+                { body: 0xf472b6, fur: 0xfbbf24, ears: 'point' },    // gatita
+                { body: 0x4ade80, fur: 0x8b5a2b, ears: 'long' }      // conejito
+            ];
+            PUPIL_LOOKS.forEach((look, i) => {
+                const k = i - 1;
+                const g = new THREE.Group();
+                g.position.set(PUPILS_CENTER.x + CLASS_T.x * k * 1.1, 0, PUPILS_CENTER.z + CLASS_T.z * k * 1.1);
+                g.rotation.y = Math.atan2(-CLASS_N.x, -CLASS_N.z);     // miran al pizarrón
+                const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.42, 14), new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.7 }));
+                stool.position.y = 0.21; stool.castShadow = true;
+                const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.5, 14), new THREE.MeshStandardMaterial({ color: look.body, roughness: 0.6 }));
+                body.position.y = 0.67; body.castShadow = true;
+                const head = new THREE.Group();
+                head.position.y = 1.08;
+                const furMat = new THREE.MeshStandardMaterial({ color: look.fur, roughness: 0.6 });
+                const skull = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), furMat);
+                skull.castShadow = true;
+                head.add(skull);
+                [-1, 1].forEach(sd => {
+                    let ear;
+                    if (look.ears === 'round') { ear = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 12), furMat); ear.position.set(sd * 0.17, 0.17, 0); }
+                    else if (look.ears === 'long') { ear = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.38, 10), furMat); ear.position.set(sd * 0.09, 0.36, 0); }
+                    else { ear = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 10), furMat); ear.position.set(sd * 0.13, 0.22, 0); }
+                    head.add(ear);
+                });
+                const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.32, 0.12), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 }));
+                backpack.position.set(0, 0.7, -0.27);
+                const armPivot = new THREE.Group();
+                armPivot.position.set(0.24, 0.85, 0);
+                const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.36, 10), new THREE.MeshStandardMaterial({ color: look.body, roughness: 0.6 }));
+                arm.position.y = -0.18;
+                armPivot.add(arm);
+                g.add(stool, body, head, backpack, armPivot);
+                classroom.add(g);
+                pupils.push({ head, armPivot, phase: i * 2.3 });
+            });
+            scene.add(classroom);
+
+            // 6. LAVABO PARA EL ASEO PERSONAL (el Dr. Moi se pone del lado norte y mira hacia la cámara)
+            const washStation = new THREE.Group();
+            washStation.position.set(WASH_POS.x, 0, WASH_POS.z);
+            washStation.visible = false;
+            const porcelain = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.05 });
+            const column = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.85, 18), porcelain);
+            column.position.y = 0.425; column.castShadow = true;
+            const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 0.2, 24), porcelain);
+            basin.position.y = 0.95; basin.castShadow = true;
+            const water = new THREE.Mesh(new THREE.CircleGeometry(0.36, 24), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.1, transparent: true, opacity: 0.85 }));
+            water.rotation.x = -Math.PI / 2; water.position.y = 1.03;
+            const chrome = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 });
+            const faucetPost = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 10), chrome);
+            faucetPost.position.set(0, 1.18, 0.34);
+            const faucetSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 10), chrome);
+            faucetSpout.rotation.x = Math.PI / 2; faucetSpout.position.set(0, 1.31, 0.25);
+            const soap = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.08), new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.5 }));
+            soap.position.set(0.3, 1.07, 0.12);
+            const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.13, 12), new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.4 }));
+            cup.position.set(-0.3, 1.11, 0.14);
+            const towelBar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 8), chrome);
+            towelBar.rotation.z = Math.PI / 2; towelBar.position.set(0.62, 0.95, 0);
+            const towel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.04), new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.9 }));
+            towel.position.set(0.62, 0.76, 0.02); towel.castShadow = true;
+            washStation.add(column, basin, water, faucetPost, faucetSpout, soap, cup, towelBar, towel);
+            scene.add(washStation);
+
+            // Gotas de agua (lavabo) y burbujas de espuma (cepillado)
+            const dropMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.8 });
+            for (let i = 0; i < 12; i++) {
+                const d = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), dropMat.clone());
+                d.visible = false;
+                scene.add(d);
+                waterDrops.push({ mesh: d, phase: i / 12 });
+            }
+
             propsRig = {
                 cookingStation,
                 sleepCamp,
-                lanternLight
+                lanternLight,
+                classroom,
+                pupils,
+                washStation
             };
+        }
+
+        function createBoardTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024; canvas.height = 616;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#1f3d2b'; ctx.fillRect(0, 0, 1024, 616);
+            ctx.fillStyle = 'rgba(255,255,255,0.05)';
+            for (let i = 0; i < 60; i++) ctx.fillRect(Math.random() * 1024, Math.random() * 616, 80, 3);
+            ctx.strokeStyle = '#f8fafc'; ctx.fillStyle = '#f8fafc';
+            ctx.font = 'bold 54px Fredoka, sans-serif';
+            ctx.fillText('El reloj ecuatorial', 40, 80);
+            ctx.font = '40px Fredoka, sans-serif';
+            ctx.fillText('1 hora = 15°', 40, 170);
+            ctx.fillText('H = 15° × (hora − 12)', 40, 240);
+            ctx.fillText('gnomon ∥ eje de la Tierra', 40, 310);
+            ctx.fillText('inclinación = latitud', 40, 380);
+            ctx.fillStyle = '#fde68a';
+            ctx.fillText('Monterrey: φ = 25.7°', 40, 460);
+            // Dibujo del disco con sus líneas cada 15°
+            const cx = 800, cy = 330, r = 170;
+            ctx.lineWidth = 5; ctx.strokeStyle = '#f8fafc';
+            ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+            ctx.lineWidth = 2;
+            for (let k = -6; k <= 6; k++) {
+                const a = k * 15 * Math.PI / 180;
+                ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(a) * r, cy + Math.cos(a) * r); ctx.stroke();
+            }
+            ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 7;
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(0.79) * r * 0.95, cy + Math.cos(0.79) * r * 0.95); ctx.stroke();
+            ctx.fillStyle = '#fbbf24'; ctx.font = '30px Fredoka, sans-serif';
+            ctx.fillText('sombra a las 3', cx + 40, cy + r + 40);
+            const tex = new THREE.CanvasTexture(canvas); tex.anisotropy = 8;
+            return tex;
         }
 
         function createZzzTexture() {
@@ -1742,20 +1927,17 @@
 
         function updateFoxRoutineState(altDeg = 10) {
             const prevRoutine = state.routine;
+            // Horario del Dr. Moi (hora solar)
             let newRoutine = 'study';
-            if (altDeg < -2 && state.hour > 12) {
-                newRoutine = 'night_sleep';
-            } else if (state.hour < 8.5) {
-                newRoutine = 'morning_stretch';
-            } else if (state.hour < 11.5) {
-                newRoutine = 'study';
-            } else if (state.hour < 14.5) {
-                newRoutine = 'cooking';
-            } else if (state.hour < 17.5) {
-                newRoutine = 'afternoon';
-            } else {
-                newRoutine = 'night_sleep';
-            }
+            const h = state.hour;
+            if (h < 8.5) newRoutine = 'morning_stretch';        // café y desperezo
+            else if (h < 11.5) newRoutine = 'study';            // observa y estudia el reloj
+            else if (h < 14.5) newRoutine = 'cooking';          // comida
+            else if (h < 16.5) newRoutine = 'class';            // clase de 2:30 a 4:30
+            else if (h < 17.2) newRoutine = 'wash_face';        // se lava la cara y las manos
+            else if (h < 17.9) newRoutine = 'brush_teeth';      // se cepilla los dientes
+            else if (h < 18.6) newRoutine = 'comb_tail';        // se cepilla la cola y se pone el gorro
+            else newRoutine = 'night_sleep';                    // a dormir
 
             state.routine = newRoutine;
 
@@ -1772,19 +1954,23 @@
             if (!foxRig.root) return;
 
             foxRig.mugGroup.visible = (newRoutine === 'morning_stretch');
-            foxRig.bookGroup.visible = (newRoutine === 'study' || newRoutine === 'afternoon');
-            foxRig.chalkStick.visible = (newRoutine === 'study' || newRoutine === 'afternoon');
+            foxRig.bookGroup.visible = (newRoutine === 'study');
+            foxRig.chalkStick.visible = (newRoutine === 'study' || newRoutine === 'class');
+            foxRig.toothbrushGroup.visible = (newRoutine === 'brush_teeth');
+            foxRig.hairbrushGroup.visible = (newRoutine === 'comb_tail');
             foxRig.chefHatGroup.visible = (newRoutine === 'cooking');
             foxRig.spatulaGroup.visible = (newRoutine === 'cooking');
             if (foxRig.shakerGroup) foxRig.shakerGroup.visible = (newRoutine === 'cooking');
-            foxRig.sleepCapGroup.visible = (newRoutine === 'night_sleep');
+            foxRig.sleepCapGroup.visible = (newRoutine === 'night_sleep' || newRoutine === 'comb_tail');
 
             if (propsRig.cookingStation) {
                 propsRig.cookingStation.visible = (newRoutine === 'cooking');
             }
             if (propsRig.sleepCamp) {
-                propsRig.sleepCamp.visible = (newRoutine === 'night_sleep');
+                propsRig.sleepCamp.visible = (newRoutine === 'night_sleep' || newRoutine === 'comb_tail');
             }
+            if (propsRig.classroom) propsRig.classroom.visible = (newRoutine === 'class');
+            if (propsRig.washStation) propsRig.washStation.visible = (newRoutine === 'wash_face' || newRoutine === 'brush_teeth');
         }
 
         function updateUIReadouts(heightRatio, dir, altDeg) {
@@ -1868,6 +2054,26 @@
                     badgeText = '📝 Tomando Notas';
                     message = 'Por la tarde anoto cómo el Sol baja hacia el <strong>Oeste</strong>: la sombra pasa al lado Este del disco, sobre las <strong>III, IV y V</strong>.';
                     break;
+                case 'class':
+                    periodText = '🏫 Clase de 2:30 a 4:30';
+                    badgeText = '🧑‍🏫 Dando clase';
+                    message = '¡Empieza mi clase! Les explico a mis alumnos que el reloj ecuatorial reparte el día en ángulos iguales: <strong>15° por hora</strong>. Ahora la sombra va pasando por las <strong>III y IV</strong>, del lado Este del disco.';
+                    break;
+                case 'wash_face':
+                    periodText = '🧼 Aseo personal';
+                    badgeText = '🧼 Lavándose la cara';
+                    message = 'Terminó la clase de las 4:30. Me lavo bien las manos y la cara con agua y jabón: quito el polvo del jardín y la tiza de mis patas.';
+                    break;
+                case 'brush_teeth':
+                    periodText = '🪥 Aseo personal';
+                    badgeText = '🪥 Cepillándose los dientes';
+                    message = 'Ahora me cepillo los dientes: arriba, abajo y por dentro, unos dos minutos. Mientras tanto, el Sol ya va bajo y las sombras del jardín se alargan muchísimo.';
+                    break;
+                case 'comb_tail':
+                    periodText = '🦊 Listo para dormir';
+                    badgeText = '🪮 Cepillándose la cola';
+                    message = 'Me cepillo la cola para quitarle las hojitas del jardín y me pongo mi gorro de dormir. ¡Un zorro limpio y ordenado descansa mejor!';
+                    break;
                 case 'night_sleep':
                     periodText = '🌙 Atardecer y Noche';
                     badgeText = '💤 Hora de Dormir';
@@ -1876,7 +2082,7 @@
             }
 
             // Nota de la época del año (qué cara del disco leer)
-            if (state.routine !== 'night_sleep' && altDeg > 0) {
+            if (['morning_stretch', 'study', 'cooking', 'class'].includes(state.routine) && altDeg > 0) {
                 if (Math.abs(faceDot) < 0.02) message += ' <em>Hoy es equinoccio: el Sol va por el canto del disco y la sombra casi desaparece.</em>';
                 else if (faceDot < 0) message += ' <em>En esta época la sombra se lee en la <strong>cara de abajo</strong> (usa «⌚ Leer reloj»).</em>';
             }
@@ -2007,6 +2213,8 @@
                         foxMover.targetFacingY = Math.atan2(-foxMover.pos.x, -foxMover.pos.z);
                     } else if (currentWp.lookAtTable) {
                         foxMover.targetFacingY = Math.atan2(COOK_POS.x - foxMover.pos.x, COOK_POS.z - foxMover.pos.z);
+                    } else if (currentWp.look) {
+                        foxMover.targetFacingY = Math.atan2(currentWp.look.x - foxMover.pos.x, currentWp.look.z - foxMover.pos.z);
                     } else if (currentWp.lookAtCamp) {
                         foxMover.targetFacingY = Math.atan2(CAMP_POS.x - foxMover.pos.x, CAMP_POS.z - foxMover.pos.z);
                     }
@@ -2086,6 +2294,8 @@
 
             // Ocultar partículas de vapor y Zzz por defecto (se activan según rutina)
             steamParticles.forEach(p => p.mesh.visible = false);
+            waterDrops.forEach(d => d.mesh.visible = false);
+            animatePupils(t);
             zzzSprites.forEach(z => z.sprite.material.opacity = 0);
 
             // ------------------------------------------
@@ -2243,6 +2453,80 @@
                     foxRig.rightEye.pupilGroup.position.y = -0.015;
                 }
 
+            } else if (state.routine === 'class') {
+                // CLASE (2:30–4:30): alterna entre señalar el pizarrón con la tiza y explicar a sus alumnos
+                const cyc = (t * 0.32) % 1;
+                foxRig.bodyPivot.position.y = 0.9 + Math.abs(Math.sin(t * 2.6)) * 0.02;
+                if (cyc < 0.42) {
+                    // Señala el pizarrón (queda a su derecha en pantalla, del lado de la tiza)
+                    foxRig.rightArm.rotation.set(-0.55, 0, 1.25 + Math.sin(t * 5) * 0.06);
+                    foxRig.rightElbow.rotation.x = -0.15;
+                    foxRig.leftArm.rotation.set(-0.2, 0, -0.15);
+                    foxRig.leftElbow.rotation.x = -0.4;
+                    foxRig.headPivot.rotation.set(0.05, 0.85, 0);
+                    if (foxRig.jawPivot) foxRig.jawPivot.rotation.x = Math.abs(Math.sin(t * 9)) * 0.12;
+                } else {
+                    // Explica de frente a los alumnos, gesticulando con ambas manos
+                    foxRig.rightArm.rotation.set(-0.9 + Math.sin(t * 3.1) * 0.25, 0.2, 0.3);
+                    foxRig.rightElbow.rotation.x = -0.6 + Math.cos(t * 3.6) * 0.2;
+                    foxRig.leftArm.rotation.set(-0.8 + Math.cos(t * 2.7) * 0.25, -0.2, -0.3);
+                    foxRig.leftElbow.rotation.x = -0.7;
+                    foxRig.headPivot.rotation.set(-0.05, Math.sin(t * 1.3) * 0.35, Math.sin(t * 2) * 0.05);
+                    if (foxRig.jawPivot) foxRig.jawPivot.rotation.x = Math.abs(Math.sin(t * 8.5)) * 0.14;
+                    foxRig.leftEye.brow.position.y = foxRig.leftEye.baseBrowY + Math.max(0, Math.sin(t * 2.4)) * 0.022;
+                    foxRig.rightEye.brow.position.y = foxRig.rightEye.baseBrowY + Math.max(0, Math.sin(t * 2.4)) * 0.022;
+                }
+
+            } else if (state.routine === 'wash_face') {
+                // LAVARSE LA CARA: junta agua con las manos y se la lleva a la cara
+                const cyc = (t * 0.55) % 1;
+                const splash = cyc > 0.5;
+                foxRig.bodyPivot.rotation.x = 0.22;
+                if (!splash) {
+                    // Manos bajo el chorro, frotándose
+                    foxRig.rightArm.rotation.set(-1.0, 0, -0.25 + Math.sin(t * 12) * 0.06);
+                    foxRig.leftArm.rotation.set(-1.0, 0, 0.25 - Math.sin(t * 12) * 0.06);
+                    foxRig.rightElbow.rotation.x = -0.35;
+                    foxRig.leftElbow.rotation.x = -0.35;
+                    foxRig.headPivot.rotation.x = 0.3;
+                } else {
+                    // Agua a la cara con los ojos cerrados
+                    foxRig.rightArm.rotation.set(-1.25, 0, -0.35);
+                    foxRig.leftArm.rotation.set(-1.25, 0, 0.35);
+                    foxRig.rightElbow.rotation.x = -1.5 + Math.sin(t * 10) * 0.08;
+                    foxRig.leftElbow.rotation.x = -1.5 - Math.sin(t * 10) * 0.08;
+                    foxRig.headPivot.rotation.x = -0.05;
+                    foxRig.leftEye.eyelid.rotation.x = 0.1;
+                    foxRig.rightEye.eyelid.rotation.x = 0.1;
+                }
+                animateWater(t, splash);
+
+            } else if (state.routine === 'brush_teeth') {
+                // CEPILLARSE LOS DIENTES: cepillo de lado a lado frente al hocico y espuma
+                foxRig.rightArm.rotation.set(-1.15, -0.35 + Math.sin(t * 13) * 0.16, 0.15);
+                foxRig.rightElbow.rotation.x = -1.45;
+                foxRig.leftArm.rotation.set(-0.35, 0, -0.2);
+                foxRig.leftElbow.rotation.x = -0.9;
+                foxRig.headPivot.rotation.set(-0.08, Math.sin(t * 0.8) * 0.1, 0);
+                if (foxRig.jawPivot) foxRig.jawPivot.rotation.x = 0.16;
+                foxRig.bodyPivot.position.y = 0.9 + Math.abs(Math.sin(t * 13)) * 0.008;
+                const mouth = new THREE.Vector3();
+                foxRig.noseMesh.getWorldPosition(mouth);
+                mouth.y -= 0.12;
+                animateSteam(t * 1.6, mouth, 0.18);
+                steamParticles.forEach(p => p.mesh.scale.multiplyScalar(0.55));
+
+            } else if (state.routine === 'comb_tail') {
+                // CEPILLARSE LA COLA: la cola pasa al costado y la peina de arriba abajo
+                const stroke = (t * 1.1) % 1;
+                foxRig.tailPivot.rotation.set(-0.25, -1.75, 0.15);
+                foxRig.rightArm.rotation.set(-0.35 - stroke * 0.35, 0.1, 0.75 - stroke * 0.35);
+                foxRig.rightElbow.rotation.x = -0.55;
+                foxRig.leftArm.rotation.set(-0.7, 0, 0.45);
+                foxRig.leftElbow.rotation.x = -0.9;
+                foxRig.headPivot.rotation.set(0.28, 0.65, 0);
+                foxRig.bodyPivot.rotation.y = -0.15;
+
             } else if (state.routine === 'night_sleep') {
                 if (foxMover.isLyingDown) {
                     // 5. ANOCHECER / NOCHE: Acostado sobre la colchoneta y almohada, respirando profundamente y roncando suave
@@ -2292,6 +2576,35 @@
                     foxRig.rightEye.eyelid.rotation.x = -0.45;
                 }
             }
+        }
+
+        /** Chorro de la llave y salpicaduras al lavarse la cara. */
+        function animateWater(t, splash) {
+            const faucet = new THREE.Vector3(WASH_POS.x, 1.29, WASH_POS.z + 0.15);
+            const face = new THREE.Vector3();
+            if (foxRig.noseMesh) foxRig.noseMesh.getWorldPosition(face);
+            waterDrops.forEach((d, i) => {
+                const c = (t * 1.3 + d.phase) % 1;
+                d.mesh.visible = true;
+                if (!splash || i % 2 === 0) {
+                    d.mesh.position.set(faucet.x + Math.sin(i) * 0.02, faucet.y - c * 0.28, faucet.z - c * 0.05);
+                } else {
+                    const a = i * 1.7;
+                    d.mesh.position.set(face.x + Math.cos(a) * c * 0.35, face.y - 0.05 + Math.sin(c * Math.PI) * 0.18, face.z + Math.sin(a) * c * 0.3);
+                }
+                d.mesh.material.opacity = 0.85 * (1 - c * 0.6);
+            });
+        }
+
+        /** Alumnos: miran al pizarrón o al Dr. Moi y de vez en cuando levantan la mano. */
+        function animatePupils(t) {
+            if (!propsRig.pupils || !propsRig.classroom.visible) return;
+            propsRig.pupils.forEach((p, i) => {
+                p.head.rotation.y = Math.sin(t * 0.7 + p.phase) * 0.35;
+                p.head.rotation.x = Math.sin(t * 1.9 + p.phase) * 0.06;
+                const hand = Math.max(0, Math.sin(t * 0.45 + p.phase * 1.7));
+                p.armPivot.rotation.z = hand > 0.75 ? 2.6 + Math.sin(t * 8) * 0.12 : 0.12;
+            });
         }
 
         function animateSteam(t, originVec, maxHeight) {
@@ -2577,7 +2890,9 @@
             lastFrameTime = t;
 
             if (state.isPlaying) {
-                state.hour += dt * 0.2;   // 1 hora solar = 5 s: le da tiempo al Dr. Moi de hacer cada actividad
+                // 1 hora solar = 5 s; durante el aseo (4:30 a 6:36) más despacio para que se vea cada actividad
+                const aseo = state.hour >= 16.5 && state.hour < 18.6;
+                state.hour += dt * (aseo ? 0.11 : 0.2);
                 if (state.hour > 21.0) state.hour = 5.0;
                 timeSlider.value = state.hour;
                 updateSunPosition();
