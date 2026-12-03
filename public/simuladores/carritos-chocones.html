@@ -1,0 +1,1864 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador 3D: Carritos Chocones (2 Jugadores & Física)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fuente Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Three.js & OrbitControls (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    * { font-family: 'Inter', sans-serif; box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background-color: #070b14; user-select: none;
+    }
+    #canvas-container {
+      position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1;
+    }
+
+    /* Scrollbar estilizada */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.6); }
+
+    /* Sliders */
+    input[type=range] { -webkit-appearance: none; background: transparent; }
+    input[type=range]::-webkit-slider-runnable-track {
+      height: 5px; background: rgba(51, 65, 85, 0.9); border-radius: 999px;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; height: 14px; width: 14px; border-radius: 50%;
+      background: #38bdf8; cursor: pointer; margin-top: -4.5px;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.65); transition: transform 0.1s;
+    }
+    input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+
+    /* Etiquetas 3D proyectadas */
+    .force-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(7, 11, 20, 0.86);
+      border: 1px solid currentColor;
+      white-space: nowrap;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.95);
+      box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+      z-index: 6;
+    }
+
+    /* Teclas visuales */
+    .kbd {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 22px; height: 22px; padding: 0 5px;
+      font-size: 10px; font-weight: 700; font-family: monospace;
+      background: #1e293b; border: 1px solid #475569; border-bottom-width: 2px;
+      border-radius: 5px; color: #f8fafc;
+    }
+  </style>
+</head>
+<body class="text-slate-100">
+
+  <!-- Lienzo WebGL -->
+  <div id="canvas-container"></div>
+
+  <!-- Capa de Etiquetas 3D Proyectadas -->
+  <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- Divisor Central para Modo Split-Screen -->
+  <div id="split-divider" class="hidden fixed inset-y-0 left-1/2 -translate-x-1/2 w-1 bg-gradient-to-b from-rose-500 via-amber-300 to-sky-500 z-20 pointer-events-none shadow-[0_0_16px_rgba(255,255,255,0.6)]">
+    <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 left-1/2 bg-slate-950 border border-slate-700 text-[10px] font-extrabold px-2 py-1 rounded-full text-amber-300 tracking-wider">
+      VS
+    </div>
+  </div>
+
+  <!-- Barra Superior -->
+  <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Logo y Título -->
+    <div class="pointer-events-auto flex items-center gap-2.5 bg-slate-900/88 backdrop-blur-md border border-slate-700/75 px-3.5 py-2 rounded-2xl shadow-xl">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-rose-600 via-amber-500 to-sky-500 flex items-center justify-center shadow-inner">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm font-extrabold tracking-tight text-white leading-tight">Carritos Chocones 3D</h1>
+        <p class="text-[11px] text-slate-400 leading-tight">2 Jugadores • Colisiones & Vectores</p>
+      </div>
+    </div>
+
+    <!-- Selector de Modos de Cámara -->
+    <div class="pointer-events-auto flex flex-wrap items-center gap-1 bg-slate-900/88 backdrop-blur-md border border-slate-700/75 p-1.5 rounded-2xl shadow-xl">
+      <button id="btn-cam-orbit" onclick="setCameraMode('orbit')" class="cam-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition bg-sky-500 text-slate-950 shadow">
+        Orbital
+      </button>
+      <button id="btn-cam-top" onclick="setCameraMode('top')" class="cam-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition text-slate-300 hover:bg-slate-800">
+        Cenital
+      </button>
+      <button id="btn-cam-pov1" onclick="setCameraMode('pov1')" class="cam-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition text-rose-300 hover:bg-slate-800">
+        POV J1 (Rojo)
+      </button>
+      <button id="btn-cam-pov2" onclick="setCameraMode('pov2')" class="cam-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition text-sky-300 hover:bg-slate-800">
+        POV J2 (Azul)
+      </button>
+      <button id="btn-cam-split" onclick="setCameraMode('split')" class="cam-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold transition text-amber-300 hover:bg-slate-800 flex items-center gap-1">
+        <span>Split-Screen</span>
+      </button>
+    </div>
+
+    <!-- Controles de Tiempo y UI -->
+    <div class="pointer-events-auto flex items-center gap-1.5 bg-slate-900/88 backdrop-blur-md border border-slate-700/75 p-1.5 rounded-2xl shadow-xl">
+      <button id="btn-pause" onclick="togglePause()" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition">
+        ⏸ Pausa
+      </button>
+      <button id="btn-slowmo" onclick="toggleSlowMo()" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-purple-300 border border-slate-700 transition">
+        🐢 Slow-Mo
+      </button>
+      <button onclick="resetArena()" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 transition">
+        ↺ Reiniciar
+      </button>
+      <button id="btn-sound" onclick="toggleSound()" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Sonido sintetizado">
+        🔊
+      </button>
+      <button id="btn-toggle-ui" onclick="togglePanels()" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+        Ocultar UI
+      </button>
+    </div>
+  </header>
+
+  <!-- Indicador de Bullet-Time Activo -->
+  <div id="bullettime-badge" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+    <span class="px-3 py-1 rounded-full bg-purple-600/90 border border-purple-300 text-white text-xs font-extrabold tracking-widest uppercase shadow-[0_0_20px_rgba(168,85,247,0.8)] animate-pulse">
+      ⚡ Cámara Lenta de Impacto (0.25x)
+    </span>
+  </div>
+
+  <!-- HUD Inmersivo POV / Split-Screen -->
+  <div id="pov-hud-container" class="hidden fixed inset-x-0 bottom-4 z-20 pointer-events-none px-4 flex justify-between gap-4">
+    <!-- HUD J1 -->
+    <div id="hud-p1" class="bg-slate-950/85 backdrop-blur-md border border-rose-500/50 rounded-2xl px-4 py-2.5 shadow-2xl flex items-center gap-4">
+      <div class="flex items-center gap-2">
+        <span class="w-3 h-3 rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e]"></span>
+        <div>
+          <div class="text-xs font-extrabold text-rose-400">JUGADOR 1</div>
+          <div class="text-[10px] text-slate-400" id="hud-p1-mass">140 kg</div>
+        </div>
+      </div>
+      <div class="h-7 w-px bg-slate-800"></div>
+      <div class="text-xs">
+        <span class="text-slate-400 block text-[10px]">Velocidad</span>
+        <span id="hud-p1-speed" class="font-mono font-bold text-white">0.0 km/h</span>
+      </div>
+      <div class="text-xs">
+        <span class="text-slate-400 block text-[10px]">Pico Impacto</span>
+        <span id="hud-p1-g" class="font-mono font-bold text-amber-300">0.0 G</span>
+      </div>
+      <div class="text-xs">
+        <span class="text-slate-400 block text-[10px]">Turbo</span>
+        <div class="w-14 h-2 bg-slate-800 rounded-full overflow-hidden mt-1">
+          <div id="hud-p1-turbo" class="h-full bg-rose-500 transition-all duration-75" style="width: 100%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HUD J2 -->
+    <div id="hud-p2" class="bg-slate-950/85 backdrop-blur-md border border-sky-500/50 rounded-2xl px-4 py-2.5 shadow-2xl flex items-center gap-4 ml-auto">
+      <div class="flex items-center gap-2">
+        <span class="w-3 h-3 rounded-full bg-sky-500 shadow-[0_0_8px_#0ea5e9]"></span>
+        <div>
+          <div class="text-xs font-extrabold text-sky-400">JUGADOR 2</div>
+          <div class="text-[10px] text-slate-400" id="hud-p2-mass">140 kg</div>
+        </div>
+      </div>
+      <div class="h-7 w-px bg-slate-800"></div>
+      <div class="text-xs">
+        <span class="text-slate-400 block text-[10px]">Velocidad</span>
+        <span id="hud-p2-speed" class="font-mono font-bold text-white">0.0 km/h</span>
+      </div>
+      <div class="text-xs">
+        <span class="text-slate-400 block text-[10px]">Pico Impacto</span>
+        <span id="hud-p2-g" class="font-mono font-bold text-amber-300">0.0 G</span>
+      </div>
+      <div class="text-xs">
+        <span class="text-slate-400 block text-[10px]">Turbo</span>
+        <div class="w-14 h-2 bg-slate-800 rounded-full overflow-hidden mt-1">
+          <div id="hud-p2-turbo" class="h-full bg-sky-500 transition-all duration-75" style="width: 100%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel Izquierdo: Controles 2 Jugadores y Parámetros Físicos -->
+  <aside id="panel-left" class="fixed top-16 left-3 bottom-3 w-80 max-w-[calc(100vw-1.5rem)] z-20 flex flex-col pointer-events-none transition-all duration-300">
+    <div class="pointer-events-auto bg-slate-900/90 backdrop-blur-md border border-slate-700/75 rounded-2xl p-3.5 shadow-2xl overflow-y-auto flex-1 space-y-3.5">
+
+      <!-- Guía rápida de Controles 2 Jugadores -->
+      <div class="grid grid-cols-2 gap-2">
+        <div class="bg-rose-950/35 border border-rose-500/35 rounded-xl p-2">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-extrabold text-rose-400">J1 (ROJO)</span>
+            <span id="badge-p1-turbo" class="text-[9px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">TURBO LISTO</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1 text-[10px] text-slate-300">
+            <span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span>
+            <span class="kbd">Espacio</span>
+          </div>
+        </div>
+
+        <div class="bg-sky-950/35 border border-sky-500/35 rounded-xl p-2">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-extrabold text-sky-400">J2 (AZUL)</span>
+            <span id="badge-p2-turbo" class="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">TURBO LISTO</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1 text-[10px] text-slate-300">
+            <span class="kbd">↑</span><span class="kbd">←</span><span class="kbd">↓</span><span class="kbd">→</span>
+            <span class="kbd">Shift/↵</span>
+          </div>
+        </div>
+      </div>
+
+      <hr class="border-slate-800">
+
+      <!-- Masas Independientes (Conservación del Momento) -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold uppercase tracking-wider text-amber-400">Masas & Momento (p = m·v)</label>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-rose-300 font-medium">Masa Jugador 1 (m₁)</span>
+            <span id="val-m1" class="font-mono font-bold text-white">140 kg</span>
+          </div>
+          <input id="slider-m1" type="range" min="50" max="400" step="5" value="140" class="w-full" oninput="updatePhysicsParam('mass1', parseFloat(this.value))">
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-sky-300 font-medium">Masa Jugador 2 (m₂)</span>
+            <span id="val-m2" class="font-mono font-bold text-white">140 kg</span>
+          </div>
+          <input id="slider-m2" type="range" min="50" max="400" step="5" value="140" class="w-full" oninput="updatePhysicsParam('mass2', parseFloat(this.value))">
+        </div>
+      </div>
+
+      <hr class="border-slate-800">
+
+      <!-- Elasticidad / Coeficiente de Restitución -->
+      <div class="space-y-2">
+        <div class="flex justify-between text-xs">
+          <span class="font-bold uppercase tracking-wider text-slate-300">Restitución Parachoques (e)</span>
+          <span id="val-restitution" class="font-mono font-bold text-emerald-300">0.85</span>
+        </div>
+        <input id="slider-restitution" type="range" min="0.10" max="1.00" step="0.05" value="0.85" class="w-full" oninput="updatePhysicsParam('restitution', parseFloat(this.value))">
+        <div class="grid grid-cols-3 gap-1.5">
+          <button onclick="setRestitutionPreset(0.20)" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold">Plástico (0.2)</button>
+          <button onclick="setRestitutionPreset(0.85)" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-emerald-300">Goma (0.85)</button>
+          <button onclick="setRestitutionPreset(1.00)" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold">Elástico (1.0)</button>
+        </div>
+      </div>
+
+      <hr class="border-slate-800">
+
+      <!-- Fricción del Suelo -->
+      <div class="space-y-2">
+        <div class="flex justify-between text-xs">
+          <span class="font-bold uppercase tracking-wider text-slate-300">Fricción Suelo (μ)</span>
+          <span id="val-friction" class="font-mono font-bold text-orange-300">0.35</span>
+        </div>
+        <input id="slider-friction" type="range" min="0.05" max="0.90" step="0.01" value="0.35" class="w-full" oninput="updatePhysicsParam('friction', parseFloat(this.value))">
+        <div class="grid grid-cols-3 gap-1.5">
+          <button onclick="setFrictionPreset(0.08)" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-cyan-300">Hielo (0.08)</button>
+          <button onclick="setFrictionPreset(0.35)" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-orange-300">Normal (0.35)</button>
+          <button onclick="setFrictionPreset(0.75)" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold">Caucho (0.75)</button>
+        </div>
+      </div>
+
+      <hr class="border-slate-800">
+
+      <!-- Motor, Gravedad e IA -->
+      <div class="space-y-2.5">
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-400">Potencia Motor (F_motor)</span>
+            <span id="val-motor" class="font-mono font-semibold text-white">1100 N</span>
+          </div>
+          <input id="slider-motor" type="range" min="400" max="2500" step="50" value="1100" class="w-full" oninput="updatePhysicsParam('motorForce', parseFloat(this.value))">
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-400">Gravedad (g)</span>
+            <span id="val-gravity" class="font-mono font-semibold text-blue-300">9.81 m/s²</span>
+          </div>
+          <input id="slider-gravity" type="range" min="1.62" max="24.79" step="0.01" value="9.81" class="w-full" oninput="updatePhysicsParam('gravity', parseFloat(this.value))">
+          <div class="grid grid-cols-4 gap-1 mt-1">
+            <button onclick="setGravityPreset(1.62)" class="py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] border border-slate-700">Luna</button>
+            <button onclick="setGravityPreset(3.72)" class="py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] border border-slate-700">Marte</button>
+            <button onclick="setGravityPreset(9.81)" class="py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] border border-slate-700 text-blue-300">Tierra</button>
+            <button onclick="setGravityPreset(24.79)" class="py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] border border-slate-700">Júpiter</button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-xs text-slate-300">Carritos IA en pista</span>
+          <div class="flex items-center gap-2">
+            <input id="slider-ai" type="range" min="0" max="5" step="1" value="5" class="w-24" oninput="updateAICount(parseInt(this.value))">
+            <span id="val-ai" class="font-mono text-xs font-bold text-white w-4 text-right">5</span>
+          </div>
+        </div>
+
+        <label class="flex items-center justify-between cursor-pointer bg-slate-800/60 px-2.5 py-2 rounded-xl border border-slate-700/60">
+          <span class="text-[11px] text-slate-300">Auto Bullet-Time en choques</span>
+          <input id="chk-bullettime" type="checkbox" checked class="accent-purple-400 w-4 h-4 rounded" onchange="state.autoBulletTime = this.checked">
+        </label>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- Panel Derecho: Vectores 3D y Telemetría J1 vs J2 -->
+  <aside id="panel-right" class="fixed top-16 right-3 bottom-3 w-80 max-w-[calc(100vw-1.5rem)] z-20 flex flex-col pointer-events-none transition-all duration-300">
+    <div class="pointer-events-auto bg-slate-900/90 backdrop-blur-md border border-slate-700/75 rounded-2xl p-3.5 shadow-2xl overflow-y-auto flex-1 space-y-3.5">
+
+      <!-- Configuración de Vectores -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-400">Vectores de Fuerza 3D</h2>
+          <select id="vector-target-select" onchange="state.vectorTarget = this.value" class="bg-slate-800 border border-slate-700 text-[11px] font-semibold text-white rounded-lg px-2 py-0.5 focus:outline-none">
+            <option value="both">J1 y J2</option>
+            <option value="p1">Solo J1 (Rojo)</option>
+            <option value="p2">Solo J2 (Azul)</option>
+            <option value="all">Todos los carros</option>
+          </select>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] text-slate-400">
+          <span>Escala visual de flechas</span>
+          <span id="val-vscale" class="font-mono text-slate-200">1.0x</span>
+        </div>
+        <input id="slider-vscale" type="range" min="0.4" max="2.2" step="0.1" value="1.0" class="w-full" oninput="updateVectorScale(parseFloat(this.value))">
+
+        <!-- Lista de Vectores -->
+        <div class="space-y-1.5 pt-1">
+          <label class="flex items-center justify-between p-1.5 px-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#06b6d4] shadow-[0_0_8px_#06b6d4]"></span>
+              <span class="text-xs">Velocidad / Momentum (v)</span>
+            </div>
+            <input type="checkbox" checked onchange="state.visibleVectors.velocity = this.checked" class="accent-[#06b6d4] w-4 h-4">
+          </label>
+
+          <label class="flex items-center justify-between p-1.5 px-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#22c55e] shadow-[0_0_8px_#22c55e]"></span>
+              <span class="text-xs">Fuerza Motor (F_motor)</span>
+            </div>
+            <input type="checkbox" checked onchange="state.visibleVectors.motor = this.checked" class="accent-[#22c55e] w-4 h-4">
+          </label>
+
+          <label class="flex items-center justify-between p-1.5 px-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#f97316] shadow-[0_0_8px_#f97316]"></span>
+              <span class="text-xs">Fricción Suelo (F_fric)</span>
+            </div>
+            <input type="checkbox" checked onchange="state.visibleVectors.friction = this.checked" class="accent-[#f97316] w-4 h-4">
+          </label>
+
+          <label class="flex items-center justify-between p-1.5 px-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#a855f7] shadow-[0_0_8px_#a855f7]"></span>
+              <span class="text-xs">Agarre Lateral (F_lat)</span>
+            </div>
+            <input type="checkbox" checked onchange="state.visibleVectors.lateral = this.checked" class="accent-[#a855f7] w-4 h-4">
+          </label>
+
+          <label class="flex items-center justify-between p-1.5 px-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#ef4444] shadow-[0_0_8px_#ef4444]"></span>
+              <span class="text-xs font-semibold text-rose-200">Impacto / Colisión (F_imp)</span>
+            </div>
+            <input type="checkbox" checked onchange="state.visibleVectors.impact = this.checked" class="accent-[#ef4444] w-4 h-4">
+          </label>
+
+          <label class="flex items-center justify-between p-1.5 px-2.5 rounded-xl bg-slate-800/70 border border-slate-700/60 cursor-pointer hover:bg-slate-800">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#3b82f6] shadow-[0_0_8px_#3b82f6]"></span>
+              <span class="text-xs">Peso (Fg) & Normal (N)</span>
+            </div>
+            <input type="checkbox" onchange="state.visibleVectors.weightNormal = this.checked" class="accent-[#3b82f6] w-4 h-4">
+          </label>
+        </div>
+
+        <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/50 border border-slate-700/50 cursor-pointer text-[11px]">
+          <span>Mostrar etiquetas flotantes 3D</span>
+          <input type="checkbox" checked onchange="state.showLabels = this.checked" class="accent-sky-400">
+        </label>
+      </div>
+
+      <hr class="border-slate-800">
+
+      <!-- Telemetría Comparativa J1 vs J2 -->
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400">Telemetría en Tiempo Real</h3>
+
+        <div class="grid grid-cols-2 gap-2">
+          <!-- Columna J1 -->
+          <div class="bg-rose-950/25 border border-rose-500/30 rounded-xl p-2.5 space-y-1.5">
+            <div class="text-[11px] font-extrabold text-rose-400 flex justify-between">
+              <span>J1 ROJO</span>
+              <span id="tel-p1-v">0.0 m/s</span>
+            </div>
+            <div class="text-[10px] text-slate-400 flex justify-between">
+              <span>Momento p₁:</span>
+              <span id="tel-p1-mom" class="font-mono text-white">0 kg·m/s</span>
+            </div>
+            <div class="text-[10px] text-slate-400 flex justify-between">
+              <span>F. Neta:</span>
+              <span id="tel-p1-fnet" class="font-mono text-emerald-300">0 N</span>
+            </div>
+            <div class="text-[10px] text-slate-400 flex justify-between">
+              <span>Últ. Choque:</span>
+              <span id="tel-p1-imp" class="font-mono text-amber-300">0 N (0.0G)</span>
+            </div>
+          </div>
+
+          <!-- Columna J2 -->
+          <div class="bg-sky-950/25 border border-sky-500/30 rounded-xl p-2.5 space-y-1.5">
+            <div class="text-[11px] font-extrabold text-sky-400 flex justify-between">
+              <span>J2 AZUL</span>
+              <span id="tel-p2-v">0.0 m/s</span>
+            </div>
+            <div class="text-[10px] text-slate-400 flex justify-between">
+              <span>Momento p₂:</span>
+              <span id="tel-p2-mom" class="font-mono text-white">0 kg·m/s</span>
+            </div>
+            <div class="text-[10px] text-slate-400 flex justify-between">
+              <span>F. Neta:</span>
+              <span id="tel-p2-fnet" class="font-mono text-emerald-300">0 N</span>
+            </div>
+            <div class="text-[10px] text-slate-400 flex justify-between">
+              <span>Últ. Choque:</span>
+              <span id="tel-p2-imp" class="font-mono text-amber-300">0 N (0.0G)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Registro del último impacto entre carros -->
+        <div class="bg-slate-950/80 border border-slate-800 p-2.5 rounded-xl text-[11px] space-y-1">
+          <div class="flex justify-between items-center">
+            <span class="font-semibold text-slate-300">Última Colisión Registrada:</span>
+            <span id="collision-counter" class="text-[10px] font-mono bg-slate-800 px-1.5 py-0.5 rounded text-slate-300">0 choques</span>
+          </div>
+          <div id="last-collision-info" class="font-mono text-[10px] text-slate-400">
+            Conduce y choca los carritos para analizar J = Δp
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <script>
+    // =========================================================================
+    // 1. CONFIGURACIÓN GLOBAL Y ESTADO DEL SIMULADOR
+    // =========================================================================
+    const ARENA_HALF_W = 16.0; // Pista de 32m de ancho (X: -16 a +16)
+    const ARENA_HALF_D = 11.0; // Pista de 22m de fondo (Z: -11 a +11)
+    const CORNER_RADIUS = 4.2; // Esquinas redondeadas de la pista
+    const CEILING_Y = 4.6;     // Altura de la rejilla eléctrica del techo
+    const CAR_RADIUS = 1.08;   // Radio físico del parachoques de cada carrito
+    const TOTAL_CARS = 7;      // 2 Jugadores + 5 IA
+
+    const state = {
+      paused: false,
+      slowMo: false,
+      autoBulletTime: true,
+      bulletTimeTimer: 0,
+      uiVisible: true,
+      soundEnabled: true,
+      cameraMode: 'orbit', // 'orbit' | 'top' | 'pov1' | 'pov2' | 'split'
+
+      // Parámetros físicos configurables
+      mass1: 140,
+      mass2: 140,
+      restitution: 0.85,
+      friction: 0.35,
+      motorForce: 1100,
+      gravity: 9.81,
+      activeAICount: 5,
+
+      // Visualización de vectores
+      vectorTarget: 'both', // 'both' | 'p1' | 'p2' | 'all'
+      vectorScale: 1.0,
+      showLabels: true,
+      visibleVectors: {
+        velocity: true,
+        motor: true,
+        friction: true,
+        lateral: true,
+        impact: true,
+        weightNormal: false
+      },
+
+      collisionCount: 0
+    };
+
+    // Estado del teclado (2 jugadores simultáneos sin bloqueo)
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      // Evitar scroll de página con flechas o barra espaciadora
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (e.code === 'Space') triggerHornAndSpark(0);
+      if (e.code === 'ShiftRight' || e.code === 'Enter') triggerHornAndSpark(1);
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    // =========================================================================
+    // 2. AUDIO SINTETIZADO (WEB AUDIO API - CLAXON, CHOQUE Y CHISPAS)
+    // =========================================================================
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx && state.soundEnabled) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playBumpSound(intensity) {
+      if (!state.soundEnabled) return;
+      ensureAudio();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const vol = Math.min(0.45, Math.max(0.05, intensity * 0.04));
+
+      // Golpe grave de goma (oscilador con caída rápida de frecuencia)
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(140 + intensity * 12, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.18);
+
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.21);
+    }
+
+    function triggerHornAndSpark(carIdx) {
+      const car = cars[carIdx];
+      if (!car || !car.active) return;
+
+      // Activar turbo si tiene carga
+      if (car.turboEnergy > 0.25) {
+        car.turboActive = true;
+      }
+
+      // Chispas eléctricas en el techo
+      spawnSparks(new THREE.Vector3(car.x, CEILING_Y - 0.05, car.z), 10, 0x38bdf8);
+
+      if (!state.soundEnabled) return;
+      ensureAudio();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const baseFreq = carIdx === 0 ? 340 : 420;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.setValueAtTime(baseFreq * 1.18, now + 0.08);
+
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.23);
+    }
+
+    function toggleSound() {
+      state.soundEnabled = !state.soundEnabled;
+      document.getElementById('btn-sound').textContent = state.soundEnabled ? '🔊' : '🔇';
+    }
+
+    // =========================================================================
+    // 3. ESCENA THREE.JS, LUCES Y PISTA METÁLICA DE FERIA
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070b14);
+    scene.fog = new THREE.FogExp2(0x070b14, 0.012);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    // Cámaras: General (Orbital/Cenital) + POV J1 + POV J2
+    const mainCamera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 200);
+    mainCamera.position.set(0, 22, 26);
+
+    const povCam1 = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 150);
+    const povCam2 = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 150);
+
+    const controls = new THREE.OrbitControls(mainCamera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 1.0, 0);
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.minDistance = 8;
+    controls.maxDistance = 55;
+
+    // Iluminación
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.65);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.1);
+    dirLight.position.set(14, 26, 16);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 65;
+    const shadowBound = 20;
+    dirLight.shadow.camera.left = -shadowBound;
+    dirLight.shadow.camera.right = shadowBound;
+    dirLight.shadow.camera.top = shadowBound;
+    dirLight.shadow.camera.bottom = -shadowBound;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    // Luces puntuales de neón de feria
+    const neonLights = [
+      { color: 0xf43f5e, pos: [-12, 3.8, -8] },
+      { color: 0x0ea5e9, pos: [12, 3.8, -8] },
+      { color: 0xf59e0b, pos: [-12, 3.8, 8] },
+      { color: 0xa855f7, pos: [12, 3.8, 8] }
+    ];
+    neonLights.forEach(nl => {
+      const pt = new THREE.PointLight(nl.color, 1.4, 24, 1.5);
+      pt.position.set(...nl.pos);
+      scene.add(pt);
+    });
+
+    // --- SUELO METÁLICO CONDUCTIVO TEXTURIZADO ---
+    function createConductiveFloorTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      // Base acero cepillado
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Placas metálicas con ligera variación tonal
+      const tile = 128;
+      for (let x = 0; x < 512; x += tile) {
+        for (let y = 0; y < 512; y += tile) {
+          ctx.fillStyle = ((x + y) / tile) % 2 === 0 ? '#233044' : '#1b2638';
+          ctx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
+          // Remaches en las esquinas
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(x + 6, y + 6, 4, 4);
+          ctx.fillRect(x + tile - 10, y + 6, 4, 4);
+          ctx.fillRect(x + 6, y + tile - 10, 4, 4);
+          ctx.fillRect(x + tile - 10, y + tile - 10, 4, 4);
+        }
+      }
+
+      // Juntas conductivas brillantes
+      ctx.strokeStyle = '#38bdf8';
+      ctx.globalAlpha = 0.16;
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 512; i += tile) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+      }
+      ctx.globalAlpha = 1.0;
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(8, 6);
+      return tex;
+    }
+
+    // Geometría de pista rectangular con esquinas redondeadas
+    function createRoundedRectShape(hw, hd, r) {
+      const s = new THREE.Shape();
+      s.moveTo(-hw + r, -hd);
+      s.lineTo(hw - r, -hd);
+      s.quadraticCurveTo(hw, -hd, hw, -hd + r);
+      s.lineTo(hw, hd - r);
+      s.quadraticCurveTo(hw, hd, hw - r, hd);
+      s.lineTo(-hw + r, hd);
+      s.quadraticCurveTo(-hw, hd, -hw, hd - r);
+      s.lineTo(-hw, -hd + r);
+      s.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
+      return s;
+    }
+
+    const floorShape = createRoundedRectShape(ARENA_HALF_W, ARENA_HALF_D, CORNER_RADIUS);
+    const floorGeo = new THREE.ShapeGeometry(floorShape, 24);
+    floorGeo.rotateX(Math.PI / 2);
+    const floorMesh = new THREE.Mesh(
+      floorGeo,
+      new THREE.MeshStandardMaterial({
+        map: createConductiveFloorTexture(),
+        metalness: 0.65,
+        roughness: 0.28,
+        side: THREE.DoubleSide
+      })
+    );
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
+
+    // Suelo exterior oscuro de la feria
+    const outerGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(160, 160),
+      new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.9 })
+    );
+    outerGround.rotation.x = -Math.PI / 2;
+    outerGround.position.y = -0.05;
+    scene.add(outerGround);
+
+    // --- BORDES ACOLCHADOS / PARACHOQUES PERIMETRALES Y NEÓN ---
+    const borderPoints = floorShape.getPoints(96);
+    const borderCurvePoints = borderPoints.map(p => new THREE.Vector3(p.x, 0.35, p.y));
+    const borderCurve = new THREE.CatmullRomCurve3(borderCurvePoints, true);
+
+    // Parachoques de goma perimetral
+    const wallBumper = new THREE.Mesh(
+      new THREE.TubeGeometry(borderCurve, 128, 0.38, 12, true),
+      new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7, metalness: 0.2 })
+    );
+    wallBumper.castShadow = true;
+    wallBumper.receiveShadow = true;
+    scene.add(wallBumper);
+
+    // Tira de neón superior en el borde
+    const neonCurvePoints = borderPoints.map(p => new THREE.Vector3(p.x, 0.72, p.y));
+    const neonCurve = new THREE.CatmullRomCurve3(neonCurvePoints, true);
+    const neonRim = new THREE.Mesh(
+      new THREE.TubeGeometry(neonCurve, 128, 0.06, 8, true),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    scene.add(neonRim);
+
+    // Columnas perimetrales y Rejilla Eléctrica del Techo
+    const pillarPositions = [
+      [-15.5, -10.5], [0, -11.3], [15.5, -10.5],
+      [-15.5, 10.5], [0, 11.3], [15.5, 10.5],
+      [-16.3, 0], [16.3, 0]
+    ];
+    pillarPositions.forEach(([px, pz], idx) => {
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.26, CEILING_Y + 0.4, 12),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.25 })
+      );
+      pillar.position.set(px, CEILING_Y / 2, pz);
+      scene.add(pillar);
+
+      const ringNeon = new THREE.Mesh(
+        new THREE.TorusGeometry(0.28, 0.04, 8, 20),
+        new THREE.MeshBasicMaterial({ color: idx % 2 === 0 ? 0xf43f5e : 0xfbbf24 })
+      );
+      ringNeon.rotation.x = Math.PI / 2;
+      ringNeon.position.set(px, 2.6, pz);
+      scene.add(ringNeon);
+    });
+
+    // Rejilla eléctrica metálica semitransparente en el techo (Y = CEILING_Y)
+    function createCeilingGridTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+      ctx.lineWidth = 3;
+      for (let i = 0; i <= 256; i += 32) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(14, 10);
+      return tex;
+    }
+
+    const ceilingGrid = new THREE.Mesh(
+      new THREE.PlaneGeometry(ARENA_HALF_W * 2 + 1.5, ARENA_HALF_D * 2 + 1.5),
+      new THREE.MeshBasicMaterial({
+        map: createCeilingGridTexture(),
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    ceilingGrid.rotation.x = Math.PI / 2;
+    ceilingGrid.position.y = CEILING_Y;
+    scene.add(ceilingGrid);
+
+    // =========================================================================
+    // 4. MODELADO 3D DE CARRITOS CHOCONES, PÉRTIGAS, PASAJEROS Y VECTORES
+    // =========================================================================
+    const CAR_CONFIGS = [
+      { id: 0, name: 'J1 (Rojo)',  isPlayer: true,  color: 0xe11d48, accent: 0xf8fafc, startX: -6.5, startZ: 0,    startAngle: 0 },
+      { id: 1, name: 'J2 (Azul)',  isPlayer: true,  color: 0x0284c7, accent: 0xfacc15, startX:  6.5, startZ: 0,    startAngle: Math.PI },
+      { id: 2, name: 'IA Verde',   isPlayer: false, color: 0x10b981, accent: 0xfef08a, startX: -4.0, startZ: -5.5, startAngle: 0.4 },
+      { id: 3, name: 'IA Morado',  isPlayer: false, color: 0x9333ea, accent: 0x38bdf8, startX:  4.0, startZ: -5.5, startAngle: 2.5 },
+      { id: 4, name: 'IA Naranja', isPlayer: false, color: 0xf97316, accent: 0xffffff, startX: -4.0, startZ:  5.5, startAngle: -0.5 },
+      { id: 5, name: 'IA Rosa',    isPlayer: false, color: 0xec4899, accent: 0xfde047, startX:  4.0, startZ:  5.5, startAngle: -2.4 },
+      { id: 6, name: 'IA Turquesa',isPlayer: false, color: 0x14b8a6, accent: 0xf43f5e, startX:  0.0, startZ:  0.0, startAngle: Math.PI / 2 }
+    ];
+
+    const cars = [];
+
+    function createForceArrow(colorHex) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+
+      const shaftGeo = new THREE.CylinderGeometry(0.045, 0.045, 1, 10);
+      shaftGeo.translate(0, 0.5, 0);
+      const shaft = new THREE.Mesh(shaftGeo, mat);
+
+      const headGeo = new THREE.ConeGeometry(0.14, 0.34, 12);
+      const head = new THREE.Mesh(headGeo, mat);
+
+      group.add(shaft);
+      group.add(head);
+      group.visible = false;
+
+      return {
+        group, shaft, head,
+        setVector(vec, scaleFactor, minVis = 0.06) {
+          const mag = vec.length() * scaleFactor;
+          if (mag < minVis) {
+            group.visible = false;
+            return;
+          }
+          group.visible = true;
+          const totalLen = Math.min(mag, 6.2);
+          const headLen = Math.min(0.35, totalLen * 0.36);
+          const shaftLen = Math.max(0.01, totalLen - headLen);
+
+          shaft.scale.set(1, shaftLen, 1);
+          head.scale.set(1, headLen / 0.34, 1);
+          head.position.set(0, shaftLen + headLen * 0.5, 0);
+
+          group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vec.clone().normalize());
+        }
+      };
+    }
+
+    function buildBumperCarMesh(cfg) {
+      const root = new THREE.Group();
+
+      // 1. Parachoques grueso de goma negro alrededor
+      const bumperMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.78, metalness: 0.15 });
+      const bumperTorus = new THREE.Mesh(
+        new THREE.TorusGeometry(0.92, 0.22, 14, 32),
+        bumperMat
+      );
+      bumperTorus.rotation.x = Math.PI / 2;
+      bumperTorus.scale.set(1.16, 0.96, 1.0); // Ligeramente alargado en X (frente)
+      bumperTorus.position.y = 0.24;
+      bumperTorus.castShadow = true;
+      bumperTorus.receiveShadow = true;
+      root.add(bumperTorus);
+
+      // Franja reflectante de color en el parachoques
+      const stripeTorus = new THREE.Mesh(
+        new THREE.TorusGeometry(1.13, 0.032, 8, 32),
+        new THREE.MeshBasicMaterial({ color: cfg.accent })
+      );
+      stripeTorus.rotation.x = Math.PI / 2;
+      stripeTorus.scale.set(1.01, 0.84, 1.0);
+      stripeTorus.position.y = 0.25;
+      root.add(stripeTorus);
+
+      // 2. Chasis retro brillante (Frente apunta hacia +X local)
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: cfg.color,
+        metalness: 0.55,
+        roughness: 0.25
+      });
+
+      const lowerHull = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.88, 0.36, 24), bodyMat);
+      lowerHull.scale.set(1.22, 1, 0.94);
+      lowerHull.position.y = 0.42;
+      lowerHull.castShadow = true;
+      root.add(lowerHull);
+
+      // Capó delantero
+      const frontHood = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.76), bodyMat);
+      frontHood.position.set(0.45, 0.58, 0);
+      frontHood.rotation.z = -0.14;
+      frontHood.castShadow = true;
+      root.add(frontHood);
+
+      // Respaldo trasero alto
+      const rearDeck = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.42, 0.82), bodyMat);
+      rearDeck.position.set(-0.52, 0.68, 0);
+      rearDeck.castShadow = true;
+      root.add(rearDeck);
+
+      // Faros delanteros LED
+      const headlightGeo = new THREE.SphereGeometry(0.08, 10, 10);
+      const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const hlLeft = new THREE.Mesh(headlightGeo, headlightMat);
+      hlLeft.position.set(0.84, 0.52, -0.26);
+      const hlRight = new THREE.Mesh(headlightGeo, headlightMat);
+      hlRight.position.set(0.84, 0.52, 0.26);
+      root.add(hlLeft, hlRight);
+
+      // Luces traseras de freno
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2244 });
+      const tlLeft = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.16), tailMat);
+      tlLeft.position.set(-0.76, 0.65, -0.26);
+      const tlRight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.16), tailMat);
+      tlRight.position.set(-0.76, 0.65, 0.26);
+      root.add(tlLeft, tlRight);
+
+      // 3. Columna y Volante giratorio
+      const steeringPivot = new THREE.Group();
+      steeringPivot.position.set(0.32, 0.72, 0);
+      steeringPivot.rotation.z = -0.45;
+      root.add(steeringPivot);
+
+      const steeringWheel = new THREE.Mesh(
+        new THREE.TorusGeometry(0.15, 0.025, 8, 20),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 })
+      );
+      steeringWheel.rotation.y = Math.PI / 2;
+      steeringPivot.add(steeringWheel);
+
+      // 4. Pasajero / Conductor visible
+      const driverGroup = new THREE.Group();
+      driverGroup.position.set(-0.12, 0.52, 0);
+      root.add(driverGroup);
+
+      const torso = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.36, 0.34),
+        new THREE.MeshStandardMaterial({ color: cfg.accent, roughness: 0.6 })
+      );
+      torso.position.y = 0.22;
+      driverGroup.add(torso);
+
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 14, 14),
+        new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.5 })
+      );
+      head.position.set(0.02, 0.52, 0);
+      driverGroup.add(head);
+
+      // Casco/Gorra de feria
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(0.148, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.3 })
+      );
+      cap.position.set(0.02, 0.53, 0);
+      driverGroup.add(cap);
+
+      // Brazos hacia el volante
+      const armGeo = new THREE.BoxGeometry(0.32, 0.07, 0.07);
+      const armMat = new THREE.MeshStandardMaterial({ color: cfg.accent });
+      const leftArm = new THREE.Mesh(armGeo, armMat);
+      leftArm.position.set(0.2, 0.32, -0.18);
+      leftArm.rotation.z = 0.25;
+      const rightArm = new THREE.Mesh(armGeo, armMat);
+      rightArm.position.set(0.2, 0.32, 0.18);
+      rightArm.rotation.z = 0.25;
+      driverGroup.add(leftArm, rightArm);
+
+      // 5. Pértiga / Poste Trole trasero hasta la rejilla eléctrica del techo
+      const poleHeight = CEILING_Y - 0.7;
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.022, 0.032, poleHeight, 8),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 })
+      );
+      pole.position.set(-0.68, 0.7 + poleHeight / 2, 0);
+      root.add(pole);
+
+      // Zapata de contacto superior en el techo
+      const shoe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.05, 0.12),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      shoe.position.set(-0.68, CEILING_Y - 0.02, 0);
+      root.add(shoe);
+
+      return { root, steeringWheel, head, tailMat };
+    }
+
+    // Instanciar los 7 carritos y sus vectores
+    CAR_CONFIGS.forEach((cfg, idx) => {
+      const built = buildBumperCarMesh(cfg);
+      scene.add(built.root);
+
+      const vectorAnchor = new THREE.Group();
+      scene.add(vectorAnchor);
+
+      const arrows = {
+        velocity: createForceArrow(0x06b6d4),
+        motor: createForceArrow(0x22c55e),
+        friction: createForceArrow(0xf97316),
+        lateral: createForceArrow(0xa855f7),
+        impact: createForceArrow(0xef4444),
+        weight: createForceArrow(0x3b82f6),
+        normal: createForceArrow(0xf8fafc)
+      };
+      Object.values(arrows).forEach(a => vectorAnchor.add(a.group));
+
+      cars.push({
+        ...cfg,
+        active: true,
+        mass: cfg.id === 0 ? state.mass1 : (cfg.id === 1 ? state.mass2 : 125 + idx * 8),
+        x: cfg.startX,
+        z: cfg.startZ,
+        vx: 0,
+        vz: 0,
+        angle: cfg.startAngle,
+        angularVel: 0,
+        steerInput: 0,
+        throttleInput: 0,
+        turboEnergy: 1.0,
+        turboActive: false,
+
+        // Vectores instantáneos para visualización y telemetría
+        vecVel: new THREE.Vector3(),
+        vecMotor: new THREE.Vector3(),
+        vecFric: new THREE.Vector3(),
+        vecLat: new THREE.Vector3(),
+        vecImpact: new THREE.Vector3(),
+        impactDecay: 0,
+        lastImpactForce: 0,
+        lastImpactG: 0,
+        shakeOffset: new THREE.Vector3(),
+
+        // IA timers
+        aiTargetAngle: cfg.startAngle,
+        aiChangeTimer: 1 + idx * 0.5,
+
+        mesh: built,
+        vectorAnchor,
+        arrows
+      });
+    });
+
+    // =========================================================================
+    // 5. EFECTOS VISUALES DE IMPACTO (CHISPAS Y ONDAS EXPANSIVAS 3D)
+    // =========================================================================
+    const shockwaves = [];
+    const sparkParticles = [];
+    const sparkGeo = new THREE.SphereGeometry(0.055, 6, 6);
+
+    function spawnShockwave(pos, colorHex = 0xfbbf24, maxScale = 2.6) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.25, 0.42, 32),
+        new THREE.MeshBasicMaterial({
+          color: colorHex,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.9
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, 0.35, pos.z);
+      scene.add(ring);
+      shockwaves.push({ mesh: ring, life: 0, maxLife: 0.42, maxScale });
+    }
+
+    function spawnSparks(pos, count = 14, colorHex = 0xfde047) {
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(
+          sparkGeo,
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1 })
+        );
+        m.position.copy(pos);
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 2.0 + Math.random() * 5.5;
+        const vy = (Math.random() - 0.2) * 4.5;
+        scene.add(m);
+        sparkParticles.push({
+          mesh: m,
+          vx: Math.cos(angle) * speed,
+          vy,
+          vz: Math.sin(angle) * speed,
+          life: 0,
+          maxLife: 0.28 + Math.random() * 0.22
+        });
+      }
+    }
+
+    function updateEffects(dt) {
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.life += dt;
+        const t = sw.life / sw.maxLife;
+        if (t >= 1) {
+          scene.remove(sw.mesh);
+          sw.mesh.geometry.dispose();
+          sw.mesh.material.dispose();
+          shockwaves.splice(i, 1);
+        } else {
+          const s = 1 + t * sw.maxScale;
+          sw.mesh.scale.set(s, s, 1);
+          sw.mesh.material.opacity = 0.9 * (1 - t);
+        }
+      }
+
+      for (let i = sparkParticles.length - 1; i >= 0; i--) {
+        const sp = sparkParticles[i];
+        sp.life += dt;
+        const t = sp.life / sp.maxLife;
+        if (t >= 1) {
+          scene.remove(sp.mesh);
+          sp.mesh.material.dispose();
+          sparkParticles.splice(i, 1);
+        } else {
+          sp.mesh.position.x += sp.vx * dt;
+          sp.mesh.position.y += sp.vy * dt;
+          sp.mesh.position.z += sp.vz * dt;
+          sp.vy -= 9.8 * dt;
+          sp.mesh.material.opacity = 1 - t;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. ETIQUETAS HTML 3D PROYECTADAS SOBRE LOS VECTORES
+    // =========================================================================
+    const labelsLayer = document.getElementById('labels-layer');
+    const labelDefs = [
+      { key: 'velocity', name: 'v', color: '#06b6d4' },
+      { key: 'motor', name: 'F_motor', color: '#22c55e' },
+      { key: 'friction', name: 'F_fric', color: '#f97316' },
+      { key: 'lateral', name: 'F_lat', color: '#a855f7' },
+      { key: 'impact', name: 'F_imp', color: '#ef4444' },
+      { key: 'weight', name: 'Fg', color: '#3b82f6' },
+      { key: 'normal', name: 'N', color: '#f8fafc' }
+    ];
+
+    // Pool de etiquetas para J1 y J2
+    const labelPool = [0, 1].map(carIdx => {
+      const map = {};
+      labelDefs.forEach(def => {
+        const el = document.createElement('div');
+        el.className = 'force-label';
+        el.style.color = def.color;
+        el.style.display = 'none';
+        labelsLayer.appendChild(el);
+        map[def.key] = el;
+      });
+      return map;
+    });
+
+    // =========================================================================
+    // 7. MOTOR DE FÍSICA EN TIEMPO REAL Y COLISIONES ELÁSTICAS/INELÁSTICAS
+    // =========================================================================
+    function readInputsAndAI(dt) {
+      // --- Jugador 1 (WASD + Espacio) ---
+      const c1 = cars[0];
+      let t1 = 0, s1 = 0;
+      if (keys['KeyW']) t1 += 1;
+      if (keys['KeyS']) t1 -= 0.75;
+      if (keys['KeyA']) s1 += 1;
+      if (keys['KeyD']) s1 -= 1;
+      c1.throttleInput = t1;
+      c1.steerInput = s1;
+      c1.turboActive = Boolean(keys['Space']) && c1.turboEnergy > 0.05;
+
+      // --- Jugador 2 (Flechas + Shift Derecho / Enter) ---
+      const c2 = cars[1];
+      let t2 = 0, s2 = 0;
+      if (keys['ArrowUp']) t2 += 1;
+      if (keys['ArrowDown']) t2 -= 0.75;
+      if (keys['ArrowLeft']) s2 += 1;
+      if (keys['ArrowRight']) s2 -= 1;
+      c2.throttleInput = t2;
+      c2.steerInput = s2;
+      c2.turboActive = Boolean(keys['ShiftRight'] || keys['Enter']) && c2.turboEnergy > 0.05;
+
+      // --- Carritos IA ---
+      for (let i = 2; i < cars.length; i++) {
+        const ai = cars[i];
+        if (!ai.active) continue;
+
+        ai.aiChangeTimer -= dt;
+        if (ai.aiChangeTimer <= 0) {
+          ai.aiChangeTimer = 1.2 + Math.random() * 1.8;
+          // Alternar entre patrullar el centro o apuntar suavemente hacia J1/J2
+          if (Math.random() < 0.45) {
+            const targetCar = cars[Math.random() < 0.5 ? 0 : 1];
+            ai.aiTargetAngle = Math.atan2(-(targetCar.z - ai.z), targetCar.x - ai.x);
+          } else {
+            const rx = (Math.random() - 0.5) * (ARENA_HALF_W * 1.2);
+            const rz = (Math.random() - 0.5) * (ARENA_HALF_D * 1.2);
+            ai.aiTargetAngle = Math.atan2(-(rz - ai.z), rx - ai.x);
+          }
+        }
+
+        // Evitar quedarse pegado a los bordes
+        if (Math.abs(ai.x) > ARENA_HALF_W - 3.2 || Math.abs(ai.z) > ARENA_HALF_D - 3.2) {
+          ai.aiTargetAngle = Math.atan2(ai.z, -ai.x);
+        }
+
+        let angleDiff = ai.aiTargetAngle - ai.angle;
+        while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+        while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+        ai.steerInput = Math.max(-1, Math.min(1, angleDiff * 2.2));
+        ai.throttleInput = 0.72;
+        ai.turboActive = false;
+      }
+    }
+
+    function resolveWallCollision(car, subDt) {
+      // Colisión contra pista rectangular con esquinas redondeadas
+      const innerW = ARENA_HALF_W - CORNER_RADIUS;
+      const innerD = ARENA_HALF_D - CORNER_RADIUS;
+
+      // Punto más cercano en el rectángulo interior
+      const clampedX = Math.max(-innerW, Math.min(innerW, car.x));
+      const clampedZ = Math.max(-innerD, Math.min(innerD, car.z));
+
+      const dx = car.x - clampedX;
+      const dz = car.z - clampedZ;
+      const dist = Math.hypot(dx, dz);
+      const maxAllowedDist = CORNER_RADIUS - CAR_RADIUS;
+
+      if (dist > maxAllowedDist && dist > 0.0001) {
+        // Normal apuntando hacia el interior de la pista
+        const nx = -dx / dist;
+        const nz = -dz / dist;
+        const penetration = dist - maxAllowedDist;
+
+        // Corrección posicional
+        car.x += nx * penetration;
+        car.z += nz * penetration;
+
+        // Velocidad normal hacia el muro
+        const vn = car.vx * nx + car.vz * nz;
+        if (vn < 0) {
+          const e = state.restitution;
+          const j = -(1 + e) * vn * car.mass;
+          car.vx += (j / car.mass) * nx;
+          car.vz += (j / car.mass) * nz;
+
+          // Calcular fuerza impulsiva y efectos
+          const impactForce = Math.abs(j) / 0.045; // Δt efectivo de deformación de goma = 45ms
+          car.vecImpact.set(nx * impactForce, 0, nz * impactForce);
+          car.impactDecay = 0.45;
+          car.lastImpactForce = impactForce;
+          car.lastImpactG = impactForce / (car.mass * Math.max(0.1, state.gravity));
+          car.shakeOffset.set(nx * 0.14, 0.05, nz * 0.14);
+
+          if (Math.abs(vn) > 1.8) {
+            const hitPos = new THREE.Vector3(car.x - nx * CAR_RADIUS, 0.35, car.z - nz * CAR_RADIUS);
+            spawnShockwave(hitPos, 0x38bdf8, 1.8);
+            spawnSparks(hitPos, 8, 0x38bdf8);
+            playBumpSound(Math.abs(vn));
+          }
+        }
+      }
+    }
+
+    function resolveCarToCarCollisions() {
+      const e = state.restitution;
+      const minDist = CAR_RADIUS * 2;
+
+      for (let i = 0; i < cars.length; i++) {
+        const a = cars[i];
+        if (!a.active) continue;
+
+        for (let j = i + 1; j < cars.length; j++) {
+          const b = cars[j];
+          if (!b.active) continue;
+
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const dist = Math.hypot(dx, dz);
+
+          if (dist < minDist && dist > 0.0001) {
+            const nx = dx / dist;
+            const nz = dz / dist;
+            const overlap = minDist - dist;
+
+            // Separación posicional ponderada por masa inversa
+            const invMassA = 1 / a.mass;
+            const invMassB = 1 / b.mass;
+            const invMassSum = invMassA + invMassB;
+
+            a.x -= nx * overlap * (invMassA / invMassSum);
+            a.z -= nz * overlap * (invMassA / invMassSum);
+            b.x += nx * overlap * (invMassB / invMassSum);
+            b.z += nz * overlap * (invMassB / invMassSum);
+
+            // Velocidad relativa a lo largo de la normal de choque
+            const rvx = b.vx - a.vx;
+            const rvz = b.vz - a.vz;
+            const velAlongNormal = rvx * nx + rvz * nz;
+
+            // Solo resolver si se están acercando
+            if (velAlongNormal < 0) {
+              const impulseScalar = -(1 + e) * velAlongNormal / invMassSum;
+              const jx = impulseScalar * nx;
+              const jz = impulseScalar * nz;
+
+              a.vx -= jx * invMassA;
+              a.vz -= jz * invMassA;
+              b.vx += jx * invMassB;
+              b.vz += jz * invMassB;
+
+              // Magnitud de la fuerza impulsiva (Acción y Reacción: F_ab = -F_ba)
+              const impactForce = Math.abs(impulseScalar) / 0.045;
+
+              a.vecImpact.set(-nx * impactForce, 0, -nz * impactForce);
+              a.impactDecay = 0.5;
+              a.lastImpactForce = impactForce;
+              a.lastImpactG = impactForce / (a.mass * Math.max(0.1, state.gravity));
+              a.shakeOffset.set(-nx * 0.18, 0.07, -nz * 0.18);
+
+              b.vecImpact.set(nx * impactForce, 0, nz * impactForce);
+              b.impactDecay = 0.5;
+              b.lastImpactForce = impactForce;
+              b.lastImpactG = impactForce / (b.mass * Math.max(0.1, state.gravity));
+              b.shakeOffset.set(nx * 0.18, 0.07, nz * 0.18);
+
+              // Efectos visuales, sonoros y registro de telemetría
+              const relSpeed = Math.abs(velAlongNormal);
+              if (relSpeed > 1.2) {
+                const contactPoint = new THREE.Vector3(
+                  a.x + nx * CAR_RADIUS,
+                  0.38,
+                  a.z + nz * CAR_RADIUS
+                );
+                spawnShockwave(contactPoint, 0xfbbf24, Math.min(3.4, 1.4 + relSpeed * 0.25));
+                spawnSparks(contactPoint, Math.min(24, Math.floor(8 + relSpeed * 2)), 0xfde047);
+                playBumpSound(relSpeed);
+
+                state.collisionCount++;
+                document.getElementById('collision-counter').textContent = `${state.collisionCount} choques`;
+                document.getElementById('last-collision-info').textContent =
+                  `${a.name} ↔ ${b.name} | J=${Math.round(impulseScalar)} N·s | F=${Math.round(impactForce)} N`;
+
+                // Auto Bullet-Time en choques fuertes entre jugadores
+                if (state.autoBulletTime && (a.isPlayer || b.isPlayer) && relSpeed > 5.2) {
+                  state.bulletTimeTimer = 1.1;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function stepPhysics(dt) {
+      readInputsAndAI(dt);
+
+      // Sub-stepping en 4 pasos para estabilidad en colisiones múltiples
+      const subSteps = 4;
+      const subDt = dt / subSteps;
+
+      for (let step = 0; step < subSteps; step++) {
+        for (let i = 0; i < cars.length; i++) {
+          const car = cars[i];
+          if (!car.active) continue;
+
+          // Actualizar energía de turbo
+          if (car.turboActive) {
+            car.turboEnergy = Math.max(0, car.turboEnergy - subDt * 0.65);
+          } else {
+            car.turboEnergy = Math.min(1, car.turboEnergy + subDt * 0.25);
+          }
+
+          // Dirección frontal (+X local rotado por angle en plano XZ)
+          // Nota: en Three.js rotation.y = angle gira +X hacia (cos(angle), 0, -sin(angle))
+          const fwdX = Math.cos(car.angle);
+          const fwdZ = -Math.sin(car.angle);
+          const rightX = Math.sin(car.angle);
+          const rightZ = Math.cos(car.angle);
+
+          // Descomponer velocidad actual en longitudinal y lateral
+          const vLong = car.vx * fwdX + car.vz * fwdZ;
+          const vLat = car.vx * rightX + car.vz * rightZ;
+
+          // Giro del carrito (más ágil cuando hay movimiento o aplicando torque directo)
+          const turnAuthority = 2.75 * (0.45 + 0.55 * Math.min(1, Math.abs(vLong) / 3.0));
+          const reverseSign = vLong < -0.3 ? -1 : 1;
+          car.angularVel = car.steerInput * turnAuthority * reverseSign;
+          car.angle += car.angularVel * subDt;
+
+          // 1. Fuerza de Motor (F_motor)
+          const turboMult = car.turboActive ? 1.75 : 1.0;
+          const motorMag = car.throttleInput * state.motorForce * turboMult;
+          const fxMotor = fwdX * motorMag;
+          const fzMotor = fwdZ * motorMag;
+
+          // 2. Fricción cinética y resistencia a la rodadura (F_fric = μ * N)
+          const normalForce = car.mass * state.gravity;
+          const speed = Math.hypot(car.vx, car.vz);
+          let fxFric = 0, fzFric = 0;
+          if (speed > 0.02) {
+            const fricMag = Math.min(state.friction * normalForce, (car.mass * speed) / subDt);
+            fxFric = -(car.vx / speed) * fricMag;
+            fzFric = -(car.vz / speed) * fricMag;
+          }
+
+          // 3. Fuerza Lateral de agarre / centrípeta en curva (F_lat)
+          // Se opone al deslizamiento lateral vLat proporcionalmente al coeficiente de fricción
+          const lateralGripCoeff = 5.5 * Math.max(0.25, state.friction * 2.2);
+          const fLatMag = -vLat * car.mass * lateralGripCoeff;
+          const maxLatForce = normalForce * Math.max(0.2, state.friction * 1.6);
+          const clampedFLat = Math.max(-maxLatForce, Math.min(maxLatForce, fLatMag));
+          const fxLat = rightX * clampedFLat;
+          const fzLat = rightZ * clampedFLat;
+
+          // Integración de Euler semi-implícita
+          const fxTotal = fxMotor + fxFric + fxLat;
+          const fzTotal = fzMotor + fzFric + fzLat;
+
+          car.vx += (fxTotal / car.mass) * subDt;
+          car.vz += (fzTotal / car.mass) * subDt;
+
+          // Límite de velocidad máxima realista de feria (~28 km/h = 7.8 m/s, 10.5 m/s con turbo)
+          const maxSpeed = car.turboActive ? 10.5 : 7.8;
+          const newSpeed = Math.hypot(car.vx, car.vz);
+          if (newSpeed > maxSpeed) {
+            car.vx = (car.vx / newSpeed) * maxSpeed;
+            car.vz = (car.vz / newSpeed) * maxSpeed;
+          }
+
+          car.x += car.vx * subDt;
+          car.z += car.vz * subDt;
+
+          // Guardar vectores instantáneos en el último sub-paso
+          if (step === subSteps - 1) {
+            car.vecVel.set(car.vx, 0, car.vz);
+            car.vecMotor.set(fxMotor, 0, fzMotor);
+            car.vecFric.set(fxFric, 0, fzFric);
+            car.vecLat.set(fxLat, 0, fzLat);
+          }
+
+          resolveWallCollision(car, subDt);
+        }
+
+        resolveCarToCarCollisions();
+      }
+    }
+
+    // =========================================================================
+    // 8. ACTUALIZACIÓN VISUAL DE MESHES, VECTORES 3D, CÁMARAS Y HUD
+    // =========================================================================
+    function updateVisualsAndHUD(dt) {
+      const fScale = 0.0024 * state.vectorScale;
+      const vScale = 0.42 * state.vectorScale;
+
+      cars.forEach((car, idx) => {
+        car.mesh.root.visible = car.active;
+        if (!car.active) {
+          car.vectorAnchor.visible = false;
+          return;
+        }
+
+        // Decaimiento de sacudida y vector de impacto
+        car.shakeOffset.multiplyScalar(Math.pow(0.02, dt));
+        if (car.impactDecay > 0) {
+          car.impactDecay = Math.max(0, car.impactDecay - dt);
+        } else {
+          car.vecImpact.set(0, 0, 0);
+        }
+
+        // Posición y rotación del carrito + inclinación sutil por aceleración/curva
+        car.mesh.root.position.set(
+          car.x + car.shakeOffset.x,
+          car.shakeOffset.y,
+          car.z + car.shakeOffset.z
+        );
+        car.mesh.root.rotation.y = car.angle;
+        car.mesh.steeringWheel.rotation.x = car.steerInput * 0.65;
+
+        // Luz trasera más intensa al frenar o dar reversa
+        car.mesh.tailMat.color.setHex(car.throttleInput < 0 ? 0xff5577 : 0x991b1b);
+
+        // Determinar si se muestran vectores para este carrito
+        const showVectors =
+          (state.vectorTarget === 'all') ||
+          (state.vectorTarget === 'both' && (idx === 0 || idx === 1)) ||
+          (state.vectorTarget === 'p1' && idx === 0) ||
+          (state.vectorTarget === 'p2' && idx === 1);
+
+        car.vectorAnchor.visible = showVectors;
+        if (showVectors) {
+          car.vectorAnchor.position.set(car.x, 0.85, car.z);
+          const vv = state.visibleVectors;
+
+          car.arrows.velocity.setVector(car.vecVel, vv.velocity ? vScale : 0, 0.08);
+          car.arrows.motor.setVector(car.vecMotor, vv.motor ? fScale : 0);
+          car.arrows.friction.setVector(car.vecFric, vv.friction ? fScale : 0);
+          car.arrows.lateral.setVector(car.vecLat, vv.lateral ? fScale : 0);
+          car.arrows.impact.setVector(
+            car.vecImpact,
+            (vv.impact && car.impactDecay > 0) ? fScale * 0.45 : 0
+          );
+
+          const fg = car.mass * state.gravity;
+          car.arrows.weight.setVector(new THREE.Vector3(0, -fg, 0), vv.weightNormal ? fScale : 0);
+          car.arrows.normal.setVector(new THREE.Vector3(0, fg, 0), vv.weightNormal ? fScale : 0);
+        }
+      });
+
+      // Actualizar cámaras POV de J1 y J2
+      updatePovCamera(cars[0], povCam1);
+      updatePovCamera(cars[1], povCam2);
+
+      // Actualizar Telemetría y HUDs
+      updateTelemetryUI();
+    }
+
+    function updatePovCamera(car, cam) {
+      const fwdX = Math.cos(car.angle);
+      const fwdZ = -Math.sin(car.angle);
+      // Posicionar cámara justo a la altura de los ojos del conductor viendo el volante y la pista
+      cam.position.set(
+        car.x - fwdX * 0.08 + car.shakeOffset.x * 0.6,
+        1.14 + car.shakeOffset.y * 0.5,
+        car.z - fwdZ * 0.08 + car.shakeOffset.z * 0.6
+      );
+      cam.lookAt(
+        car.x + fwdX * 6.0,
+        0.92,
+        car.z + fwdZ * 6.0
+      );
+    }
+
+    function updateTelemetryUI() {
+      [0, 1].forEach(idx => {
+        const c = cars[idx];
+        const prefix = idx === 0 ? 'p1' : 'p2';
+        const speedMs = Math.hypot(c.vx, c.vz);
+        const speedKmh = speedMs * 3.6;
+        const momentum = c.mass * speedMs;
+        const fNet = new THREE.Vector3().add(c.vecMotor).add(c.vecFric).add(c.vecLat).length();
+
+        document.getElementById(`tel-${prefix}-v`).textContent = `${speedMs.toFixed(1)} m/s`;
+        document.getElementById(`tel-${prefix}-mom`).textContent = `${Math.round(momentum)} kg·m/s`;
+        document.getElementById(`tel-${prefix}-fnet`).textContent = `${Math.round(fNet)} N`;
+        document.getElementById(`tel-${prefix}-imp`).textContent = `${Math.round(c.lastImpactForce)} N (${c.lastImpactG.toFixed(1)}G)`;
+
+        // HUD POV
+        document.getElementById(`hud-${prefix}-speed`).textContent = `${speedKmh.toFixed(1)} km/h`;
+        document.getElementById(`hud-${prefix}-g`).textContent = `${c.lastImpactG.toFixed(1)} G`;
+        document.getElementById(`hud-${prefix}-turbo`).style.width = `${Math.round(c.turboEnergy * 100)}%`;
+
+        const badge = document.getElementById(`badge-${prefix}-turbo`);
+        if (c.turboActive) {
+          badge.textContent = '🔥 TURBO';
+        } else if (c.turboEnergy > 0.25) {
+          badge.textContent = 'TURBO LISTO';
+        } else {
+          badge.textContent = 'RECARGANDO';
+        }
+      });
+    }
+
+    function updateProjectedLabels(activeCam, viewportX, viewportW) {
+      [0, 1].forEach(idx => {
+        const car = cars[idx];
+        const pool = labelPool[idx];
+
+        const values = {
+          velocity: `${Math.hypot(car.vx, car.vz).toFixed(1)} m/s`,
+          motor: `${Math.round(car.vecMotor.length())} N`,
+          friction: `${Math.round(car.vecFric.length())} N`,
+          lateral: `${Math.round(car.vecLat.length())} N`,
+          impact: `${Math.round(car.vecImpact.length())} N`,
+          weight: `${Math.round(car.mass * state.gravity)} N`,
+          normal: `${Math.round(car.mass * state.gravity)} N`
+        };
+
+        labelDefs.forEach(def => {
+          const el = pool[def.key];
+          const arrow = car.arrows[def.key];
+
+          if (!state.showLabels || !car.vectorAnchor.visible || !arrow.group.visible) {
+            el.style.display = 'none';
+            return;
+          }
+
+          arrow.head.updateWorldMatrix(true, false);
+          const pos = new THREE.Vector3();
+          arrow.head.getWorldPosition(pos);
+          pos.y += 0.16;
+          pos.project(activeCam);
+
+          if (pos.z > 1) {
+            el.style.display = 'none';
+            return;
+          }
+
+          const screenX = viewportX + (pos.x * 0.5 + 0.5) * viewportW;
+          const screenY = (-(pos.y * 0.5) + 0.5) * window.innerHeight;
+
+          if (screenX < viewportX || screenX > viewportX + viewportW) {
+            el.style.display = 'none';
+            return;
+          }
+
+          el.style.display = 'block';
+          el.style.left = `${screenX}px`;
+          el.style.top = `${screenY}px`;
+          el.textContent = `J${idx + 1} ${def.name}: ${values[def.key]}`;
+        });
+      });
+    }
+
+    // =========================================================================
+    // 9. CONTROLES DE UI Y MODOS DE CÁMARA (INCLUYENDO SPLIT-SCREEN)
+    // =========================================================================
+    function updatePhysicsParam(param, val) {
+      state[param] = val;
+      if (param === 'mass1') {
+        cars[0].mass = val;
+        document.getElementById('val-m1').textContent = `${val} kg`;
+        document.getElementById('hud-p1-mass').textContent = `${val} kg`;
+      } else if (param === 'mass2') {
+        cars[1].mass = val;
+        document.getElementById('val-m2').textContent = `${val} kg`;
+        document.getElementById('hud-p2-mass').textContent = `${val} kg`;
+      } else if (param === 'restitution') {
+        document.getElementById('val-restitution').textContent = val.toFixed(2);
+      } else if (param === 'friction') {
+        document.getElementById('val-friction').textContent = val.toFixed(2);
+      } else if (param === 'motorForce') {
+        document.getElementById('val-motor').textContent = `${val} N`;
+      } else if (param === 'gravity') {
+        document.getElementById('val-gravity').textContent = `${val.toFixed(2)} m/s²`;
+      }
+    }
+
+    function setRestitutionPreset(v) {
+      document.getElementById('slider-restitution').value = v;
+      updatePhysicsParam('restitution', v);
+    }
+
+    function setFrictionPreset(v) {
+      document.getElementById('slider-friction').value = v;
+      updatePhysicsParam('friction', v);
+    }
+
+    function setGravityPreset(v) {
+      document.getElementById('slider-gravity').value = v;
+      updatePhysicsParam('gravity', v);
+    }
+
+    function updateAICount(count) {
+      state.activeAICount = count;
+      document.getElementById('val-ai').textContent = count;
+      for (let i = 2; i < cars.length; i++) {
+        cars[i].active = (i - 2) < count;
+      }
+    }
+
+    function updateVectorScale(val) {
+      state.vectorScale = val;
+      document.getElementById('val-vscale').textContent = `${val.toFixed(1)}x`;
+    }
+
+    function togglePause() {
+      state.paused = !state.paused;
+      document.getElementById('btn-pause').textContent = state.paused ? '▶ Reanudar' : '⏸ Pausa';
+    }
+
+    function toggleSlowMo() {
+      state.slowMo = !state.slowMo;
+      const btn = document.getElementById('btn-slowmo');
+      btn.classList.toggle('bg-purple-600', state.slowMo);
+      btn.classList.toggle('text-white', state.slowMo);
+    }
+
+    function togglePanels() {
+      state.uiVisible = !state.uiVisible;
+      const left = document.getElementById('panel-left');
+      const right = document.getElementById('panel-right');
+      const btn = document.getElementById('btn-toggle-ui');
+      if (state.uiVisible) {
+        left.classList.remove('-translate-x-[120%]', 'opacity-0');
+        right.classList.remove('translate-x-[120%]', 'opacity-0');
+        btn.textContent = 'Ocultar UI';
+      } else {
+        left.classList.add('-translate-x-[120%]', 'opacity-0');
+        right.classList.add('translate-x-[120%]', 'opacity-0');
+        btn.textContent = 'Mostrar UI';
+      }
+    }
+
+    function resetArena() {
+      cars.forEach(c => {
+        c.x = c.startX;
+        c.z = c.startZ;
+        c.vx = 0;
+        c.vz = 0;
+        c.angle = c.startAngle;
+        c.angularVel = 0;
+        c.turboEnergy = 1.0;
+        c.impactDecay = 0;
+        c.lastImpactForce = 0;
+        c.lastImpactG = 0;
+        c.vecImpact.set(0, 0, 0);
+      });
+      state.collisionCount = 0;
+      document.getElementById('collision-counter').textContent = '0 choques';
+      document.getElementById('last-collision-info').textContent = 'Pista reiniciada. ¡Listos para chocar!';
+    }
+
+    function setCameraMode(mode) {
+      state.cameraMode = mode;
+
+      document.querySelectorAll('.cam-btn').forEach(b => {
+        b.classList.remove('bg-sky-500', 'text-slate-950', 'shadow');
+      });
+      const activeBtn = document.getElementById(`btn-cam-${mode}`);
+      activeBtn.classList.add('bg-sky-500', 'text-slate-950', 'shadow');
+
+      const splitDiv = document.getElementById('split-divider');
+      const povHud = document.getElementById('pov-hud-container');
+      const hudP1 = document.getElementById('hud-p1');
+      const hudP2 = document.getElementById('hud-p2');
+
+      splitDiv.classList.add('hidden');
+      povHud.classList.add('hidden');
+      hudP1.classList.remove('hidden');
+      hudP2.classList.remove('hidden');
+
+      if (mode === 'orbit') {
+        controls.enabled = true;
+        mainCamera.position.set(0, 22, 26);
+        controls.target.set(0, 1.0, 0);
+      } else if (mode === 'top') {
+        controls.enabled = true;
+        mainCamera.position.set(0, 33, 0.01);
+        controls.target.set(0, 0, 0);
+      } else if (mode === 'pov1') {
+        controls.enabled = false;
+        povHud.classList.remove('hidden');
+        hudP2.classList.add('hidden');
+      } else if (mode === 'pov2') {
+        controls.enabled = false;
+        povHud.classList.remove('hidden');
+        hudP1.classList.add('hidden');
+      } else if (mode === 'split') {
+        controls.enabled = false;
+        splitDiv.classList.remove('hidden');
+        povHud.classList.remove('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 10. BUCLE PRINCIPAL DE RENDERIZADO (SINGLE VIEW Y SPLIT-SCREEN)
+    // =========================================================================
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      // Manejo de Slow-Mo y Auto Bullet-Time
+      if (state.bulletTimeTimer > 0) {
+        state.bulletTimeTimer = Math.max(0, state.bulletTimeTimer - rawDt);
+      }
+      const isBulletActive = state.bulletTimeTimer > 0;
+      document.getElementById('bullettime-badge').classList.toggle('hidden', !isBulletActive);
+
+      const timeScale = (state.slowMo || isBulletActive) ? 0.25 : 1.0;
+      const dt = state.paused ? 0 : rawDt * timeScale;
+
+      if (!state.paused) {
+        stepPhysics(dt);
+        updateEffects(dt);
+      }
+      updateVisualsAndHUD(dt);
+
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+
+      if (state.cameraMode === 'split') {
+        // Renderizado en pantalla dividida: Izquierda POV J1 | Derecha POV J2
+        renderer.setScissorTest(true);
+        const halfW = Math.floor(w / 2);
+
+        // Mitad izquierda: Jugador 1
+        povCam1.aspect = halfW / h;
+        povCam1.updateProjectionMatrix();
+        renderer.setViewport(0, 0, halfW, h);
+        renderer.setScissor(0, 0, halfW, h);
+        renderer.render(scene, povCam1);
+
+        // Mitad derecha: Jugador 2
+        povCam2.aspect = (w - halfW) / h;
+        povCam2.updateProjectionMatrix();
+        renderer.setViewport(halfW, 0, w - halfW, h);
+        renderer.setScissor(halfW, 0, w - halfW, h);
+        renderer.render(scene, povCam2);
+
+        renderer.setScissorTest(false);
+        updateProjectedLabels(povCam1, 0, halfW);
+      } else {
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, w, h);
+
+        let activeCam = mainCamera;
+        if (state.cameraMode === 'pov1') activeCam = povCam1;
+        else if (state.cameraMode === 'pov2') activeCam = povCam2;
+        else controls.update();
+
+        activeCam.aspect = w / h;
+        activeCam.updateProjectionMatrix();
+        renderer.render(scene, activeCam);
+        updateProjectedLabels(activeCam, 0, w);
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = function () {
+      animate(performance.now());
+    };
+  </script>
+</body>
+</html>

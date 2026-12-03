@@ -91,10 +91,7 @@ export const ModuleDetailView: React.FC<ModuleDetailViewProps> = ({
         return <SwingingShipSimulator />;
       case 'equatorial-sundial':
         return (
-          <EquatorialSundialSimulator
-            appletUrl={module.simulatorConfig?.appletUrl}
-            defaultLatitude={25.67}
-          />
+          <EquatorialSundialSimulator />
         );
       case 'bumper-cars':
         return <BumperCarsSimulator />;

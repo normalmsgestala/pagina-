@@ -1,0 +1,2604 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Simulador 3D de Reloj Solar - Dr. Moi</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Google: Fredoka & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js y OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            background-color: #1e293b;
+        }
+        h1, .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        /* Etiquetas flotantes en el espacio 3D */
+        .sky-label {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(4px);
+            padding: 4px 10px;
+            border-radius: 9999px;
+            font-family: 'Fredoka', sans-serif;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #1e293b;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+            border: 2px solid #fbbf24;
+            white-space: nowrap;
+            transition: opacity 0.2s ease;
+            z-index: 5;
+        }
+        /* Sliders personalizados */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 10px;
+            border-radius: 9999px;
+            border: 2px solid rgba(15, 23, 42, 0.2);
+        }
+        #time-slider::-webkit-slider-runnable-track {
+            background: linear-gradient(90deg, #fb923c 0%, #facc15 35%, #38bdf8 55%, #f97316 78%, #1e1b4b 100%);
+        }
+        #season-slider::-webkit-slider-runnable-track {
+            background: linear-gradient(90deg, #38bdf8 0%, #34d399 22%, #f59e0b 47%, #34d399 72%, #38bdf8 100%);
+        }
+        #lat-slider::-webkit-slider-runnable-track {
+            background: linear-gradient(90deg, #f59e0b 0%, #38bdf8 60%, #e0f2fe 100%);
+        }
+        .tab-on { background: #f59e0b; color: #0f172a; }
+        .reto-ok { border-color: #34d399 !important; background: rgba(16, 185, 129, .14); }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 3px solid #0284c7;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+            margin-top: -8px;
+            transition: transform 0.15s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        /* Pantalla digital estilo LED */
+        .digital-clock {
+            font-family: 'Courier New', Courier, monospace;
+            letter-spacing: 2px;
+            text-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+        }
+        /* Animación suave del globo de diálogo */
+        @keyframes popIn {
+            0% { transform: scale(0.95); opacity: 0.7; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .bubble-animate {
+            animation: popIn 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Contenedor del Lienzo 3D -->
+    <div id="canvas-container"></div>
+
+    <!-- Etiquetas 3D proyectadas a 2D -->
+    <div id="label-sunrise" class="sky-label">🌅 Amanecer (Este)</div>
+    <div id="label-noon" class="sky-label">☀️ Mediodía Solar</div>
+    <div id="label-sunset" class="sky-label">🌇 Atardecer (Oeste)</div>
+
+    <!-- INTERFAZ DE USUARIO (UI OVERLAY) -->
+    <div class="fixed inset-0 pointer-events-none z-10 flex flex-col justify-between p-3 sm:p-5">
+        
+        <!-- BARRA SUPERIOR: Título y Controles de Cámara -->
+        <header class="flex flex-wrap items-center justify-between gap-2">
+            <!-- Título Principal -->
+            <div class="pointer-events-auto bg-slate-900/85 backdrop-blur-md text-white px-4 py-2.5 rounded-2xl border-2 border-amber-400/80 shadow-xl flex items-center gap-3">
+                <span class="text-2xl sm:text-3xl">☀️</span>
+                <div>
+                    <h1 class="text-base sm:text-xl font-bold tracking-wide text-amber-300 leading-tight">
+                        SIMULADOR 3D DE RELOJ SOLAR
+                    </h1>
+                    <p class="text-[11px] sm:text-xs text-slate-300 hidden sm:block">
+                        Reloj ecuatorial · arrastra el Sol o usa los controles inferiores
+                    </p>
+                </div>
+            </div>
+
+            <!-- Botones de Vista de Cámara y Ayuda -->
+            <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2 bg-slate-900/80 backdrop-blur-md p-1.5 rounded-2xl border border-slate-700 shadow-lg">
+                <button id="btn-cam-general" class="cam-btn active bg-amber-500 text-slate-950 font-bold text-xs sm:text-sm px-3 py-2 rounded-xl transition shadow hover:bg-amber-400" title="Vista General">
+                    🎥 General
+                </button>
+                <button id="btn-cam-fox" class="cam-btn bg-slate-800 text-slate-200 font-semibold text-xs sm:text-sm px-3 py-2 rounded-xl transition hover:bg-slate-700" title="Seguir a Dr. Moi">
+                    🦊 Dr. Moi
+                </button>
+                <button id="btn-cam-top" class="cam-btn bg-slate-800 text-slate-200 font-semibold text-xs sm:text-sm px-3 py-2 rounded-xl transition hover:bg-slate-700" title="Mirar de frente la cara del reloj que ilumina el Sol">
+                    ⌚ Leer reloj
+                </button>
+                <button id="btn-cam-side" class="cam-btn bg-slate-800 text-slate-200 font-semibold text-xs sm:text-sm px-3 py-2 rounded-xl transition hover:bg-slate-700" title="Vista Lateral">
+                    📐 Lateral
+                </button>
+                <button id="btn-data" class="bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs sm:text-sm px-3 py-2 rounded-xl transition ml-1" title="Mediciones y retos" aria-expanded="false" aria-controls="data-panel">
+                    📏 Datos y retos
+                </button>
+                <button id="btn-help" class="bg-sky-600 hover:bg-sky-500 text-white font-bold w-9 h-9 rounded-xl flex items-center justify-center shadow transition ml-1" title="Instrucciones">
+                    ?
+                </button>
+            </div>
+        </header>
+
+        <!-- SECCIÓN INFERIOR: Dr. Moi (Izquierda) + Panel de Control (Derecha/Centro) -->
+        <div class="flex flex-col lg:flex-row items-end justify-between gap-3 w-full">
+            
+            <!-- ASISTENTE EDUCATIVO: DR. MOI -->
+            <div class="pointer-events-auto flex items-end gap-2 max-w-md w-full lg:w-auto order-2 lg:order-1">
+                <!-- Ilustración SVG estilizada de zorro Dr. Moi -->
+                <div class="relative shrink-0 w-24 h-28 sm:w-32 sm:h-36 bg-gradient-to-b from-amber-100 to-amber-200 rounded-2xl border-2 border-amber-500 shadow-xl overflow-hidden flex items-end justify-center">
+                    <svg viewBox="0 0 220 240" class="w-full h-full drop-shadow-md">
+                        <!-- Cola esponjosa de zorro -->
+                        <path d="M48 188 Q6 174 14 138 Q28 152 54 162 Z" fill="#ea580c" stroke="#1e293b" stroke-width="3"/>
+                        <path d="M14 138 Q8 154 22 164 Q29 152 24 142 Z" fill="#fff7ed"/>
+                        <!-- Cuerpo / Traje oscuro -->
+                        <path d="M64 142 L156 142 L168 235 L52 235 Z" fill="#334155" stroke="#0f172a" stroke-width="3"/>
+                        <!-- Chaleco gris -->
+                        <polygon points="86,142 134,142 128,215 92,215" fill="#475569" stroke="#0f172a" stroke-width="2"/>
+                        <!-- Camisa blanca y corbata marrón -->
+                        <polygon points="95,142 125,142 110,168" fill="#ffffff"/>
+                        <polygon points="106,148 114,148 117,195 110,205 103,195" fill="#78350f" stroke="#0f172a" stroke-width="2"/>
+                        <!-- Placa DR. MOI -->
+                        <rect x="122" y="156" width="34" height="24" rx="5" fill="#ffffff" stroke="#0f172a" stroke-width="2.5"/>
+                        <text x="139" y="167" font-family="Fredoka, sans-serif" font-size="9.5" font-weight="bold" fill="#0284c7" text-anchor="middle">DR.</text>
+                        <text x="139" y="177" font-family="Fredoka, sans-serif" font-size="9.5" font-weight="bold" fill="#ea580c" text-anchor="middle">MOI</text>
+                        <!-- Brazo izquierdo con libro -->
+                        <path d="M64 146 Q44 176 70 196 L92 188" fill="#334155" stroke="#0f172a" stroke-width="3"/>
+                        <g transform="rotate(-14 68 185)">
+                            <rect x="44" y="162" width="42" height="12" rx="2" fill="#dc2626" stroke="#0f172a" stroke-width="2"/>
+                            <rect x="42" y="174" width="44" height="14" rx="2" fill="#16a34a" stroke="#0f172a" stroke-width="2"/>
+                            <text x="64" y="183" font-family="sans-serif" font-size="6.5" font-weight="bold" fill="#ffffff" text-anchor="middle">Astronomía</text>
+                        </g>
+                        <circle cx="84" cy="192" r="9" fill="#f97316" stroke="#0f172a" stroke-width="2.5"/>
+                        <!-- Brazo derecho con tiza -->
+                        <path d="M156 146 Q184 156 190 126 L174 121 Q168 138 154 137" fill="#334155" stroke="#0f172a" stroke-width="3"/>
+                        <rect x="184" y="96" width="7" height="24" rx="3" transform="rotate(22 187 108)" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+                        <circle cx="183" cy="118" r="10" fill="#f97316" stroke="#0f172a" stroke-width="2.5"/>
+                        <!-- Orejas grandes triangulares de zorro con puntas negras -->
+                        <polygon points="62,82 48,18 96,54" fill="#ea580c" stroke="#0f172a" stroke-width="3"/>
+                        <polygon points="55,44 48,18 68,36" fill="#0f172a"/>
+                        <polygon points="66,72 58,34 88,56" fill="#fed7aa"/>
+                        <polygon points="158,82 172,18 124,54" fill="#ea580c" stroke="#0f172a" stroke-width="3"/>
+                        <polygon points="165,44 172,18 152,36" fill="#0f172a"/>
+                        <polygon points="154,72 162,34 132,56" fill="#fed7aa"/>
+                        <!-- Cabeza triangulada de zorro con mejillas esponjosas -->
+                        <path d="M62 84 Q42 104 68 118 Q110 142 152 118 Q178 104 158 84 Q150 48 110 48 Q70 48 62 84 Z" fill="#f97316" stroke="#0f172a" stroke-width="3"/>
+                        <!-- Mejillas blancas y hocico puntiagudo -->
+                        <path d="M52 98 Q72 95 96 102 L110 116 L124 102 Q148 95 168 98 Q154 126 110 135 Q66 126 52 98 Z" fill="#fff7ed"/>
+                        <!-- Ojos y Cejas -->
+                        <path d="M78 70 Q89 63 99 70" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+                        <path d="M121 70 Q131 63 142 70" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+                        <circle cx="91" cy="83" r="10" fill="#ffffff" stroke="#0f172a" stroke-width="2.5"/>
+                        <circle cx="93" cy="83" r="4.8" fill="#0f172a"/>
+                        <circle cx="129" cy="83" r="10" fill="#ffffff" stroke="#0f172a" stroke-width="2.5"/>
+                        <circle cx="127" cy="83" r="4.8" fill="#0f172a"/>
+                        <!-- Hocico puntiagudo y nariz negra en la punta -->
+                        <polygon points="98,96 122,96 110,113" fill="#ffedd5" stroke="#0f172a" stroke-width="2"/>
+                        <ellipse cx="110" cy="109" rx="7.5" ry="5.5" fill="#0f172a"/>
+                        <!-- Sonrisa -->
+                        <path d="M94 117 Q110 128 126 117" fill="none" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+                    </svg>
+                </div>
+
+                <!-- Globo de Diálogo Educativo -->
+                <div id="moi-bubble" class="bubble-animate relative bg-white/95 backdrop-blur-md text-slate-800 p-3 sm:p-4 rounded-2xl rounded-bl-none border-2 border-slate-800 shadow-xl flex-1">
+                    <div class="flex items-center justify-between gap-1 mb-1">
+                        <span id="moi-activity-badge" class="text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300 font-display">
+                            📚 Clase Matutina
+                        </span>
+                        <span id="shadow-length-badge" class="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full border border-slate-300">
+                            Sombra: Media
+                        </span>
+                    </div>
+                    <p id="moi-text" class="text-xs sm:text-sm leading-snug font-medium text-slate-700">
+                        ¡Hola! Mueve el Sol en el cielo o desliza la hora para ver cómo el <strong>gnomon</strong> proyecta su sombra y qué hago durante el día.
+                    </p>
+                </div>
+            </div>
+
+            <!-- PANEL DE CONTROLES INTERACTIVOS -->
+            <div class="pointer-events-auto bg-slate-900/90 backdrop-blur-md text-white p-3.5 sm:p-4 rounded-2xl border-2 border-slate-700/90 shadow-2xl w-full lg:w-[540px] order-1 lg:order-2">
+                
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-4 items-center">
+                    
+                    <!-- Deslizadores (Hora y Estación) -->
+                    <div class="sm:col-span-8 space-y-3">
+                        <!-- Control de Hora solar (5:00 a 20:00) -->
+                        <div>
+                            <div class="flex justify-between items-center text-xs font-bold mb-1">
+                                <span class="text-amber-300 flex items-center gap-1">🕒 Hora solar</span>
+                                <span id="time-period-label" class="text-slate-300">Mañana de Estudio</span>
+                            </div>
+                            <input id="time-slider" type="range" min="5" max="20" step="0.05" value="10.25" class="w-full" aria-label="Hora solar">
+                            <div class="flex justify-between text-[10px] text-slate-400 font-semibold mt-0.5">
+                                <span>5:00</span>
+                                <span>10:00</span>
+                                <span>15:00</span>
+                                <span>20:00</span>
+                            </div>
+                        </div>
+
+                        <!-- Día del año (declinación solar) -->
+                        <div>
+                            <div class="flex justify-between items-center text-xs font-bold mb-1">
+                                <span class="text-emerald-300 flex items-center gap-1">📅 Día del año</span>
+                                <span id="season-name-label" class="text-emerald-200 font-semibold">20 mar · Equinoccio</span>
+                            </div>
+                            <input id="season-slider" type="range" min="1" max="365" step="1" value="79" class="w-full" aria-label="Día del año">
+                            <div class="flex justify-between text-[10px] text-slate-400 font-semibold mt-0.5">
+                                <span>1 ene</span>
+                                <span>1 abr</span>
+                                <span>☀️ 1 jul</span>
+                                <span>1 oct</span>
+                                <span>31 dic</span>
+                            </div>
+                        </div>
+
+                        <!-- Latitud del lugar (inclinación del gnomon) -->
+                        <div>
+                            <div class="flex justify-between items-center text-xs font-bold mb-1">
+                                <span class="text-sky-300 flex items-center gap-1">🌐 Latitud</span>
+                                <span id="lat-label" class="text-sky-200 font-semibold">25.7° N · Monterrey</span>
+                            </div>
+                            <input id="lat-slider" type="range" min="0" max="66" step="0.1" value="25.7" class="w-full" aria-label="Latitud del lugar">
+                            <div class="flex flex-wrap gap-1 mt-1">
+                                <button type="button" class="lat-preset text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700" data-lat="25.7">Monterrey</button>
+                                <button type="button" class="lat-preset text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700" data-lat="19.4">CDMX</button>
+                                <button type="button" class="lat-preset text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700" data-lat="0">Ecuador</button>
+                                <button type="button" class="lat-preset text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700" data-lat="66">Círculo polar</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Reloj Digital y Botones de Acción -->
+                    <div class="sm:col-span-4 flex sm:flex-col items-center justify-between gap-2 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800">
+                        <!-- Reloj Digital -->
+                        <div class="text-center w-full">
+                            <span class="text-[10px] uppercase tracking-widest text-slate-400 block font-bold">Hora solar</span>
+                            <div id="digital-clock" class="digital-clock bg-slate-900 text-sky-400 font-bold text-lg sm:text-xl py-1 px-2 rounded-lg border border-sky-500/40 mt-0.5">
+                                10:15
+                            </div>
+                            <span class="text-[10px] uppercase tracking-widest text-slate-400 block font-bold mt-1.5">Hora oficial (Monterrey)</span>
+                            <div id="civil-clock" class="digital-clock text-amber-300 font-bold text-sm">10:56</div>
+                        </div>
+
+                        <!-- Botón Play/Pausa -->
+                        <button id="btn-play" class="w-full py-2 px-3 rounded-xl font-display font-bold text-xs sm:text-sm bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-lg flex items-center justify-center gap-1.5 transition active:scale-95">
+                            <span id="play-icon">▶️</span>
+                            <span id="play-text">Animar Día</span>
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- PANEL: MEDICIONES Y RETOS -->
+    <aside id="data-panel" class="fixed right-3 top-[86px] z-20 w-[min(310px,calc(100vw-24px))] max-h-[calc(100vh-110px)] lg:max-h-[calc(100vh-330px)] overflow-y-auto bg-slate-900/92 backdrop-blur-md text-white rounded-2xl border-2 border-slate-700 shadow-2xl hidden" aria-label="Mediciones y retos">
+        <div class="flex items-center gap-1 p-1.5 border-b border-slate-700 sticky top-0 bg-slate-900/95">
+            <button type="button" id="tab-btn-medir" class="tab-btn tab-on flex-1 text-xs font-bold py-1.5 rounded-lg">📏 Medir</button>
+            <button type="button" id="tab-btn-retos" class="tab-btn flex-1 text-xs font-bold py-1.5 rounded-lg text-slate-200">🎯 Retos <span id="retos-count" class="opacity-80">0/5</span></button>
+            <button type="button" id="btn-close-data" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold" aria-label="Cerrar panel">✕</button>
+        </div>
+        <div id="tab-medir" class="p-3 space-y-2.5">
+            <dl class="grid grid-cols-2 gap-1.5 text-[11px]">
+                <div class="bg-slate-950/70 rounded-lg p-2"><dt class="text-slate-400">Latitud φ</dt><dd id="r-lat" class="font-bold text-sky-300 text-sm">25.7°</dd></div>
+                <div class="bg-slate-950/70 rounded-lg p-2"><dt class="text-slate-400">Inclinación del gnomon</dt><dd id="r-gnomon" class="font-bold text-sky-300 text-sm">25.7°</dd></div>
+                <div class="bg-slate-950/70 rounded-lg p-2"><dt class="text-slate-400">Declinación δ</dt><dd id="r-dec" class="font-bold text-emerald-300 text-sm">0°</dd></div>
+                <div class="bg-slate-950/70 rounded-lg p-2"><dt class="text-slate-400">Ángulo horario H</dt><dd id="r-h" class="font-bold text-amber-300 text-sm">0°</dd></div>
+                <div class="bg-slate-950/70 rounded-lg p-2"><dt class="text-slate-400">Altura del Sol</dt><dd id="r-alt" class="font-bold text-amber-300 text-sm">0°</dd></div>
+                <div class="bg-slate-950/70 rounded-lg p-2"><dt class="text-slate-400">Azimut (desde el N)</dt><dd id="r-az" class="font-bold text-amber-300 text-sm">0°</dd></div>
+                <div class="bg-slate-950/70 rounded-lg p-2 col-span-2"><dt class="text-slate-400">Cara del reloj con sombra</dt><dd id="r-face" class="font-bold text-white text-sm">—</dd></div>
+                <div class="bg-slate-950/70 rounded-lg p-2"><dt class="text-slate-400">Sombra de un palo de 1 m</dt><dd id="r-stick" class="font-bold text-white text-sm">—</dd></div>
+                <div class="bg-slate-950/70 rounded-lg p-2"><dt class="text-slate-400">Ecuación del tiempo</dt><dd id="r-eot" class="font-bold text-white text-sm">0 min</dd></div>
+                <div class="bg-slate-950/70 rounded-lg p-2 col-span-2"><dt class="text-slate-400">Salida y puesta del Sol (hora solar)</dt><dd id="r-rise" class="font-bold text-white text-sm">—</dd></div>
+            </dl>
+            <div class="text-[11px] leading-snug text-slate-300 bg-slate-950/60 rounded-lg p-2.5 space-y-1">
+                <p><strong class="text-amber-300">H = 15° × (hora solar − 12)</strong>: la Tierra gira 360° en 24 h, así que la sombra avanza 15° cada hora y las líneas del reloj ecuatorial están todas a 15°.</p>
+                <p><strong class="text-sky-300">Gnomon ∥ eje terrestre</strong>: se inclina sobre el suelo tanto como la latitud y apunta a la estrella Polar (norte).</p>
+                <p><strong class="text-emerald-300">Hora oficial = hora solar + 41.2 min − ecuación del tiempo</strong> (Monterrey está 10.3° al oeste del meridiano 90° O del horario del centro).</p>
+            </div>
+        </div>
+        <div id="tab-retos" class="p-3 space-y-2 hidden">
+            <ol id="retos-list" class="space-y-2"></ol>
+            <button type="button" id="btn-reset-retos" class="w-full text-[11px] font-semibold text-slate-300 hover:text-white py-1">Reiniciar retos</button>
+        </div>
+    </aside>
+
+    <!-- MODAL DE AYUDA / INSTRUCCIONES -->
+    <div id="help-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white text-slate-800 max-w-lg w-full rounded-3xl border-4 border-amber-400 p-6 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-200 pb-3 mb-4">
+                <h2 class="text-xl font-display font-bold text-slate-900 flex items-center gap-2">
+                    <span>🧭</span> ¿Cómo funciona este Reloj Solar 3D?
+                </h2>
+                <button id="btn-close-help" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 font-bold text-slate-700">✕</button>
+            </div>
+            <ul class="space-y-2.5 text-sm text-slate-600">
+                <li class="flex items-start gap-2">
+                    <span class="text-amber-500 font-bold">☀️</span>
+                    <span><strong>Arrastra el Sol en 3D:</strong> Haz clic (o toca) directamente sobre la esfera del Sol en el cielo y muévela a lo largo de su arco.</span>
+                </li>
+                <li class="flex items-start gap-2">
+                    <span class="text-orange-500 font-bold">🦊</span>
+                    <span><strong>Rutinas de Dr. Moi en 3D:</strong> Observa al zorro junto al reloj: se despereza con café al amanecer, enseña por la mañana, cocina al mediodía, toma notas en la tarde y se prepara para dormir bajo las estrellas por la noche.</span>
+                </li>
+                <li class="flex items-start gap-2">
+                    <span class="text-sky-500 font-bold">📐</span>
+                    <span><strong>Reloj ecuatorial:</strong> la varilla (gnomon) es paralela al eje de la Tierra: apunta al Norte celeste y se inclina tanto como la latitud. El disco es paralelo al ecuador, por eso todas las horas miden 15°.</span>
+                </li>
+                <li class="flex items-start gap-2">
+                    <span class="text-emerald-500 font-bold">🌍</span>
+                    <span><strong>Las dos caras:</strong> de marzo a septiembre el Sol ilumina la cara de arriba; de septiembre a marzo, la de abajo. En los equinoccios el Sol pasa por el canto y casi no hay sombra.</span>
+                </li>
+                <li class="flex items-start gap-2">
+                    <span class="text-emerald-500 font-bold">📏</span>
+                    <span><strong>Datos y retos:</strong> abre el panel para ver la altura del Sol, el ángulo horario, la hora oficial y resolver los 5 retos.</span>
+                </li>
+            </ul>
+            <button id="btn-start-sim" class="mt-5 w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold rounded-xl shadow transition">
+                ¡Entendido, explorar!
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // VARIABLES GLOBALES Y CONFIGURACIÓN INICIAL
+        // ==========================================
+        let scene, camera, renderer, controls;
+        let sunMesh, sunGlowMesh, moonMesh, starsPoints, sunLight, hemiLight, ambientLight;
+        let sunArcLine, sunArcPoints = [];
+        let sundialGroup, gnomonMesh, equatorialGroup, gnomonPillar;
+        const DIAL_CENTER = new THREE.Vector3(0, 3.2, 0);   // centro del disco ecuatorial
+        const GNOMON_HALF = 2.0;                           // media longitud de la varilla
+        let clouds = [];
+
+        // Objetos del personaje 3D Dr. Moi y sus accesorios de rutina
+        let foxRig = {};
+        let propsRig = {};
+        let steamParticles = [];
+        let zzzSprites = [];
+        let lastFrameTime = Date.now() * 0.001;
+
+        // Estado de locomoción y desplazamiento de Dr. Moi por el jardín
+        const foxMover = {
+            pos: new THREE.Vector3(-5.2, 0, 2.2),
+            targetPos: new THREE.Vector3(-5.2, 0, 2.2),
+            facingY: 0.42,
+            targetFacingY: 0.42,
+            walkPhase: 0,
+            waypointIndex: 0,
+            pauseTimer: 0,
+            isMoving: false,
+            isLyingDown: false
+        };
+
+        // Zonas y rutas de patrullaje alrededor del pedestal del reloj solar (radio seguro >= 5.2)
+        const ROUTINE_WAYPOINTS = {
+            morning_stretch: [
+                { x: 5.4, z: 2.6, lookAtClock: false, pause: 2.2 },
+                { x: 2.6, z: 5.5, lookAtClock: true,  pause: 2.0 },
+                { x: 6.1, z: -0.6, lookAtClock: false, pause: 1.8 }
+            ],
+            study: [
+                { x: -5.5, z: 1.6, lookAtClock: true, pause: 2.4 },
+                { x: -3.2, z: 5.2, lookAtClock: true, pause: 2.2 },
+                { x: -5.4, z: -2.2, lookAtClock: true, pause: 2.0 },
+                { x: -1.8, z: 5.7, lookAtClock: true, pause: 2.2 }
+            ],
+            cooking: [
+                { x: 3.5, z: 2.4, lookAtTable: true, pause: 2.2 },
+                { x: 4.3, z: 2.7, lookAtTable: true, pause: 2.6 },
+                { x: 4.9, z: 1.7, lookAtTable: true, pause: 2.0 }
+            ],
+            afternoon: [
+                { x: -2.2, z: 5.6, lookAtClock: true, pause: 2.0 },
+                { x: 1.8, z: 5.7, lookAtClock: true, pause: 2.2 },
+                { x: 4.8, z: 3.6, lookAtClock: true, pause: 2.0 },
+                { x: 0.2, z: 6.0, lookAtClock: true, pause: 1.8 }
+            ],
+            night_sleep: [
+                { x: -4.8, z: 3.1, lookAtCamp: true, pause: 1.4 },
+                { x: -3.6, z: 2.8, lookAtCamp: true, pause: 1.4 },
+                { x: -4.2, z: 2.0, sleepSpot: true, pause: 999 }
+            ]
+        };
+
+        // Estado de la simulación
+        const state = {
+            hour: 10.25,          // Hora solar verdadera, de 5 a 20
+            day: 79,              // Día del año (1 = 1 de enero)
+            declination: 0,       // δ calculada a partir del día
+            latitude: 25.7,       // Latitud φ (Monterrey ≈ 25.7° N)
+            isPlaying: false,
+            isDraggingSun: false,
+            routine: 'study',     // 'morning_stretch' | 'study' | 'cooking' | 'afternoon' | 'night_sleep'
+            cameraMode: 'general' // 'general' | 'fox' | 'top' | 'side'
+        };
+
+        const SKY_RADIUS = 16;
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+
+        // Referencias DOM
+        const timeSlider = document.getElementById('time-slider');
+        const seasonSlider = document.getElementById('season-slider');
+        const digitalClock = document.getElementById('digital-clock');
+        const timePeriodLabel = document.getElementById('time-period-label');
+        const seasonNameLabel = document.getElementById('season-name-label');
+        const moiText = document.getElementById('moi-text');
+        const moiActivityBadge = document.getElementById('moi-activity-badge');
+        const shadowLengthBadge = document.getElementById('shadow-length-badge');
+        const btnPlay = document.getElementById('btn-play');
+        const latSlider = document.getElementById('lat-slider');
+        const latLabel = document.getElementById('lat-label');
+        const civilClock = document.getElementById('civil-clock');
+
+        // ==========================================
+        // ASTRONOMÍA DE POSICIÓN (sin aproximaciones de dibujo)
+        // ==========================================
+        const DEG = Math.PI / 180;
+        const MONTERREY_LON = -100.31;     // longitud de Monterrey (oeste negativo)
+        const MERIDIANO_OFICIAL = -90;     // horario del centro, UTC−6
+        const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+        const DIAS_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+        function declinationFromDay(d) {          // fórmula de Cooper
+            return 23.44 * Math.sin((360 / 365) * (d - 81) * DEG);
+        }
+        function equationOfTimeMin(d) {           // aproximación de Spencer simplificada, en minutos
+            const B = (360 / 364) * (d - 81) * DEG;
+            return 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+        }
+        function dayLabel(d) {
+            let m = 0, rest = d;
+            while (m < 11 && rest > DIAS_MES[m]) { rest -= DIAS_MES[m]; m++; }
+            return `${rest} ${MESES[m]}`;
+        }
+        /** Vector unitario hacia el Sol en la escena: +X Este, +Y cenit, −Z Norte. */
+        function sunDirection(hour, declinationDeg, latitudeDeg = state.latitude) {
+            const H = (hour - 12) * 15 * DEG, d = declinationDeg * DEG, f = latitudeDeg * DEG;
+            const east = -Math.cos(d) * Math.sin(H);
+            const north = Math.sin(d) * Math.cos(f) - Math.cos(d) * Math.cos(H) * Math.sin(f);
+            const up = Math.sin(d) * Math.sin(f) + Math.cos(d) * Math.cos(H) * Math.cos(f);
+            return new THREE.Vector3(east, up, -north);
+        }
+        /** Eje del gnomon (paralelo al eje terrestre): apunta al norte y sube φ grados. */
+        function gnomonAxis() {
+            const f = state.latitude * DEG;
+            return new THREE.Vector3(0, Math.sin(f), -Math.cos(f));
+        }
+        /** Horas de salida y puesta del Sol (hora solar). Null si es día o noche polar. */
+        function sunriseSunset() {
+            const c = -Math.tan(state.latitude * DEG) * Math.tan(state.declination * DEG);
+            if (c <= -1) return { rise: 0, set: 24, polar: 'día' };
+            if (c >= 1) return { rise: 12, set: 12, polar: 'noche' };
+            const H0 = Math.acos(c) / DEG / 15;
+            return { rise: 12 - H0, set: 12 + H0, polar: null };
+        }
+        function fmtHour(h) {
+            const total = Math.round(((h % 24) + 24) % 24 * 60);
+            return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+        }
+        const playIcon = document.getElementById('play-icon');
+        const playText = document.getElementById('play-text');
+
+        // ==========================================
+        // INICIALIZACIÓN DE LA ESCENA 3D
+        // ==========================================
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // 1. Escena y Niebla atmosférica
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x7dd3fc);
+            scene.fog = new THREE.FogExp2(0xbae6fd, 0.013);
+
+            // 2. Cámara
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.position.set(1.5, 10.5, 19.5);
+
+            // 3. Renderizador con sombras suaves activadas
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            container.appendChild(renderer.domElement);
+
+            // 4. Controles de Órbita
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.04;
+            controls.minDistance = 4.5;
+            controls.maxDistance = 38;
+            controls.target.set(-0.5, 1.5, 0);
+
+            // Fecha inicial: el día de hoy
+            const hoy = new Date();
+            state.day = Math.min(365, Math.floor((hoy - new Date(hoy.getFullYear(), 0, 0)) / 86400000));
+            state.declination = declinationFromDay(state.day);
+            seasonSlider.value = state.day;
+            latSlider.value = state.latitude;
+
+            // 5. Construcción de elementos 3D
+            setupLights();
+            buildEnvironment();
+            buildSundial();
+            buildDrMoi3D();
+            buildRoutineProps();
+            buildSunAndTrajectory();
+
+            // 6. Eventos de interacción
+            setupEvents();
+
+            // 7. Actualización inicial
+            updateSunPosition();
+            animate();
+        }
+
+        // ==========================================
+        // ILUMINACIÓN DINÁMICA Y SOMBRAS
+        // ==========================================
+        function setupLights() {
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.25);
+            scene.add(ambientLight);
+
+            hemiLight = new THREE.HemisphereLight(0xffffff, 0x4d7c0f, 0.65);
+            hemiLight.position.set(0, 30, 0);
+            scene.add(hemiLight);
+
+            sunLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
+            sunLight.castShadow = true;
+
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 1;
+            sunLight.shadow.camera.far = 48;
+
+            const d = 10.5;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            sunLight.shadow.bias = -0.0005;
+            sunLight.shadow.normalBias = 0.02;
+
+            scene.add(sunLight);
+            scene.add(sunLight.target);
+            sunLight.target.position.set(-0.5, 1.1, 0);
+        }
+
+        // ==========================================
+        // ENTORNO NATURAL (CÉSPED, MURO, ÁRBOLES, ESTRELLAS)
+        // ==========================================
+        function buildEnvironment() {
+            // Prado verde
+            const groundGeo = new THREE.CircleGeometry(75, 64);
+            const groundMat = new THREE.MeshStandardMaterial({
+                color: 0x4ade80,
+                roughness: 0.85,
+                metalness: 0.05
+            });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // Camino empedrado circular alrededor del reloj
+            const pathGeo = new THREE.RingGeometry(4.4, 7.6, 48);
+            const pathMat = new THREE.MeshStandardMaterial({
+                color: 0xd6d3d1,
+                roughness: 0.9
+            });
+            const path = new THREE.Mesh(pathGeo, pathMat);
+            path.rotation.x = -Math.PI / 2;
+            path.position.y = 0.02;
+            path.receiveShadow = true;
+            scene.add(path);
+
+            // Murete bajo de jardín al fondo
+            const wallGeo = new THREE.CylinderGeometry(23, 23, 1.4, 48, 1, true, Math.PI * 0.65, Math.PI * 0.7);
+            const wallMat = new THREE.MeshStandardMaterial({
+                color: 0xb45309,
+                roughness: 0.85,
+                side: THREE.DoubleSide
+            });
+            const wall = new THREE.Mesh(wallGeo, wallMat);
+            wall.position.y = 0.7;
+            wall.receiveShadow = true;
+            scene.add(wall);
+
+            // Árboles estilizados
+            const treePositions = [
+                [-14, -10, 1.1], [14, -10, 1.15],
+                [-19, 2, 0.95], [19, 3, 1.0],
+                [-9, -18, 1.2], [9, -18, 1.05]
+            ];
+            treePositions.forEach(([x, z, scale]) => {
+                const tree = createStylizedTree();
+                tree.position.set(x, 0, z);
+                tree.scale.setScalar(scale);
+                scene.add(tree);
+            });
+
+            // Nubes flotantes
+            const cloudCoords = [
+                [-16, 15, -18], [14, 16, -20], [0, 18, -24], [-22, 13, -6], [21, 14, -8]
+            ];
+            cloudCoords.forEach(([x, y, z]) => {
+                const cloud = createCloud();
+                cloud.position.set(x, y, z);
+                scene.add(cloud);
+                clouds.push(cloud);
+            });
+
+            // Estrellas nocturnas en la bóveda celeste
+            const starCount = 260;
+            const starPositions = new Float32Array(starCount * 3);
+            for (let i = 0; i < starCount; i++) {
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.random() * (Math.PI * 0.44);
+                const r = 55;
+                starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                starPositions[i * 3 + 1] = r * Math.cos(phi) + 4;
+                starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+            }
+            const starGeo = new THREE.BufferGeometry();
+            starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+            const starMat = new THREE.PointsMaterial({
+                color: 0xfef08a,
+                size: 0.45,
+                transparent: true,
+                opacity: 0
+            });
+            starsPoints = new THREE.Points(starGeo, starMat);
+            scene.add(starsPoints);
+
+            // Luna creciente / llena suave para el anochecer
+            const moonGeo = new THREE.SphereGeometry(1.1, 24, 24);
+            const moonMat = new THREE.MeshBasicMaterial({
+                color: 0xfef9c3,
+                transparent: true,
+                opacity: 0
+            });
+            moonMesh = new THREE.Mesh(moonGeo, moonMat);
+            moonMesh.position.set(-14, 14, -18);
+            scene.add(moonMesh);
+        }
+
+        function createStylizedTree() {
+            const group = new THREE.Group();
+            const trunkGeo = new THREE.CylinderGeometry(0.35, 0.55, 2.8, 10);
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.y = 1.4;
+            trunk.castShadow = true;
+            trunk.receiveShadow = true;
+            group.add(trunk);
+
+            const foliageMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.75 });
+            const foliageLightMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.75 });
+
+            const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8, 1), foliageMat);
+            c1.position.set(0, 3.6, 0);
+            c1.castShadow = true;
+            group.add(c1);
+
+            const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35, 1), foliageLightMat);
+            c2.position.set(0.9, 4.3, 0.4);
+            c2.castShadow = true;
+            group.add(c2);
+
+            const c3 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.25, 1), foliageMat);
+            c3.position.set(-0.8, 4.1, -0.3);
+            c3.castShadow = true;
+            group.add(c3);
+
+            return group;
+        }
+
+        function createCloud() {
+            const group = new THREE.Group();
+            const mat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                roughness: 0.9,
+                transparent: true,
+                opacity: 0.92
+            });
+            const parts = [
+                [0, 0, 0, 1.5],
+                [1.3, -0.2, 0.2, 1.1],
+                [-1.3, -0.2, -0.1, 1.15],
+                [0.5, 0.6, -0.2, 1.0]
+            ];
+            parts.forEach(([x, y, z, r]) => {
+                const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 14), mat);
+                m.position.set(x, y, z);
+                group.add(m);
+            });
+            return group;
+        }
+
+        // ==========================================
+        // RELOJ DE SOL EN 3D (CARÁTULA ROMANA + GNOMON)
+        // ==========================================
+        function buildSundial() {
+            sundialGroup = new THREE.Group();
+
+            const baseStep1 = new THREE.Mesh(
+                new THREE.CylinderGeometry(4.3, 4.5, 0.45, 48),
+                new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.85 })
+            );
+            baseStep1.position.y = 0.225;
+            baseStep1.receiveShadow = true;
+            baseStep1.castShadow = true;
+            sundialGroup.add(baseStep1);
+
+            const baseStep2 = new THREE.Mesh(
+                new THREE.CylinderGeometry(3.85, 4.0, 0.45, 48),
+                new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.8 })
+            );
+            baseStep2.position.y = 0.675;
+            baseStep2.receiveShadow = true;
+            baseStep2.castShadow = true;
+            sundialGroup.add(baseStep2);
+
+            // Tapa del pedestal: rosa de los vientos bien orientada (N = −Z)
+            const dialSideMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.75 });
+            const dialCylinder = new THREE.Mesh(new THREE.CylinderGeometry(3.55, 3.65, 0.35, 64), dialSideMat);
+            dialCylinder.position.y = 1.075;
+            dialCylinder.receiveShadow = true;
+            dialCylinder.castShadow = true;
+            sundialGroup.add(dialCylinder);
+
+            const rose = new THREE.Mesh(
+                new THREE.CircleGeometry(3.5, 64),
+                new THREE.MeshStandardMaterial({ map: createCompassTexture(), roughness: 0.7 })
+            );
+            rose.rotation.x = -Math.PI / 2;     // textura arriba = −Z = Norte
+            rose.position.y = 1.252;
+            rose.receiveShadow = true;
+            sundialGroup.add(rose);
+
+            // Pilar que sostiene el extremo sur de la varilla
+            gnomonPillar = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.16, 0.22, 1, 24),
+                new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.6, metalness: 0.3 })
+            );
+            gnomonPillar.castShadow = true;
+            gnomonPillar.receiveShadow = true;
+            sundialGroup.add(gnomonPillar);
+
+            // ---- Reloj ecuatorial: marco local X = Este, Y = eje del gnomon, Z = "arriba-sur" del disco ----
+            equatorialGroup = new THREE.Group();
+            equatorialGroup.position.copy(DIAL_CENTER);
+
+            const disc = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.75, 1.75, 0.06, 72),
+                new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.45, metalness: 0.55 })
+            );
+            disc.castShadow = true;
+            disc.receiveShadow = true;
+            equatorialGroup.add(disc);
+
+            // Cara superior (primavera–verano) y cara inferior (otoño–invierno)
+            const topFace = new THREE.Mesh(
+                new THREE.CircleGeometry(1.68, 72),
+                new THREE.MeshStandardMaterial({ map: createEquatorialFaceTexture(true), roughness: 0.6 })
+            );
+            topFace.rotation.x = -Math.PI / 2;
+            topFace.position.y = 0.032;
+            topFace.receiveShadow = true;
+            equatorialGroup.add(topFace);
+
+            const bottomFace = new THREE.Mesh(
+                new THREE.CircleGeometry(1.68, 72),
+                new THREE.MeshStandardMaterial({ map: createEquatorialFaceTexture(false), roughness: 0.6 })
+            );
+            bottomFace.rotation.x = Math.PI / 2;
+            bottomFace.position.y = -0.032;
+            bottomFace.receiveShadow = true;
+            equatorialGroup.add(bottomFace);
+
+            // Gnomon: varilla paralela al eje terrestre que atraviesa el centro del disco
+            const gnomonMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.8 });
+            gnomonMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, GNOMON_HALF * 2, 20), gnomonMat);
+            gnomonMesh.castShadow = true;
+            equatorialGroup.add(gnomonMesh);
+
+            // Punta norte en forma de flecha (hacia la estrella Polar)
+            const tip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.32, 20), new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.5, roughness: 0.3 }));
+            tip.position.y = GNOMON_HALF + 0.16;
+            tip.castShadow = true;
+            equatorialGroup.add(tip);
+
+            sundialGroup.add(equatorialGroup);
+            scene.add(sundialGroup);
+            updateDialTilt();
+        }
+
+        /** Inclina el reloj según la latitud: el gnomon queda paralelo al eje terrestre. */
+        function updateDialTilt() {
+            if (!equatorialGroup) return;
+            equatorialGroup.rotation.set((state.latitude - 90) * DEG, 0, 0);
+            // Extremo sur de la varilla y pilar vertical que lo sostiene desde el pedestal
+            const southEnd = DIAL_CENTER.clone().addScaledVector(gnomonAxis(), -GNOMON_HALF);
+            const base = 1.25;
+            const h = Math.max(0.05, southEnd.y - base);
+            gnomonPillar.scale.set(1, h, 1);
+            gnomonPillar.position.set(0, base + h / 2, southEnd.z);
+        }
+
+        function createCompassTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024; canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+            const cx = 512, cy = 512;
+            const grad = ctx.createRadialGradient(cx, cy, 40, cx, cy, 512);
+            grad.addColorStop(0, '#f5f5f4'); grad.addColorStop(1, '#d6d3d1');
+            ctx.fillStyle = grad; ctx.fillRect(0, 0, 1024, 1024);
+            ctx.strokeStyle = '#57534e'; ctx.lineWidth = 8;
+            ctx.beginPath(); ctx.arc(cx, cy, 490, 0, Math.PI * 2); ctx.stroke();
+            // Línea meridiana Norte–Sur
+            ctx.strokeStyle = '#b45309'; ctx.lineWidth = 6; ctx.setLineDash([24, 16]);
+            ctx.beginPath(); ctx.moveTo(cx, 70); ctx.lineTo(cx, 954); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(180, 83, 9, 0.16)';
+            for (let i = 0; i < 8; i++) {
+                ctx.save(); ctx.translate(cx, cy); ctx.rotate((i * Math.PI) / 4);
+                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(22, -90); ctx.lineTo(0, -300); ctx.lineTo(-22, -90); ctx.closePath(); ctx.fill();
+                ctx.restore();
+            }
+            ctx.font = 'bold 64px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#b91c1c'; ctx.fillText('N', cx, 40 + 36);
+            ctx.fillStyle = '#292524'; ctx.fillText('S', cx, 1024 - 76);
+            ctx.fillText('O', 76, cy); ctx.fillText('E', 1024 - 76, cy);
+            ctx.font = 'bold 30px sans-serif'; ctx.fillStyle = '#78350f';
+            ctx.fillText('meridiana', cx + 90, 210);
+            const tex = new THREE.CanvasTexture(canvas); tex.anisotropy = 8;
+            return tex;
+        }
+
+        /**
+         * Cuadrante del reloj ecuatorial. En la textura, "arriba" es la dirección de la sombra al mediodía
+         * (hacia el norte en la cara superior; hacia el norte también en la inferior). Cada hora = 15°.
+         */
+        function createEquatorialFaceTexture(isTop) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024; canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+            const cx = 512, cy = 512;
+            ctx.fillStyle = isTop ? '#fef3c7' : '#e0f2fe';
+            ctx.fillRect(0, 0, 1024, 1024);
+            ctx.strokeStyle = '#57534e'; ctx.lineWidth = 10;
+            ctx.beginPath(); ctx.arc(cx, cy, 500, 0, Math.PI * 2); ctx.stroke();
+            ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.arc(cx, cy, 360, 0, Math.PI * 2); ctx.stroke();
+            const ROMANOS = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+            for (let q = 0; q < 96; q++) {                 // marcas cada 15 minutos (3.75°)
+                const h = q / 4;
+                const H = (h - 12) * 15 * DEG;
+                // Dirección de la sombra en el disco: local (x, z) = (sin H, −cos H)
+                const sx = Math.sin(H);
+                const sy = isTop ? -Math.cos(H) : Math.cos(H);   // y de canvas (abajo positivo)
+                const major = q % 4 === 0;
+                const daylight = h >= 5 && h <= 19;
+                ctx.strokeStyle = daylight ? '#292524' : 'rgba(41,37,36,.25)';
+                ctx.lineWidth = major ? (h === 12 ? 9 : 5) : 2;
+                const r0 = major ? 70 : 300, r1 = 360;
+                ctx.beginPath();
+                ctx.moveTo(cx + sx * r0, cy + sy * r0);
+                ctx.lineTo(cx + sx * r1, cy + sy * r1);
+                ctx.stroke();
+                if (major && daylight) {
+                    const label = ROMANOS[h % 12];
+                    ctx.save();
+                    ctx.translate(cx + sx * 425, cy + sy * 425);
+                    ctx.rotate(Math.atan2(sx, -sy));
+                    ctx.fillStyle = h === 12 ? '#b45309' : '#1c1917';
+                    ctx.font = `bold ${h === 12 ? 62 : 50}px Georgia, serif`;
+                    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    ctx.fillText(label, 0, 0);
+                    ctx.restore();
+                }
+            }
+            ctx.fillStyle = '#334155'; ctx.font = 'bold 34px sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(isTop ? 'Cara de primavera–verano' : 'Cara de otoño–invierno', cx, cy + (isTop ? 170 : -170));
+            ctx.font = '26px sans-serif';
+            ctx.fillText('15° = 1 hora', cx, cy + (isTop ? 215 : -215));
+            const tex = new THREE.CanvasTexture(canvas); tex.anisotropy = 8;
+            return tex;
+        }
+
+        // ==========================================
+        // MODELO 3D REDISEÑADO DE DR. MOI (ZORRO ESTILIZADO)
+        // ==========================================
+        function buildDrMoi3D() {
+            const root = new THREE.Group();
+            // Posición inicial en el jardín
+            root.position.copy(foxMover.pos);
+            root.rotation.y = foxMover.facingY;
+
+            // Materiales del zorro y su ropa
+            const furOrange = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.65 });
+            const furLightOrange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 });
+            const furCream = new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.75 });
+            const furBlack = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+            const suitCharcoal = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+            const vestSlate = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75 });
+            const shirtWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+            const tieBrown = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 });
+            const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
+            const noseGlossyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.2 });
+
+            // --- PIERNAS Y PATAS DE ZORRO ---
+            function createLeg(xOffset) {
+                const legGroup = new THREE.Group();
+                legGroup.position.set(xOffset, 0.85, 0);
+
+                // Muslo pelaje naranja
+                const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.35, 14), furOrange);
+                thigh.position.y = -0.15;
+                thigh.castShadow = true;
+                legGroup.add(thigh);
+
+                // Pantorrilla oscura característica de zorro
+                const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.45, 14), furBlack);
+                shin.position.y = -0.52;
+                shin.castShadow = true;
+                legGroup.add(shin);
+
+                // Pata con dedos
+                const paw = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.38), furBlack);
+                paw.position.set(0, -0.78, 0.08);
+                paw.castShadow = true;
+                legGroup.add(paw);
+
+                return legGroup;
+            }
+
+            const leftLeg = createLeg(-0.24);
+            const rightLeg = createLeg(0.24);
+            root.add(leftLeg, rightLeg);
+
+            // --- PELVIS / TORSO ARTICULADO ---
+            const bodyPivot = new THREE.Group();
+            bodyPivot.position.set(0, 0.9, 0);
+            root.add(bodyPivot);
+
+            // Saco de profesor
+            const torsoMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 1.05, 18), suitCharcoal);
+            torsoMesh.position.y = 0.52;
+            torsoMesh.scale.set(1.05, 1, 0.78);
+            torsoMesh.castShadow = true;
+            torsoMesh.receiveShadow = true;
+            bodyPivot.add(torsoMesh);
+
+            // Pechera de chaleco gris
+            const vestMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.88, 16, 1, false, -0.65, 1.3), vestSlate);
+            vestMesh.position.set(0, 0.54, 0.08);
+            vestMesh.scale.set(1.02, 1, 0.76);
+            bodyPivot.add(vestMesh);
+
+            // Camisa blanca y corbata
+            const shirtV = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.42, 4), shirtWhite);
+            shirtV.rotation.x = Math.PI;
+            shirtV.rotation.y = Math.PI / 4;
+            shirtV.position.set(0, 0.84, 0.31);
+            bodyPivot.add(shirtV);
+
+            const tie = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.48, 0.04), tieBrown);
+            tie.position.set(0, 0.66, 0.35);
+            bodyPivot.add(tie);
+
+            // Gafete / Placa "DR. MOI" en el pecho izquierdo
+            const badgeTex = createBadgeTexture();
+            const badgeMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(0.28, 0.2, 0.03),
+                new THREE.MeshStandardMaterial({ map: badgeTex, roughness: 0.3 })
+            );
+            badgeMesh.position.set(0.24, 0.76, 0.34);
+            badgeMesh.rotation.y = 0.25;
+            bodyPivot.add(badgeMesh);
+
+            // --- COLA GRANDE, CURVA Y ESPONJOSA DE ZORRO ---
+            const tailPivot = new THREE.Group();
+            tailPivot.position.set(0, 0.25, -0.35);
+            bodyPivot.add(tailPivot);
+
+            const tailCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(0, 0, 0),
+                new THREE.Vector3(0, 0.15, -0.55),
+                new THREE.Vector3(0, 0.65, -0.95),
+                new THREE.Vector3(0, 1.15, -0.78)
+            ]);
+            const tailSegments = 16;
+            for (let i = 0; i <= tailSegments; i++) {
+                const t = i / tailSegments;
+                const pt = tailCurve.getPoint(t);
+                // Perfil grueso y esponjoso en el centro, afilado en ambos extremos
+                const radius = Math.sin(t * Math.PI) * 0.32 + 0.07;
+                const isTip = t > 0.72;
+                const puff = new THREE.Mesh(
+                    new THREE.SphereGeometry(radius, 14, 14),
+                    isTip ? furCream : furOrange
+                );
+                puff.position.copy(pt);
+                puff.castShadow = true;
+                tailPivot.add(puff);
+            }
+
+            // --- CUELLO Y CABEZA DETALLADA DE ZORRO ---
+            const headPivot = new THREE.Group();
+            headPivot.position.set(0, 1.12, 0.04);
+            bodyPivot.add(headPivot);
+
+            // Pelaje blanco esponjoso del cuello
+            const neckFluff = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.42, 16), furCream);
+            neckFluff.position.set(0, 0.05, 0.06);
+            headPivot.add(neckFluff);
+
+            // Cráneo principal naranja estilizado
+            const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.46, 24, 24), furLightOrange);
+            cranium.position.set(0, 0.38, 0);
+            cranium.scale.set(1.06, 0.96, 1.04);
+            cranium.castShadow = true;
+            headPivot.add(cranium);
+
+            // Mejillas laterales blancas esponjosas (muy características del zorro)
+            function createCheek(side) {
+                const cheekGroup = new THREE.Group();
+                cheekGroup.position.set(side * 0.34, 0.26, 0.14);
+
+                const mainCheek = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), furCream);
+                mainCheek.scale.set(1.25, 0.85, 0.95);
+                cheekGroup.add(mainCheek);
+
+                // Mechón lateral puntiagudo
+                const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.32, 10), furCream);
+                tuft.position.set(side * 0.18, -0.02, -0.04);
+                tuft.rotation.z = -side * 1.25;
+                cheekGroup.add(tuft);
+
+                return cheekGroup;
+            }
+            headPivot.add(createCheek(-1), createCheek(1));
+
+            // Hocico alargado y puntiagudo (parte superior naranja + mandíbula inferior blanca)
+            const snoutGroup = new THREE.Group();
+            snoutGroup.position.set(0, 0.27, 0.38);
+            headPivot.add(snoutGroup);
+
+            const upperSnout = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.56, 16), furLightOrange);
+            upperSnout.rotation.x = Math.PI / 2 + 0.08;
+            upperSnout.scale.set(1.05, 1, 0.78);
+            upperSnout.position.set(0, 0.04, 0.18);
+            upperSnout.castShadow = true;
+            snoutGroup.add(upperSnout);
+
+            // Mandíbula inferior articulada (para bostezar al amanecer, hablar en clase y roncar de noche)
+            const jawPivot = new THREE.Group();
+            jawPivot.position.set(0, -0.02, 0.02);
+            snoutGroup.add(jawPivot);
+
+            const lowerSnout = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5, 16), furCream);
+            lowerSnout.rotation.x = Math.PI / 2 - 0.05;
+            lowerSnout.scale.set(1.0, 1, 0.65);
+            lowerSnout.position.set(0, -0.02, 0.13);
+            jawPivot.add(lowerSnout);
+
+            // Interior de la boca y lengüita rosada (visibles al bostezar o hablar)
+            const mouthInterior = new THREE.Mesh(
+                new THREE.SphereGeometry(0.11, 12, 10),
+                new THREE.MeshBasicMaterial({ color: 0x7f1d1d })
+            );
+            mouthInterior.scale.set(0.85, 0.45, 1.3);
+            mouthInterior.position.set(0, 0.01, 0.14);
+            jawPivot.add(mouthInterior);
+
+            const tongueMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.065, 10, 8),
+                new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.4 })
+            );
+            tongueMesh.scale.set(0.85, 0.35, 1.35);
+            tongueMesh.position.set(0, 0.025, 0.17);
+            jawPivot.add(tongueMesh);
+
+            // Nariz negra brillante en la punta del hocico
+            const noseMesh = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 16), noseGlossyMat);
+            noseMesh.scale.set(1.15, 0.9, 1.0);
+            noseMesh.position.set(0, 0.03, 0.45);
+            snoutGroup.add(noseMesh);
+
+            // Ojos expresivos, párpados (para dormir/parpadear) y cejas
+            function createEye(side) {
+                const eyeGroup = new THREE.Group();
+                eyeGroup.position.set(side * 0.19, 0.42, 0.37);
+                eyeGroup.rotation.y = side * 0.24;
+                eyeGroup.rotation.x = -0.1;
+
+                const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 16), eyeWhiteMat);
+                sclera.scale.set(1, 1.08, 0.7);
+                eyeGroup.add(sclera);
+
+                const pupilGroup = new THREE.Group();
+                const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 14), furBlack);
+                pupil.position.set(0, 0, 0.052);
+                pupilGroup.add(pupil);
+
+                const glint = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), eyeWhiteMat);
+                glint.position.set(0.02, 0.022, 0.092);
+                pupilGroup.add(glint);
+                eyeGroup.add(pupilGroup);
+
+                // Párpado superior para animación de sueño y parpadeo natural
+                const eyelid = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.102, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+                    furOrange
+                );
+                eyelid.rotation.x = -Math.PI * 0.48; // Abierto por defecto
+                eyeGroup.add(eyelid);
+
+                // Ceja expresiva
+                const brow = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.035, 0.04), furBlack);
+                brow.position.set(0, 0.13, 0.04);
+                brow.rotation.z = -side * 0.12;
+                eyeGroup.add(brow);
+
+                return { eyeGroup, pupilGroup, eyelid, brow, baseBrowY: 0.13, baseBrowRotZ: -side * 0.12 };
+            }
+
+            const leftEye = createEye(-1);
+            const rightEye = createEye(1);
+            headPivot.add(leftEye.eyeGroup, rightEye.eyeGroup);
+
+            // Copete oscuro estilizado sobre la frente
+            const hairTuft1 = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.28, 10), furBlack);
+            hairTuft1.position.set(0, 0.84, 0.12);
+            hairTuft1.rotation.x = 0.55;
+            headPivot.add(hairTuft1);
+
+            const hairTuft2 = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 10), furBlack);
+            hairTuft2.position.set(-0.09, 0.81, 0.06);
+            hairTuft2.rotation.set(0.45, 0, 0.35);
+            headPivot.add(hairTuft2);
+
+            // Dos orejas triangulares grandes de zorro (naranja fuera, crema dentro, punta negra)
+            function createFoxEar(side) {
+                const earPivot = new THREE.Group();
+                earPivot.position.set(side * 0.28, 0.68, -0.02);
+                earPivot.rotation.z = -side * 0.22;
+
+                // Oreja exterior naranja
+                const outerEar = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.56, 4), furOrange);
+                outerEar.rotation.y = Math.PI / 4;
+                outerEar.scale.set(1.1, 1, 0.52);
+                outerEar.position.y = 0.26;
+                outerEar.castShadow = true;
+                earPivot.add(outerEar);
+
+                // Interior crema
+                const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 4), furCream);
+                innerEar.rotation.y = Math.PI / 4;
+                innerEar.scale.set(1.05, 1, 0.45);
+                innerEar.position.set(0, 0.21, 0.032);
+                earPivot.add(innerEar);
+
+                // Punta negra característica de zorro
+                const blackTip = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.24, 4), furBlack);
+                blackTip.rotation.y = Math.PI / 4;
+                blackTip.scale.set(1.1, 1, 0.54);
+                blackTip.position.set(0, 0.43, 0);
+                earPivot.add(blackTip);
+
+                return earPivot;
+            }
+
+            const leftEar = createFoxEar(-1);
+            const rightEar = createFoxEar(1);
+            headPivot.add(leftEar, rightEar);
+
+            // Gorro de chef para el mediodía (cocinando)
+            const chefHatGroup = new THREE.Group();
+            chefHatGroup.position.set(0, 0.86, 0.02);
+            chefHatGroup.visible = false;
+            const chefBand = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.32, 0.34, 0.14, 18),
+                shirtWhite
+            );
+            chefBand.position.y = 0.07;
+            const chefPuffMain = new THREE.Mesh(
+                new THREE.SphereGeometry(0.38, 16, 14),
+                shirtWhite
+            );
+            chefPuffMain.position.set(0, 0.28, 0);
+            chefPuffMain.scale.set(1.15, 0.72, 1.15);
+            const chefPuffLeft = new THREE.Mesh(
+                new THREE.SphereGeometry(0.24, 14, 12),
+                shirtWhite
+            );
+            chefPuffLeft.position.set(-0.24, 0.22, 0.05);
+            const chefPuffRight = new THREE.Mesh(
+                new THREE.SphereGeometry(0.24, 14, 12),
+                shirtWhite
+            );
+            chefPuffRight.position.set(0.24, 0.22, 0.05);
+            chefHatGroup.add(chefBand, chefPuffMain, chefPuffLeft, chefPuffRight);
+            headPivot.add(chefHatGroup);
+
+            // Gorro de dormir con pompón para la noche
+            const sleepCapGroup = new THREE.Group();
+            sleepCapGroup.position.set(0, 0.84, 0.0);
+            sleepCapGroup.rotation.x = -0.35;
+            sleepCapGroup.visible = false;
+            const sleepCapMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.7 });
+            const capBase = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.31, 0.35, 0.16, 18),
+                new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.7 })
+            );
+            capBase.position.y = 0.06;
+            const capCone = new THREE.Mesh(
+                new THREE.ConeGeometry(0.31, 0.68, 18),
+                sleepCapMat
+            );
+            capCone.position.set(0, 0.44, -0.14);
+            capCone.rotation.x = -0.58;
+            const capPom = new THREE.Mesh(
+                new THREE.SphereGeometry(0.095, 14, 14),
+                new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.6 })
+            );
+            capPom.position.set(0, 0.74, -0.36);
+            sleepCapGroup.add(capBase, capCone, capPom);
+            headPivot.add(sleepCapGroup);
+
+            // --- BRAZOS ARTICULADOS CON HOMBRO, CODO Y MANO ---
+            function createArm(side) {
+                const armPivot = new THREE.Group();
+                armPivot.position.set(side * 0.48, 0.92, 0.04);
+
+                // Brazo superior (hombro -> codo)
+                const upperSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.115, 0.28, 14), suitCharcoal);
+                upperSleeve.position.y = -0.14;
+                upperSleeve.castShadow = true;
+                armPivot.add(upperSleeve);
+
+                // Articulación del codo
+                const elbowPivot = new THREE.Group();
+                elbowPivot.position.set(0, -0.28, 0);
+                armPivot.add(elbowPivot);
+
+                // Antebrazo (codo -> muñeca)
+                const forearmSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.26, 14), suitCharcoal);
+                forearmSleeve.position.y = -0.13;
+                forearmSleeve.castShadow = true;
+                elbowPivot.add(forearmSleeve);
+
+                // Puño blanco de camisa
+                const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.04, 14), shirtWhite);
+                cuff.position.y = -0.26;
+                elbowPivot.add(cuff);
+
+                // Mano naranja de zorro
+                const hand = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 14), furLightOrange);
+                hand.position.y = -0.32;
+                hand.castShadow = true;
+                elbowPivot.add(hand);
+
+                return { armPivot, elbowPivot, hand };
+            }
+
+            const leftArm = createArm(-1);
+            const rightArm = createArm(1);
+            bodyPivot.add(leftArm.armPivot, rightArm.armPivot);
+
+            // Accesorios en manos de Dr. Moi (anclados a los antebrazos/codos para doblarse de forma realista)
+            // Libro en mano izquierda (Mañana / Tarde)
+            const bookGroup = new THREE.Group();
+            bookGroup.position.set(0, -0.34, 0.14);
+            const bookCover = new THREE.Mesh(
+                new THREE.BoxGeometry(0.32, 0.06, 0.4),
+                new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.6 })
+            );
+            const bookPages = new THREE.Mesh(
+                new THREE.BoxGeometry(0.28, 0.07, 0.36),
+                new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.8 })
+            );
+            bookGroup.add(bookCover, bookPages);
+            leftArm.elbowPivot.add(bookGroup);
+
+            // Tiza / Puntero en mano derecha (Mañana)
+            const chalkStick = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.025, 0.025, 0.24, 10),
+                new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
+            );
+            chalkStick.position.set(0, -0.34, 0.14);
+            chalkStick.rotation.x = Math.PI / 2;
+            rightArm.elbowPivot.add(chalkStick);
+
+            // Taza humeante de café en mano derecha (Amanecer)
+            const mugGroup = new THREE.Group();
+            mugGroup.position.set(0, -0.33, 0.14);
+            mugGroup.visible = false;
+            const mugBody = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.09, 0.08, 0.18, 16),
+                new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 })
+            );
+            const coffeeTop = new THREE.Mesh(
+                new THREE.CircleGeometry(0.08, 16),
+                new THREE.MeshBasicMaterial({ color: 0x451a03 })
+            );
+            coffeeTop.rotation.x = -Math.PI / 2;
+            coffeeTop.position.y = 0.085;
+            mugGroup.add(mugBody, coffeeTop);
+            rightArm.elbowPivot.add(mugGroup);
+
+            // Espátula de cocina en mano derecha (Mediodía)
+            const spatulaGroup = new THREE.Group();
+            spatulaGroup.position.set(0, -0.34, 0.22);
+            spatulaGroup.rotation.x = Math.PI / 2;
+            spatulaGroup.visible = false;
+            const spatHandle = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.02, 0.02, 0.34, 10),
+                new THREE.MeshStandardMaterial({ color: 0x78350f })
+            );
+            const spatBlade = new THREE.Mesh(
+                new THREE.BoxGeometry(0.11, 0.14, 0.015),
+                new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.2 })
+            );
+            spatBlade.position.y = 0.22;
+            spatulaGroup.add(spatHandle, spatBlade);
+            rightArm.elbowPivot.add(spatulaGroup);
+
+            // Salero / Condimento en mano izquierda para sazonar al mediodía
+            const shakerGroup = new THREE.Group();
+            shakerGroup.position.set(0, -0.34, 0.12);
+            shakerGroup.visible = false;
+            const shakerBody = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.045, 0.05, 0.14, 12),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.3 })
+            );
+            const shakerCap = new THREE.Mesh(
+                new THREE.SphereGeometry(0.046, 12, 8),
+                new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
+            );
+            shakerCap.position.y = 0.07;
+            shakerGroup.add(shakerBody, shakerCap);
+            leftArm.elbowPivot.add(shakerGroup);
+
+            scene.add(root);
+
+            foxRig = {
+                root,
+                bodyPivot,
+                headPivot,
+                jawPivot,
+                noseMesh,
+                tailPivot,
+                leftLeg,
+                rightLeg,
+                leftEar,
+                rightEar,
+                leftEye,
+                rightEye,
+                leftArm: leftArm.armPivot,
+                leftElbow: leftArm.elbowPivot,
+                rightArm: rightArm.armPivot,
+                rightElbow: rightArm.elbowPivot,
+                chefHatGroup,
+                sleepCapGroup,
+                bookGroup,
+                chalkStick,
+                mugGroup,
+                spatulaGroup,
+                shakerGroup
+            };
+        }
+
+        function createBadgeTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 96;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, 128, 96);
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 8;
+            ctx.strokeRect(4, 4, 120, 88);
+            ctx.font = 'bold 32px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#0284c7';
+            ctx.fillText('DR.', 64, 42);
+            ctx.fillStyle = '#ea580c';
+            ctx.fillText('MOI', 64, 78);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // ==========================================
+        // ACCESORIOS DE RUTINA (COCINA DE MEDIODÍA Y CAMPAMENTO NOCTURNO)
+        // ==========================================
+        function buildRoutineProps() {
+            // 1. ESTACIÓN DE COCINA PARA EL MEDIODÍA (Zona Sureste: x: 4.5, z: 1.8)
+            const cookingStation = new THREE.Group();
+            cookingStation.position.set(4.5, 0, 1.8);
+            cookingStation.rotation.y = -0.55;
+            cookingStation.visible = false;
+
+            const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
+            const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 0.72), woodMat);
+            tableTop.position.y = 0.78;
+            tableTop.castShadow = true;
+            tableTop.receiveShadow = true;
+            cookingStation.add(tableTop);
+
+            [[-0.48, -0.28], [0.48, -0.28], [-0.48, 0.28], [0.48, 0.28]].forEach(([lx, lz]) => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.78, 8), woodMat);
+                leg.position.set(lx, 0.39, lz);
+                leg.castShadow = true;
+                cookingStation.add(leg);
+            });
+
+            // Hornilla portátil
+            const stove = new THREE.Mesh(
+                new THREE.BoxGeometry(0.46, 0.1, 0.42),
+                new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
+            );
+            stove.position.set(-0.12, 0.87, 0);
+            cookingStation.add(stove);
+
+            // Sartén con ingredientes coloridos
+            const pan = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.24, 0.21, 0.07, 20),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 })
+            );
+            pan.position.set(-0.12, 0.96, 0);
+            cookingStation.add(pan);
+
+            const panHandle = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.022, 0.022, 0.28, 8),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a })
+            );
+            panHandle.rotation.z = Math.PI / 2;
+            panHandle.position.set(-0.44, 0.97, 0);
+            cookingStation.add(panHandle);
+
+            // Comida en la sartén (tortilla / vegetales)
+            const foodBase = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.18, 0.18, 0.03, 16),
+                new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 })
+            );
+            foodBase.position.set(-0.12, 0.985, 0);
+            cookingStation.add(foodBase);
+
+            // Platito lateral
+            const plate = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.18, 0.14, 0.03, 18),
+                new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 })
+            );
+            plate.position.set(0.34, 0.835, 0.06);
+            cookingStation.add(plate);
+
+            scene.add(cookingStation);
+
+            // 2. CAMPAMENTO NOCTURNO (Zona Suroeste: x: -4.2, z: 2.0)
+            const sleepCamp = new THREE.Group();
+            sleepCamp.position.set(-4.2, 0, 2.0);
+            sleepCamp.rotation.y = 0.45;
+            sleepCamp.visible = false;
+
+            // Colchoneta / Manta acogedora
+            const matMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(1.3, 0.1, 1.85),
+                new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.85 })
+            );
+            matMesh.position.set(0, 0.05, 0.25);
+            matMesh.receiveShadow = true;
+            sleepCamp.add(matMesh);
+
+            // Almohada mullida
+            const pillowMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(0.75, 0.16, 0.42),
+                new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 })
+            );
+            pillowMesh.position.set(0, 0.16, -0.35);
+            pillowMesh.castShadow = true;
+            sleepCamp.add(pillowMesh);
+
+            // Farolito de noche con luz puntual cálida
+            const lanternGroup = new THREE.Group();
+            lanternGroup.position.set(0.88, 0, 0.35);
+            const lanternBase = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.14, 0.16, 0.08, 12),
+                new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6 })
+            );
+            lanternBase.position.y = 0.04;
+            const lanternGlass = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.11, 0.11, 0.24, 12),
+                new THREE.MeshBasicMaterial({ color: 0xfef08a })
+            );
+            lanternGlass.position.y = 0.2;
+            const lanternTop = new THREE.Mesh(
+                new THREE.ConeGeometry(0.15, 0.12, 12),
+                new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6 })
+            );
+            lanternTop.position.y = 0.38;
+
+            const lanternLight = new THREE.PointLight(0xfbbf24, 0, 8);
+            lanternLight.position.set(0, 0.3, 0);
+            lanternGroup.add(lanternBase, lanternGlass, lanternTop, lanternLight);
+            sleepCamp.add(lanternGroup);
+
+            scene.add(sleepCamp);
+
+            // 3. PARTÍCULAS DE VAPOR (Para café matutino y sartén del mediodía)
+            const steamMat = new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.55
+            });
+            for (let i = 0; i < 8; i++) {
+                const puff = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), steamMat.clone());
+                puff.visible = false;
+                scene.add(puff);
+                steamParticles.push({
+                    mesh: puff,
+                    phase: i * 0.8
+                });
+            }
+
+            // 4. SPRITES "Zzz" PARA CUANDO DUERME DE NOCHE
+            const zzzTex = createZzzTexture();
+            for (let i = 0; i < 3; i++) {
+                const spMat = new THREE.SpriteMaterial({ map: zzzTex, transparent: true, opacity: 0 });
+                const sp = new THREE.Sprite(spMat);
+                sp.scale.set(0.45, 0.45, 1);
+                scene.add(sp);
+                zzzSprites.push({ sprite: sp, phase: i * 2.1 });
+            }
+
+            propsRig = {
+                cookingStation,
+                sleepCamp,
+                lanternLight
+            };
+        }
+
+        function createZzzTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.font = 'bold 74px Fredoka, sans-serif';
+            ctx.fillStyle = '#fef08a';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 8;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.strokeText('Zzz', 64, 64);
+            ctx.fillText('Zzz', 64, 64);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // ==========================================
+        // SOL INTERACTIVO Y TRAYECTORIA CELESTE 3D
+        // ==========================================
+        function buildSunAndTrajectory() {
+            const sunGeo = new THREE.SphereGeometry(1.15, 32, 32);
+            const sunMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+            sunMesh = new THREE.Mesh(sunGeo, sunMat);
+            scene.add(sunMesh);
+
+            const glowGeo = new THREE.SphereGeometry(1.65, 32, 32);
+            const glowMat = new THREE.MeshBasicMaterial({
+                color: 0xf59e0b,
+                transparent: true,
+                opacity: 0.35
+            });
+            sunGlowMesh = new THREE.Mesh(glowGeo, glowMat);
+            sunMesh.add(sunGlowMesh);
+
+            const arcGeo = new THREE.BufferGeometry();
+            const arcMat = new THREE.LineDashedMaterial({
+                color: 0xffffff,
+                dashSize: 0.5,
+                gapSize: 0.35,
+                transparent: true,
+                opacity: 0.85
+            });
+            sunArcLine = new THREE.Line(arcGeo, arcMat);
+            scene.add(sunArcLine);
+
+            rebuildSolarArc();
+        }
+
+        function calculateSunCoords(hour, declinationDeg) {
+            return sunDirection(hour, declinationDeg).multiplyScalar(SKY_RADIUS);
+        }
+
+        function rebuildSolarArc() {
+            sunArcPoints = [];
+            const { rise, set } = sunriseSunset();
+            const segments = 80;
+            for (let i = 0; i <= segments; i++) {
+                const h = rise + (i / segments) * (set - rise);
+                sunArcPoints.push(calculateSunCoords(h, state.declination));
+            }
+            if (sunArcPoints.length < 2) sunArcPoints.push(new THREE.Vector3(), new THREE.Vector3());
+            sunArcLine.geometry.setFromPoints(sunArcPoints);
+            sunArcLine.computeLineDistances();
+            sunArcLine.visible = sunriseSunset().polar !== 'noche';
+        }
+
+        // ==========================================
+        // ACTUALIZACIÓN DE POSICIÓN SOLAR, CIELO Y RUTINA DEL ZORRO
+        // ==========================================
+        function updateSunPosition() {
+            const dir = sunDirection(state.hour, state.declination);
+            const pos = dir.clone().multiplyScalar(SKY_RADIUS);
+            const altDeg = Math.asin(Math.max(-1, Math.min(1, dir.y))) / DEG;
+            sunMesh.position.copy(pos);
+            sunMesh.visible = altDeg > -4;
+
+            // Luz direccional: viene del Sol real; de noche, luz tenue de luna
+            const isNight = altDeg <= 0;
+            if (!isNight) {
+                sunLight.position.copy(sunLight.target.position).addScaledVector(dir, 25);
+            } else {
+                sunLight.position.set(-14, 14, -18);
+            }
+
+            // Transición de colores del cielo: Alba -> Día -> Atardecer -> Noche estrellada
+            const skyColor = new THREE.Color();
+            let nightFactor = 0;
+
+            if (altDeg < -8) {
+                // Noche estrellada
+                skyColor.set(0x0f172a);
+                nightFactor = 1;
+            } else if (altDeg < 0) {
+                // Crepúsculo: del violeta nocturno al naranja del horizonte
+                const t = (altDeg + 8) / 8;
+                skyColor.lerpColors(new THREE.Color(0x1e1b4b), new THREE.Color(0xfb923c), t);
+                nightFactor = 1 - t * 0.85;
+            } else {
+                // Día: más azul mientras más alto va el Sol
+                const t = Math.min(1, altDeg / 25);
+                skyColor.lerpColors(new THREE.Color(0xfb923c), new THREE.Color(0x38bdf8), Math.pow(t, 0.6));
+                nightFactor = 0;
+            }
+
+            scene.background = skyColor;
+            scene.fog.color.copy(skyColor);
+
+            // Estrellas, Luna y Farolito nocturno
+            if (starsPoints) starsPoints.material.opacity = nightFactor * 0.95;
+            if (moonMesh) moonMesh.material.opacity = nightFactor * 0.95;
+            if (propsRig.lanternLight) {
+                propsRig.lanternLight.intensity = nightFactor * 2.2;
+            }
+
+            // Intensidad de luces ambientales y solares
+            const heightRatio = Math.min(1, Math.max(0, altDeg / 65));
+            sunLight.intensity = isNight ? 0.28 : (0.65 + heightRatio * 0.95);
+            sunLight.color.set(isNight ? 0x93c5fd : (heightRatio < 0.3 ? 0xfdba74 : 0xfffbeb));
+            hemiLight.intensity = isNight ? 0.25 : 0.65;
+
+            // Determinar rutina actual de Dr. Moi según la hora
+            updateFoxRoutineState(altDeg);
+            updateUIReadouts(heightRatio, dir, altDeg);
+            checkRetos(altDeg);
+        }
+
+        function updateFoxRoutineState(altDeg = 10) {
+            const prevRoutine = state.routine;
+            let newRoutine = 'study';
+            if (altDeg < -2 && state.hour > 12) {
+                newRoutine = 'night_sleep';
+            } else if (state.hour < 8.5) {
+                newRoutine = 'morning_stretch';
+            } else if (state.hour < 11.5) {
+                newRoutine = 'study';
+            } else if (state.hour < 14.5) {
+                newRoutine = 'cooking';
+            } else if (state.hour < 17.5) {
+                newRoutine = 'afternoon';
+            } else {
+                newRoutine = 'night_sleep';
+            }
+
+            state.routine = newRoutine;
+
+            // Si cambió de rutina, reiniciar la secuencia de waypoints hacia la nueva zona
+            if (prevRoutine !== newRoutine) {
+                foxMover.waypointIndex = 0;
+                foxMover.pauseTimer = 0;
+                foxMover.isLyingDown = false;
+                const firstWp = ROUTINE_WAYPOINTS[newRoutine][0];
+                foxMover.targetPos.set(firstWp.x, 0, firstWp.z);
+            }
+
+            // Mostrar/ocultar accesorios y sombreros según la rutina
+            if (!foxRig.root) return;
+
+            foxRig.mugGroup.visible = (newRoutine === 'morning_stretch');
+            foxRig.bookGroup.visible = (newRoutine === 'study' || newRoutine === 'afternoon');
+            foxRig.chalkStick.visible = (newRoutine === 'study' || newRoutine === 'afternoon');
+            foxRig.chefHatGroup.visible = (newRoutine === 'cooking');
+            foxRig.spatulaGroup.visible = (newRoutine === 'cooking');
+            if (foxRig.shakerGroup) foxRig.shakerGroup.visible = (newRoutine === 'cooking');
+            foxRig.sleepCapGroup.visible = (newRoutine === 'night_sleep');
+
+            if (propsRig.cookingStation) {
+                propsRig.cookingStation.visible = (newRoutine === 'cooking');
+            }
+            if (propsRig.sleepCamp) {
+                propsRig.sleepCamp.visible = (newRoutine === 'night_sleep');
+            }
+        }
+
+        function updateUIReadouts(heightRatio, dir, altDeg) {
+            digitalClock.textContent = fmtHour(state.hour);
+            const eot = equationOfTimeMin(state.day);
+            const civil = state.hour + (4 * (MERIDIANO_OFICIAL - MONTERREY_LON) - eot) / 60;
+            civilClock.textContent = fmtHour(civil);
+
+            // Etiqueta de fecha y estación
+            const d = state.declination;
+            let estacion = '';
+            if (Math.abs(d) < 1.2) estacion = state.day < 180 ? 'Equinoccio de primavera' : 'Equinoccio de otoño';
+            else if (d > 22.8) estacion = 'Solsticio de verano';
+            else if (d < -22.8) estacion = 'Solsticio de invierno';
+            else if (state.day < 80 || state.day > 355) estacion = 'Invierno';
+            else if (state.day < 172) estacion = 'Primavera';
+            else if (state.day < 266) estacion = 'Verano';
+            else estacion = 'Otoño';
+            seasonNameLabel.textContent = `${dayLabel(state.day)} · ${estacion}`;
+
+            const lat = state.latitude;
+            const lugar = Math.abs(lat - 25.7) < 0.05 ? ' · Monterrey' : Math.abs(lat - 19.4) < 0.05 ? ' · CDMX' : lat < 0.05 ? ' · Ecuador' : lat > 66 - 0.05 ? ' · Círculo polar' : '';
+            latLabel.textContent = `${lat.toFixed(1)}° N${lugar}`;
+
+            // Sombra de un palo vertical de 1 m
+            if (altDeg <= 0) {
+                shadowLengthBadge.textContent = 'Sombra: Sin Sol';
+                shadowLengthBadge.className = 'text-[11px] font-semibold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full border border-indigo-300';
+            } else if (heightRatio < 0.32) {
+                shadowLengthBadge.textContent = 'Sombra: Muy Larga';
+                shadowLengthBadge.className = 'text-[11px] font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full border border-amber-300';
+            } else if (heightRatio < 0.72) {
+                shadowLengthBadge.textContent = 'Sombra: Media';
+                shadowLengthBadge.className = 'text-[11px] font-semibold bg-sky-100 text-sky-800 px-2 py-0.5 rounded-full border border-sky-300';
+            } else {
+                shadowLengthBadge.textContent = 'Sombra: Muy Corta';
+                shadowLengthBadge.className = 'text-[11px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-300';
+            }
+
+            // Panel de mediciones
+            const H = (state.hour - 12) * 15;
+            const north = -dir.z, east = dir.x;
+            const az = ((Math.atan2(east, north) / DEG) + 360) % 360;
+            const faceDot = dir.dot(gnomonAxis());          // seno de la declinación aparente sobre el disco
+            const sign = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+            setText('r-lat', `${lat.toFixed(1)}° N`);
+            setText('r-gnomon', `${lat.toFixed(1)}° sobre el suelo`);
+            setText('r-dec', `${sign(d)}°`);
+            setText('r-h', `${sign(H)}° ${H < 0 ? '(mañana)' : H > 0 ? '(tarde)' : '(mediodía)'}`);
+            setText('r-alt', `${altDeg.toFixed(1)}°`);
+            setText('r-az', altDeg > -4 ? `${az.toFixed(0)}°` : '—');
+            setText('r-face', altDeg <= 0 ? 'El Sol está bajo el horizonte' : Math.abs(faceDot) < 0.02 ? 'Ninguna: el Sol va por el canto del disco' : faceDot > 0 ? 'Cara de arriba (primavera–verano)' : 'Cara de abajo (otoño–invierno)');
+            setText('r-stick', altDeg > 0.5 ? `${(1 / Math.tan(altDeg * DEG)).toFixed(2)} m` : '—');
+            setText('r-eot', `${sign(eot)} min`);
+            const rs = sunriseSunset();
+            setText('r-rise', rs.polar === 'día' ? 'Día polar: el Sol no se pone' : rs.polar === 'noche' ? 'Noche polar: el Sol no sale' : `Sale ${fmtHour(rs.rise)} · se pone ${fmtHour(rs.set)} · ${(rs.set - rs.rise).toFixed(1)} h de luz`);
+
+            // Textos dinámicos según la rutina del zorro Dr. Moi
+            let message = '';
+            let badgeText = '';
+            let periodText = '';
+
+            switch (state.routine) {
+                case 'morning_stretch':
+                    periodText = '🌅 Amanecer y Desayuno';
+                    badgeText = '☕ Desperezándose';
+                    message = '¡Bostezo matutino! Me estiro con mi café mientras el Sol asoma por el <strong>Este</strong>: la sombra de la varilla cae del lado <strong>Oeste</strong> del disco, en las <strong>VI–VII</strong>.';
+                    break;
+                case 'study':
+                    periodText = '🌤️ Mañana de Estudio';
+                    badgeText = '📚 Clase Solar';
+                    message = '¡Hora de observar! La sombra del <strong>gnomon</strong> avanza exactamente <strong>15° cada hora</strong> hacia las <strong>X y XI</strong>, porque la Tierra gira 360° en 24 h.';
+                    break;
+                case 'cooking':
+                    periodText = '☀️ Mediodía Solar';
+                    badgeText = '🍳 Cocinando Almuerzo';
+                    message = '¡A cocinar! Cerca del mediodía solar el Sol cruza el <strong>meridiano</strong> por el Sur y la sombra marca las <strong>XII</strong>. Las sombras del jardín son las más cortas del día.';
+                    break;
+                case 'afternoon':
+                    periodText = '☀️ Tarde de Observación';
+                    badgeText = '📝 Tomando Notas';
+                    message = 'Por la tarde anoto cómo el Sol baja hacia el <strong>Oeste</strong>: la sombra pasa al lado Este del disco, sobre las <strong>III, IV y V</strong>.';
+                    break;
+                case 'night_sleep':
+                    periodText = '🌙 Atardecer y Noche';
+                    badgeText = '💤 Hora de Dormir';
+                    message = '¡Qué día tan productivo! El Sol se oculta en el horizonte, enciendo mi farolito y me pongo mi gorro de dormir junto al reloj solar. ¡Zzz!';
+                    break;
+            }
+
+            // Nota de la época del año (qué cara del disco leer)
+            if (state.routine !== 'night_sleep' && altDeg > 0) {
+                if (Math.abs(faceDot) < 0.02) message += ' <em>Hoy es equinoccio: el Sol va por el canto del disco y la sombra casi desaparece.</em>';
+                else if (faceDot < 0) message += ' <em>En esta época la sombra se lee en la <strong>cara de abajo</strong> (usa «⌚ Leer reloj»).</em>';
+            }
+            if (state.moiOverride && Date.now() < state.moiOverride.until) {
+                message = state.moiOverride.html;
+                badgeText = '🏅 ¡Reto logrado!';
+            }
+
+            timePeriodLabel.textContent = periodText;
+            moiActivityBadge.textContent = badgeText;
+            if (moiText.innerHTML !== message) {
+                moiText.innerHTML = message;
+            }
+        }
+
+        function setText(id, text) {
+            const el = document.getElementById(id);
+            if (el && el.textContent !== text) el.textContent = text;
+        }
+
+        // ==========================================
+        // RETOS PARA LOS ALUMNOS
+        // ==========================================
+        const RETOS = [
+            { id: 'noon', titulo: 'Mediodía solar', pregunta: 'Mueve la hora hasta que la sombra de la varilla marque exactamente las XII.',
+              ok: (a) => a > 0 && Math.abs(state.hour - 12) <= 0.05,
+              logro: 'H = 0°: el Sol cruza el meridiano por el Sur y la sombra cae sobre la línea XII, hacia el Norte.' },
+            { id: 'h45', titulo: '45° de giro', pregunta: 'Desde el mediodía, gira la sombra 45° hacia la tarde. ¿Qué hora solar marca?',
+              ok: (a) => a > 0 && Math.abs(state.hour - 15) <= 0.05,
+              logro: '45° ÷ 15° por hora = 3 horas: son las 15:00 de hora solar (III).' },
+            { id: 'winter', titulo: 'La cara de invierno', pregunta: 'Busca una fecha y hora en que la sombra se lea en la cara de abajo del disco.',
+              ok: (a) => a > 0 && state.declination < -1,
+              logro: 'Entre el equinoccio de otoño y el de primavera el Sol está al sur del ecuador celeste (δ < 0) y sólo ilumina la cara de abajo.' },
+            { id: 'equinox', titulo: 'Equinoccio de otoño', pregunta: 'Encuentra el día de otoño en que la sombra desaparece de las dos caras.',
+              ok: () => Math.abs(state.declination) < 0.5 && state.day > 200,
+              logro: 'Alrededor del 22 de septiembre δ = 0°: el Sol recorre el plano del ecuador y pasa justo por el canto del disco.' },
+            { id: 'equator', titulo: 'Reloj en el ecuador', pregunta: 'Lleva el reloj a la latitud 0°. ¿Cómo queda la varilla?',
+              ok: () => state.latitude <= 0.05,
+              logro: 'En el ecuador φ = 0°: la varilla queda horizontal, apuntando al Norte, y el disco queda vertical.' },
+        ];
+        let retosHechos = new Set();
+        try { retosHechos = new Set(JSON.parse(localStorage.getItem('leaf-reloj-retos') || '[]')); } catch (e) { /* sin almacenamiento */ }
+
+        function renderRetos() {
+            const list = document.getElementById('retos-list');
+            list.innerHTML = RETOS.map((r, i) => {
+                const done = retosHechos.has(r.id);
+                return `<li class="rounded-xl border border-slate-700 p-2.5 ${done ? 'reto-ok' : ''}">
+                    <p class="text-xs font-bold ${done ? 'text-emerald-300' : 'text-amber-300'}">${done ? '✅' : `${i + 1}.`} ${r.titulo}</p>
+                    <p class="text-[11px] text-slate-200 leading-snug mt-0.5">${r.pregunta}</p>
+                    ${done ? `<p class="text-[11px] text-emerald-200 leading-snug mt-1">${r.logro}</p>` : ''}
+                </li>`;
+            }).join('');
+            document.getElementById('retos-count').textContent = `${retosHechos.size}/${RETOS.length}`;
+        }
+
+        function checkRetos(altDeg) {
+            if (!state.interacted) return;          // no regalar retos al abrir la página
+            let nuevo = null;
+            RETOS.forEach(r => { if (!retosHechos.has(r.id) && r.ok(altDeg)) { retosHechos.add(r.id); nuevo = r; } });
+            if (!nuevo) return;
+            try { localStorage.setItem('leaf-reloj-retos', JSON.stringify([...retosHechos])); } catch (e) { /* nada */ }
+            const todos = retosHechos.size === RETOS.length;
+            state.moiOverride = {
+                html: `<strong>${nuevo.titulo}:</strong> ${nuevo.logro}${todos ? ' <strong>¡Completaste los 5 retos del reloj ecuatorial!</strong>' : ''}`,
+                until: Date.now() + 6000,
+            };
+            renderRetos();
+            setTimeout(() => updateSunPosition(), 6100);
+        }
+
+        // ==========================================
+        // LOCOMOCIÓN Y DESPLAZAMIENTO POR EL JARDÍN
+        // ==========================================
+        function updateFoxLocomotion(dt) {
+            if (!foxRig.root) return;
+
+            const waypoints = ROUTINE_WAYPOINTS[state.routine];
+            const currentWp = waypoints[foxMover.waypointIndex % waypoints.length];
+            foxMover.targetPos.set(currentWp.x, 0, currentWp.z);
+
+            // Vector hacia el destino actual
+            const toTarget = new THREE.Vector3().subVectors(foxMover.targetPos, foxMover.pos);
+            toTarget.y = 0;
+            const dist = toTarget.length();
+
+            const walkSpeed = (state.routine === 'night_sleep') ? 1.85 : 2.25;
+
+            if (dist > 0.14) {
+                // El zorro está caminando hacia su objetivo
+                foxMover.isMoving = true;
+                foxMover.isLyingDown = false;
+
+                const moveDir = toTarget.clone().normalize();
+                const nextPos = foxMover.pos.clone().addScaledVector(moveDir, Math.min(dist, walkSpeed * dt));
+
+                // Evasión radial suave para que nunca atraviese el pedestal del reloj solar en (0,0,0)
+                const safeRadius = 4.95;
+                const radialDist = Math.hypot(nextPos.x, nextPos.z);
+                if (radialDist < safeRadius && radialDist > 0.001) {
+                    const tangent = new THREE.Vector3(-nextPos.z, 0, nextPos.x).normalize();
+                    if (tangent.dot(moveDir) < 0) tangent.negate();
+                    nextPos.copy(foxMover.pos).addScaledVector(tangent, walkSpeed * dt);
+                    const newRad = Math.hypot(nextPos.x, nextPos.z);
+                    if (newRad < safeRadius) {
+                        nextPos.x = (nextPos.x / newRad) * safeRadius;
+                        nextPos.z = (nextPos.z / newRad) * safeRadius;
+                    }
+                }
+
+                foxMover.pos.copy(nextPos);
+                foxMover.targetFacingY = Math.atan2(nextPos.x - foxRig.root.position.x, nextPos.z - foxRig.root.position.z);
+                foxMover.walkPhase += dt * 11.5;
+            } else {
+                // Llegó al punto de destino: realizar acción de estación o patrulla
+                foxMover.isMoving = false;
+                foxMover.pos.copy(foxMover.targetPos);
+
+                if (currentWp.sleepSpot) {
+                    // Ya llegó a su colchoneta: se acomoda y se acuesta a dormir
+                    foxMover.isLyingDown = true;
+                    foxMover.targetFacingY = 0.45;
+                } else {
+                    foxMover.isLyingDown = false;
+                    // Orientar la mirada hacia el objeto de interés (el reloj, la mesa o el campamento)
+                    if (currentWp.lookAtClock) {
+                        foxMover.targetFacingY = Math.atan2(-foxMover.pos.x, -foxMover.pos.z);
+                    } else if (currentWp.lookAtTable) {
+                        foxMover.targetFacingY = Math.atan2(4.5 - foxMover.pos.x, 1.8 - foxMover.pos.z);
+                    } else if (currentWp.lookAtCamp) {
+                        foxMover.targetFacingY = Math.atan2(-4.2 - foxMover.pos.x, 2.0 - foxMover.pos.z);
+                    }
+
+                    // Esperar el tiempo de pausa de la actividad antes de caminar al siguiente punto
+                    foxMover.pauseTimer += dt;
+                    if (foxMover.pauseTimer >= currentWp.pause) {
+                        foxMover.pauseTimer = 0;
+                        foxMover.waypointIndex = (foxMover.waypointIndex + 1) % waypoints.length;
+                    }
+                }
+            }
+
+            // Interpolación angular suave (camino más corto entre ángulos)
+            let angleDiff = foxMover.targetFacingY - foxMover.facingY;
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+            foxMover.facingY += angleDiff * Math.min(1, dt * 7.5);
+
+            // Aplicar posición y orientación al modelo 3D raíz
+            foxRig.root.position.copy(foxMover.pos);
+            foxRig.root.rotation.y = foxMover.facingY;
+        }
+
+        // ==========================================
+        // ANIMACIONES CONTINUAS DEL ZORRO 3D (60 FPS)
+        // ==========================================
+        function animateFoxCharacter(t, dt) {
+            if (!foxRig.root) return;
+
+            updateFoxLocomotion(dt);
+
+            // 1. Micro-animaciones orgánicas de zorro (cola esponjosa, orejas atentas, olfateo y parpadeo)
+            const tailFreq = foxMover.isMoving ? 7.2 : 2.5;
+            const tailAmp = foxMover.isMoving ? 0.38 : 0.24;
+            foxRig.tailPivot.rotation.y = Math.sin(t * tailFreq) * tailAmp;
+            foxRig.tailPivot.rotation.x = Math.cos(t * 1.9) * 0.08 + (foxMover.isMoving ? -0.15 : 0);
+
+            // Orejas independientes que reaccionan con pequeños movimientos de alerta
+            const earTwitchL = Math.pow(Math.max(0, Math.sin(t * 1.7 + 0.5)), 16) * 0.18;
+            const earTwitchR = Math.pow(Math.max(0, Math.sin(t * 1.3 + 2.4)), 16) * 0.18;
+            foxRig.leftEar.rotation.x = Math.sin(t * 2.1) * 0.05 + earTwitchL;
+            foxRig.rightEar.rotation.x = Math.cos(t * 2.3) * 0.05 + earTwitchR;
+            foxRig.leftEar.rotation.z = 0.22 + earTwitchL * 0.4;
+            foxRig.rightEar.rotation.z = -0.22 - earTwitchR * 0.4;
+
+            // Olfateo sutil de la nariz
+            if (foxRig.noseMesh) {
+                foxRig.noseMesh.position.y = 0.03 + Math.sin(t * 9.0) * 0.004;
+            }
+
+            // Resetear transformaciones base antes de aplicar pose
+            foxRig.bodyPivot.position.set(0, 0.9, 0);
+            foxRig.bodyPivot.rotation.set(0, 0, 0);
+            foxRig.bodyPivot.scale.set(1, 1, 1);
+            foxRig.headPivot.rotation.set(0, 0, 0);
+            if (foxRig.jawPivot) foxRig.jawPivot.rotation.x = 0;
+            foxRig.leftLeg.rotation.set(0, 0, 0);
+            foxRig.rightLeg.rotation.set(0, 0, 0);
+            foxRig.leftElbow.rotation.set(0, 0, 0);
+            foxRig.rightElbow.rotation.set(0, 0, 0);
+
+            // Parpadeo natural periódico cuando está despierto
+            const blinkWave = Math.sin(t * 1.45);
+            const isBlinking = (blinkWave > 0.985);
+            const awakeLidAngle = isBlinking ? 0.12 : -Math.PI * 0.48;
+            foxRig.leftEye.eyelid.rotation.x = awakeLidAngle;
+            foxRig.rightEye.eyelid.rotation.x = awakeLidAngle;
+
+            // Resetear cejas y pupilas
+            foxRig.leftEye.brow.position.y = foxRig.leftEye.baseBrowY;
+            foxRig.rightEye.brow.position.y = foxRig.rightEye.baseBrowY;
+            foxRig.leftEye.brow.rotation.z = foxRig.leftEye.baseBrowRotZ;
+            foxRig.rightEye.brow.rotation.z = foxRig.rightEye.baseBrowRotZ;
+            foxRig.leftEye.pupilGroup.position.set(0, 0, 0);
+            foxRig.rightEye.pupilGroup.position.set(0, 0, 0);
+
+            // Ocultar partículas de vapor y Zzz por defecto (se activan según rutina)
+            steamParticles.forEach(p => p.mesh.visible = false);
+            zzzSprites.forEach(z => z.sprite.material.opacity = 0);
+
+            // ------------------------------------------
+            // FASE A: SI EL ZORRO ESTÁ CAMINANDO
+            // ------------------------------------------
+            if (foxMover.isMoving) {
+                const stride = Math.sin(foxMover.walkPhase);
+                const bounce = Math.abs(Math.cos(foxMover.walkPhase)) * 0.08;
+
+                // Movimiento alternado de piernas
+                foxRig.leftLeg.rotation.x = stride * 0.68;
+                foxRig.rightLeg.rotation.x = -stride * 0.68;
+
+                // Rebote vertical y ligera inclinación dinámica al caminar
+                foxRig.bodyPivot.position.y = 0.9 + bounce;
+                foxRig.bodyPivot.rotation.x = 0.09;
+                foxRig.bodyPivot.rotation.z = stride * 0.045;
+
+                // Balanceo articulado de hombros y codos según lo que lleva en las manos
+                if (state.routine === 'morning_stretch') {
+                    foxRig.leftArm.rotation.set(-stride * 0.55, 0, -0.15);
+                    foxRig.leftElbow.rotation.x = -0.35 - Math.max(0, stride) * 0.25;
+                    foxRig.rightArm.rotation.set(-0.65 + stride * 0.08, -0.2, 0.15);
+                    foxRig.rightElbow.rotation.x = -0.75;
+                    const mugWorld = new THREE.Vector3(0.32, 1.38, 0.52).applyAxisAngle(new THREE.Vector3(0, 1, 0), foxMover.facingY).add(foxMover.pos);
+                    animateSteam(t, mugWorld, 0.32);
+                } else if (state.routine === 'study' || state.routine === 'afternoon') {
+                    foxRig.leftArm.rotation.set(-0.55 + stride * 0.1, 0.25, -0.15);
+                    foxRig.leftElbow.rotation.x = -0.85;
+                    foxRig.rightArm.rotation.set(stride * 0.55, 0.1, 0.15);
+                    foxRig.rightElbow.rotation.x = -0.3 - Math.max(0, -stride) * 0.25;
+                } else {
+                    foxRig.leftArm.rotation.set(-stride * 0.58, 0, -0.12);
+                    foxRig.leftElbow.rotation.x = -0.35 - Math.max(0, stride) * 0.3;
+                    foxRig.rightArm.rotation.set(stride * 0.58, 0, 0.12);
+                    foxRig.rightElbow.rotation.x = -0.35 - Math.max(0, -stride) * 0.3;
+                }
+
+                foxRig.headPivot.rotation.y = Math.sin(foxMover.walkPhase * 0.5) * 0.12;
+                foxRig.headPivot.rotation.x = -0.05;
+                return;
+            }
+
+            // ------------------------------------------
+            // FASE B: ACCIONES EXPRESIVAS EN CADA PARADA DEL DÍA
+            // ------------------------------------------
+            if (state.routine === 'morning_stretch') {
+                // 1. AMANECER: Ciclo alternado entre bostezo/desperezo matutino y sorbo de café caliente
+                const cycle = (t * 0.45) % (Math.PI * 2);
+                const isSipping = Math.sin(cycle) < -0.15;
+
+                if (!isSipping) {
+                    // Bostezo y estiramiento profundo
+                    const yawnFactor = Math.max(0, Math.sin(cycle));
+                    foxRig.bodyPivot.position.y = 0.92 + yawnFactor * 0.05;
+                    foxRig.bodyPivot.rotation.x = -yawnFactor * 0.12;
+                    foxRig.leftArm.rotation.set(-0.35, 0, -2.35 + Math.sin(t * 2.2) * 0.2);
+                    foxRig.leftElbow.rotation.x = -0.25;
+                    foxRig.rightArm.rotation.set(-0.75, -0.25, 0.2);
+                    foxRig.rightElbow.rotation.x = -0.65;
+
+                    foxRig.headPivot.rotation.x = -0.28 * yawnFactor;
+                    if (foxRig.jawPivot) foxRig.jawPivot.rotation.x = 0.38 * yawnFactor;
+                    foxRig.leftEye.eyelid.rotation.x = -Math.PI * 0.48 + yawnFactor * 0.45;
+                    foxRig.rightEye.eyelid.rotation.x = -Math.PI * 0.48 + yawnFactor * 0.45;
+                } else {
+                    // Sorbiendo café de su taza con el codo doblado hacia el hocico
+                    const sipAmt = Math.min(1, (-Math.sin(cycle) - 0.15) * 1.4);
+                    foxRig.bodyPivot.position.y = 0.91;
+                    foxRig.leftArm.rotation.set(-0.15, 0, -0.18);
+                    foxRig.leftElbow.rotation.x = -0.35;
+                    foxRig.rightArm.rotation.set(-0.85 - sipAmt * 0.25, -0.35, 0.15);
+                    foxRig.rightElbow.rotation.x = -0.75 - sipAmt * 0.65;
+                    foxRig.headPivot.rotation.x = -0.1 + sipAmt * 0.18;
+                    foxRig.leftEye.eyelid.rotation.x = -Math.PI * 0.48 + sipAmt * 0.35;
+                    foxRig.rightEye.eyelid.rotation.x = -Math.PI * 0.48 + sipAmt * 0.35;
+                }
+
+                const mugWorld = new THREE.Vector3(0.3, 1.45, 0.48).applyAxisAngle(new THREE.Vector3(0, 1, 0), foxMover.facingY).add(foxMover.pos);
+                animateSteam(t, mugWorld, 0.38);
+
+            } else if (state.routine === 'study') {
+                // 2. MAÑANA DE ESTUDIO: Explica animadamente, señala el reloj y consulta su libro
+                const explainBeat = Math.sin(t * 2.4);
+                foxRig.bodyPivot.position.y = 0.9 + Math.abs(Math.sin(t * 2.8)) * 0.025;
+                foxRig.bodyPivot.rotation.z = Math.sin(t * 1.5) * 0.03;
+
+                // Mano izquierda sostiene el libro abierto y lo acerca ocasionalmente para leer
+                const readLook = Math.max(0, -explainBeat);
+                foxRig.leftArm.rotation.set(-0.6 - readLook * 0.2, 0.35, -0.2);
+                foxRig.leftElbow.rotation.x = -0.85 - readLook * 0.25;
+
+                // Mano derecha gesticula con la tiza señalando hacia el reloj solar
+                foxRig.rightArm.rotation.set(-1.1 + Math.sin(t * 3.4) * 0.24, 0.42, 0.38);
+                foxRig.rightElbow.rotation.x = -0.35 + Math.cos(t * 4.2) * 0.22;
+
+                // Cabeza alterna entre mirar el reloj solar y mirar su libro, moviendo la mandíbula al explicar
+                foxRig.headPivot.rotation.y = Math.sin(t * 1.6) * 0.25 - readLook * 0.28;
+                foxRig.headPivot.rotation.x = readLook * 0.24 + Math.cos(t * 2.2) * 0.05;
+                if (foxRig.jawPivot) {
+                    foxRig.jawPivot.rotation.x = Math.abs(Math.sin(t * 8.5)) * 0.14 * (1 - readLook);
+                }
+                foxRig.leftEye.brow.position.y = foxRig.leftEye.baseBrowY + Math.max(0, explainBeat) * 0.022;
+                foxRig.rightEye.brow.position.y = foxRig.rightEye.baseBrowY + Math.max(0, explainBeat) * 0.022;
+
+            } else if (state.routine === 'cooking') {
+                // 3. MEDIODÍA: Cocinando con entusiasmo (saltea con espátula y sazona con salero)
+                const seasonPhase = Math.max(0, Math.sin(t * 1.6));
+                foxRig.bodyPivot.position.y = 0.9 + Math.abs(Math.sin(t * 4.8)) * 0.035;
+                foxRig.bodyPivot.rotation.x = 0.08;
+                foxRig.bodyPivot.rotation.y = Math.sin(t * 2.2) * 0.08;
+
+                // Mano izquierda agita el salero sobre la sartén
+                foxRig.leftArm.rotation.set(-0.65 - seasonPhase * 0.25, 0.28, -0.18);
+                foxRig.leftElbow.rotation.x = -0.65 - Math.sin(t * 14.0) * 0.28 * seasonPhase;
+
+                // Mano derecha saltea y voltea ingredientes con la espátula
+                foxRig.rightArm.rotation.set(-0.85 + Math.sin(t * 6.8) * 0.22, -0.25, 0.15);
+                foxRig.rightElbow.rotation.x = -0.55 + Math.cos(t * 6.8) * 0.35;
+
+                // Cabeza sigue el movimiento de la sartén con expresión alegre
+                foxRig.headPivot.rotation.set(0.24, Math.sin(t * 2.1) * 0.18, Math.sin(t * 3.2) * 0.07);
+                if (foxRig.jawPivot) foxRig.jawPivot.rotation.x = 0.06;
+                foxRig.leftEye.brow.position.y = foxRig.leftEye.baseBrowY + 0.018;
+                foxRig.rightEye.brow.position.y = foxRig.rightEye.baseBrowY + 0.018;
+
+                // Vapor saliendo de la sartén en la mesa de cocina (4.5, 1.05, 1.8)
+                animateSteam(t, new THREE.Vector3(4.42, 1.08, 1.76), 0.72);
+
+            } else if (state.routine === 'afternoon') {
+                // 4. TARDE: Observa la posición del Sol en el cielo y escribe apuntes en su libreta
+                const lookSkyCycle = Math.sin(t * 1.15);
+                const isLookingUp = lookSkyCycle > 0.1;
+
+                foxRig.bodyPivot.position.y = 0.9 + Math.sin(t * 2.2) * 0.02;
+                foxRig.leftArm.rotation.set(-0.7, 0.38, -0.15);
+                foxRig.leftElbow.rotation.x = -0.85;
+
+                if (isLookingUp) {
+                    // Mirando hacia el cielo y la sombra proyectada
+                    foxRig.rightArm.rotation.set(-0.75, -0.2, 0.2);
+                    foxRig.rightElbow.rotation.x = -0.55;
+                    foxRig.headPivot.rotation.x = -0.32;
+                    foxRig.headPivot.rotation.y = Math.cos(t * 0.9) * 0.25;
+                    foxRig.leftEye.pupilGroup.position.y = 0.018;
+                    foxRig.rightEye.pupilGroup.position.y = 0.018;
+                } else {
+                    // Escribiendo rápidamente anotaciones con la tiza sobre su libro
+                    foxRig.rightArm.rotation.set(-0.75, -0.45, -0.15);
+                    foxRig.rightElbow.rotation.x = -0.82 + Math.sin(t * 16.0) * 0.08;
+                    foxRig.rightElbow.rotation.z = Math.cos(t * 11.0) * 0.1;
+                    foxRig.headPivot.rotation.x = 0.26;
+                    foxRig.headPivot.rotation.y = -0.18;
+                    foxRig.leftEye.pupilGroup.position.y = -0.015;
+                    foxRig.rightEye.pupilGroup.position.y = -0.015;
+                }
+
+            } else if (state.routine === 'night_sleep') {
+                if (foxMover.isLyingDown) {
+                    // 5. ANOCHECER / NOCHE: Acostado sobre la colchoneta y almohada, respirando profundamente y roncando suave
+                    const breath = Math.sin(t * 1.8);
+                    foxRig.bodyPivot.position.set(0, 0.34, 0.15);
+                    foxRig.bodyPivot.rotation.set(-Math.PI / 2 + 0.12, 0, 0.18);
+                    foxRig.leftLeg.rotation.set(0.35 + breath * 0.04, 0, 0.1);
+                    foxRig.rightLeg.rotation.set(0.55 - breath * 0.04, 0, -0.12);
+                    foxRig.leftArm.rotation.set(-0.45, 0.35, -0.35);
+                    foxRig.leftElbow.rotation.x = -0.55;
+                    foxRig.rightArm.rotation.set(-0.6, -0.45, 0.4);
+                    foxRig.rightElbow.rotation.x = -0.65;
+                    foxRig.headPivot.rotation.set(0.25 + breath * 0.03, 0.25, -0.2);
+
+                    foxRig.bodyPivot.scale.y = 1 + breath * 0.035;
+                    foxRig.leftEye.eyelid.rotation.x = 0.15;
+                    foxRig.rightEye.eyelid.rotation.x = 0.15;
+                    if (foxRig.jawPivot) {
+                        foxRig.jawPivot.rotation.x = Math.max(0, breath) * 0.14;
+                    }
+                    foxRig.tailPivot.rotation.set(0.4, 0.95 + Math.sin(t * 1.5) * 0.08, 0.3);
+
+                    zzzSprites.forEach((z, idx) => {
+                        const cycle = ((t * 0.55 + idx * 0.33) % 1);
+                        z.sprite.visible = true;
+                        z.sprite.position.set(
+                            foxMover.pos.x + Math.sin(t * 2 + idx) * 0.18,
+                            0.85 + cycle * 1.35,
+                            foxMover.pos.z - 0.15 - cycle * 0.2
+                        );
+                        z.sprite.material.opacity = Math.sin(cycle * Math.PI) * 0.95;
+                        const sc = 0.32 + cycle * 0.28;
+                        z.sprite.scale.set(sc, sc, 1);
+                    });
+                } else {
+                    // Acomodándose junto a su colchoneta y bostezando con sueño antes de acostarse
+                    const sleepyYawn = Math.max(0, Math.sin(t * 3.0));
+                    foxRig.bodyPivot.position.y = 0.9 + Math.sin(t * 2.5) * 0.03;
+                    foxRig.leftArm.rotation.set(-0.4, 0.2, -0.2);
+                    foxRig.leftElbow.rotation.x = -0.45;
+                    foxRig.rightArm.rotation.set(-0.4, -0.2, 0.2);
+                    foxRig.rightElbow.rotation.x = -0.45;
+                    foxRig.headPivot.rotation.y = Math.sin(t * 2.5) * 0.35;
+                    foxRig.headPivot.rotation.x = -0.18 * sleepyYawn;
+                    if (foxRig.jawPivot) foxRig.jawPivot.rotation.x = 0.3 * sleepyYawn;
+                    foxRig.leftEye.eyelid.rotation.x = -0.45;
+                    foxRig.rightEye.eyelid.rotation.x = -0.45;
+                }
+            }
+        }
+
+        function animateSteam(t, originVec, maxHeight) {
+            steamParticles.forEach((p, idx) => {
+                const cycle = ((t * 0.7 + idx * 0.125) % 1);
+                p.mesh.visible = true;
+                p.mesh.position.set(
+                    originVec.x + Math.sin(t * 3 + idx) * 0.08,
+                    originVec.y + cycle * maxHeight,
+                    originVec.z + Math.cos(t * 2.5 + idx) * 0.08
+                );
+                const s = 0.6 + cycle * 1.4;
+                p.mesh.scale.setScalar(s);
+                p.mesh.material.opacity = (1 - cycle) * 0.55;
+            });
+        }
+
+        // ==========================================
+        // ETIQUETAS 3D -> 2D EN PANTALLA
+        // ==========================================
+        function updateSkyLabels() {
+            const rs = sunriseSunset();
+            const labelConfigs = rs.polar ? [
+                { id: 'label-noon', coords: calculateSunCoords(12.0, state.declination).add(new THREE.Vector3(0, 1.5, 0)) }
+            ] : [
+                { id: 'label-sunrise', coords: calculateSunCoords(rs.rise + 0.3, state.declination).add(new THREE.Vector3(0, 1.2, 0)) },
+                { id: 'label-noon', coords: calculateSunCoords(12.0, state.declination).add(new THREE.Vector3(0, 1.5, 0)) },
+                { id: 'label-sunset', coords: calculateSunCoords(rs.set - 0.3, state.declination).add(new THREE.Vector3(0, 1.2, 0)) }
+            ];
+            ['label-sunrise', 'label-sunset'].forEach(id => { if (rs.polar) document.getElementById(id).style.opacity = '0'; });
+
+            labelConfigs.forEach(({ id, coords }) => {
+                const el = document.getElementById(id);
+                const projected = coords.clone().project(camera);
+
+                if (projected.z > 1) {
+                    el.style.opacity = '0';
+                    return;
+                }
+
+                const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
+                const y = (-(projected.y * 0.5) + 0.5) * window.innerHeight;
+
+                el.style.opacity = '1';
+                el.style.left = `${x}px`;
+                el.style.top = `${y}px`;
+            });
+        }
+
+        // ==========================================
+        // EVENTOS DE INTERACCIÓN (ARRASTRE DEL SOL Y UI)
+        // ==========================================
+        function setupEvents() {
+            const domEl = renderer.domElement;
+
+            function onPointerDown(event) {
+                const rect = domEl.getBoundingClientRect();
+                const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+                const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+
+                pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+                pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+                raycaster.setFromCamera(pointer, camera);
+                const intersects = raycaster.intersectObject(sunMesh, true);
+
+                if (intersects.length > 0 && sunMesh.visible) {
+                    state.isDraggingSun = true;
+                    state.isPlaying = false;
+                    updatePlayButtonUI();
+                    controls.enabled = false;
+                    document.body.style.cursor = 'grabbing';
+                }
+            }
+
+            function onPointerMove(event) {
+                const rect = domEl.getBoundingClientRect();
+                const clientX = event.touches ? event.touches[0].clientX : event.clientX;
+                const clientY = event.touches ? event.touches[0].clientY : event.clientY;
+
+                pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+                pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+                if (!state.isDraggingSun) {
+                    raycaster.setFromCamera(pointer, camera);
+                    const intersects = raycaster.intersectObject(sunMesh, true);
+                    document.body.style.cursor = (intersects.length > 0 && sunMesh.visible) ? 'grab' : 'default';
+                    return;
+                }
+
+                raycaster.setFromCamera(pointer, camera);
+                let bestHour = state.hour;
+                let minDist = Infinity;
+
+                for (let h = 5.0; h <= 20.0; h += 0.05) {
+                    const pt = calculateSunCoords(h, state.declination);
+                    const dist = raycaster.ray.distanceToPoint(pt);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        bestHour = h;
+                    }
+                }
+
+                state.hour = Number(bestHour.toFixed(2));
+                timeSlider.value = state.hour;
+                updateSunPosition();
+            }
+
+            function onPointerUp() {
+                if (state.isDraggingSun) {
+                    state.isDraggingSun = false;
+                    controls.enabled = true;
+                    document.body.style.cursor = 'default';
+                }
+            }
+
+            domEl.addEventListener('pointerdown', onPointerDown);
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', onPointerUp);
+
+            timeSlider.addEventListener('input', (e) => {
+                state.isPlaying = false;
+                updatePlayButtonUI();
+                state.hour = parseFloat(e.target.value);
+                updateSunPosition();
+            });
+
+            seasonSlider.addEventListener('input', (e) => {
+                state.day = parseInt(e.target.value, 10);
+                state.declination = declinationFromDay(state.day);
+                rebuildSolarArc();
+                updateSunPosition();
+            });
+
+            function setLatitude(v) {
+                state.latitude = Math.max(0, Math.min(66, v));
+                latSlider.value = state.latitude;
+                updateDialTilt();
+                rebuildSolarArc();
+                updateSunPosition();
+            }
+            latSlider.addEventListener('input', (e) => setLatitude(parseFloat(e.target.value)));
+            document.querySelectorAll('.lat-preset').forEach(b => b.addEventListener('click', () => setLatitude(parseFloat(b.dataset.lat))));
+
+            // Panel de datos y retos
+            const dataPanel = document.getElementById('data-panel');
+            const btnData = document.getElementById('btn-data');
+            function showData(open) {
+                dataPanel.classList.toggle('hidden', !open);
+                btnData.setAttribute('aria-expanded', String(open));
+                btnData.classList.toggle('tab-on', open);
+            }
+            btnData.addEventListener('click', () => showData(dataPanel.classList.contains('hidden')));
+            document.getElementById('btn-close-data').addEventListener('click', () => showData(false));
+            function showTab(which) {
+                document.getElementById('tab-medir').classList.toggle('hidden', which !== 'medir');
+                document.getElementById('tab-retos').classList.toggle('hidden', which !== 'retos');
+                document.getElementById('tab-btn-medir').classList.toggle('tab-on', which === 'medir');
+                document.getElementById('tab-btn-retos').classList.toggle('tab-on', which === 'retos');
+            }
+            document.getElementById('tab-btn-medir').addEventListener('click', () => showTab('medir'));
+            document.getElementById('tab-btn-retos').addEventListener('click', () => showTab('retos'));
+            document.getElementById('btn-reset-retos').addEventListener('click', () => {
+                retosHechos = new Set();
+                try { localStorage.removeItem('leaf-reloj-retos'); } catch (e) { /* nada */ }
+                renderRetos();
+            });
+            renderRetos();
+            showData(window.innerWidth >= 1280);
+            const marcarUso = () => { state.interacted = true; };
+            document.addEventListener('pointerdown', marcarUso, true);
+            document.addEventListener('keydown', marcarUso, true);
+
+            btnPlay.addEventListener('click', () => {
+                state.isPlaying = !state.isPlaying;
+                updatePlayButtonUI();
+            });
+
+            // Vistas predefinidas de cámara
+            const camButtons = document.querySelectorAll('.cam-btn');
+            function setActiveCamBtn(activeId) {
+                camButtons.forEach(btn => {
+                    if (btn.id === activeId) {
+                        btn.classList.remove('bg-slate-800', 'text-slate-200');
+                        btn.classList.add('bg-amber-500', 'text-slate-950', 'font-bold');
+                    } else {
+                        btn.classList.remove('bg-amber-500', 'text-slate-950', 'font-bold');
+                        btn.classList.add('bg-slate-800', 'text-slate-200');
+                    }
+                });
+            }
+
+            document.getElementById('btn-cam-general').addEventListener('click', () => {
+                state.cameraMode = 'general';
+                setActiveCamBtn('btn-cam-general');
+                animateCameraTo(new THREE.Vector3(1.5, 10.5, 19.5), new THREE.Vector3(-0.5, 1.5, 0));
+            });
+
+            document.getElementById('btn-cam-fox').addEventListener('click', () => {
+                state.cameraMode = 'fox';
+                setActiveCamBtn('btn-cam-fox');
+                const followTarget = foxMover.pos.clone().add(new THREE.Vector3(0, 1.25, 0));
+                const followCamPos = foxMover.pos.clone().add(new THREE.Vector3(2.8, 2.7, 5.2));
+                animateCameraTo(followCamPos, followTarget);
+            });
+
+            document.getElementById('btn-cam-top').addEventListener('click', () => {
+                state.cameraMode = 'top';
+                setActiveCamBtn('btn-cam-top');
+                // De frente a la cara iluminada: la de arriba si δ ≥ 0, la de abajo si δ < 0
+                if (state.declination >= 0) {
+                    animateCameraTo(DIAL_CENTER.clone().addScaledVector(gnomonAxis(), 6.2), DIAL_CENTER.clone());
+                } else {
+                    animateCameraTo(new THREE.Vector3(0.4, 2.55, 6.4), new THREE.Vector3(0, 2.5, 0));
+                }
+            });
+
+            document.getElementById('btn-cam-side').addEventListener('click', () => {
+                state.cameraMode = 'side';
+                setActiveCamBtn('btn-cam-side');
+                animateCameraTo(new THREE.Vector3(14.5, 4.2, 0.5), new THREE.Vector3(0, 1.3, 0));
+            });
+
+            const helpModal = document.getElementById('help-modal');
+            document.getElementById('btn-help').addEventListener('click', () => {
+                helpModal.classList.remove('hidden');
+                helpModal.classList.add('flex');
+            });
+            document.getElementById('btn-close-help').addEventListener('click', () => {
+                helpModal.classList.add('hidden');
+                helpModal.classList.remove('flex');
+            });
+            document.getElementById('btn-start-sim').addEventListener('click', () => {
+                helpModal.classList.add('hidden');
+                helpModal.classList.remove('flex');
+            });
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function updatePlayButtonUI() {
+            if (state.isPlaying) {
+                playIcon.textContent = '⏸️';
+                playText.textContent = 'Pausar';
+                btnPlay.classList.remove('from-emerald-500', 'to-teal-500');
+                btnPlay.classList.add('from-amber-400', 'to-orange-500');
+            } else {
+                playIcon.textContent = '▶️';
+                playText.textContent = 'Animar Día';
+                btnPlay.classList.remove('from-amber-400', 'to-orange-500');
+                btnPlay.classList.add('from-emerald-500', 'to-teal-500');
+            }
+        }
+
+        function animateCameraTo(targetPos, targetLookAt) {
+            const startPos = camera.position.clone();
+            const startLook = controls.target.clone();
+            let progress = 0;
+
+            function step() {
+                progress += 0.05;
+                const ease = 1 - Math.pow(1 - Math.min(1, progress), 3);
+                camera.position.lerpVectors(startPos, targetPos, ease);
+                controls.target.lerpVectors(startLook, targetLookAt, ease);
+                controls.update();
+                if (progress < 1) requestAnimationFrame(step);
+            }
+            step();
+        }
+
+        // ==========================================
+        // BUCLE PRINCIPAL DE ANIMACIÓN
+        // ==========================================
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const t = Date.now() * 0.001;
+            const dt = Math.min(0.05, Math.max(0.001, t - lastFrameTime));
+            lastFrameTime = t;
+
+            if (state.isPlaying) {
+                state.hour += 0.02;
+                if (state.hour > 20.0) state.hour = 5.0;
+                timeSlider.value = state.hour;
+                updateSunPosition();
+            }
+
+            // Animar y desplazar al zorro Dr. Moi por el jardín
+            animateFoxCharacter(t, dt);
+
+            // Si está activa la cámara "🦊 Dr. Moi", seguir suavemente su recorrido
+            if (state.cameraMode === 'fox' && !state.isDraggingSun) {
+                const desiredTarget = foxMover.pos.clone().add(new THREE.Vector3(0, 1.25, 0));
+                const deltaTarget = new THREE.Vector3().subVectors(desiredTarget, controls.target);
+                controls.target.addScaledVector(deltaTarget, Math.min(1, dt * 4.5));
+                camera.position.addScaledVector(deltaTarget, Math.min(1, dt * 4.5));
+            }
+
+            // Pulso sutil del brillo solar
+            const pulse = 1 + Math.sin(t * 4) * 0.07;
+            if (sunGlowMesh) sunGlowMesh.scale.setScalar(pulse);
+
+            // Movimiento suave de las nubes
+            clouds.forEach((cloud, idx) => {
+                cloud.position.x += 0.006 * (idx % 2 === 0 ? 1 : 0.7);
+                if (cloud.position.x > 32) cloud.position.x = -32;
+            });
+
+            controls.update();
+            updateSkyLabels();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
