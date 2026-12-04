@@ -168,9 +168,9 @@
         <div id="panels-bottom" class="flex flex-col lg:flex-row items-end justify-between gap-3 w-full">
             
             <!-- ASISTENTE EDUCATIVO: DR. MOI -->
-            <div class="pointer-events-auto flex items-end gap-2 max-w-md w-full lg:w-auto order-2 lg:order-1">
+            <div class="pointer-events-auto flex items-end gap-2 max-w-sm w-full lg:w-auto order-2 lg:order-1">
                 <!-- Ilustración SVG estilizada de zorro Dr. Moi -->
-                <div class="see-through relative shrink-0 w-24 h-28 sm:w-32 sm:h-36 bg-amber-100/30 hover:bg-amber-100/90 rounded-2xl border-2 border-amber-500/70 overflow-hidden flex items-end justify-center">
+                <div id="moi-portrait" role="button" tabindex="0" title="Mostrar u ocultar lo que dice el Dr. Moi" class="see-through cursor-pointer relative shrink-0 w-14 h-16 sm:w-16 sm:h-20 bg-amber-100/30 hover:bg-amber-100/90 rounded-2xl border-2 border-amber-500/70 overflow-hidden flex items-end justify-center">
                     <svg viewBox="0 0 220 240" class="w-full h-full drop-shadow-md">
                         <!-- Cola esponjosa de zorro -->
                         <path d="M48 188 Q6 174 14 138 Q28 152 54 162 Z" fill="#ea580c" stroke="#1e293b" stroke-width="3"/>
@@ -225,7 +225,7 @@
                 </div>
 
                 <!-- Globo de Diálogo Educativo -->
-                <div id="moi-bubble" class="see-through bubble-animate relative bg-white/50 hover:bg-white/95 text-slate-900 p-3 sm:p-4 rounded-2xl rounded-bl-none border-2 border-slate-800/60 flex-1">
+                <div id="moi-bubble" class="see-through bubble-animate relative bg-white/50 hover:bg-white/95 text-slate-900 px-2.5 py-2 rounded-2xl rounded-bl-none border-2 border-slate-800/60 flex-1">
                     <div class="flex items-center justify-between gap-1 mb-1">
                         <span id="moi-activity-badge" class="text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300 font-display">
                             📚 Clase Matutina
@@ -234,19 +234,19 @@
                             Sombra: Media
                         </span>
                     </div>
-                    <p id="moi-text" class="text-xs sm:text-sm leading-snug font-medium text-slate-700">
+                    <p id="moi-text" class="text-[11px] sm:text-xs leading-snug font-medium text-slate-800">
                         ¡Hola! Mueve el Sol en el cielo o desliza la hora para ver cómo el <strong>gnomon</strong> proyecta su sombra y qué hago durante el día.
                     </p>
                 </div>
             </div>
 
             <!-- PANEL DE CONTROLES INTERACTIVOS -->
-            <div class="see-through pointer-events-auto bg-slate-900/35 hover:bg-slate-900/85 focus-within:bg-slate-900/85 text-white p-3.5 sm:p-4 rounded-2xl border-2 border-slate-700/50 w-full lg:w-[540px] order-1 lg:order-2">
+            <div class="see-through pointer-events-auto bg-slate-900/35 hover:bg-slate-900/85 focus-within:bg-slate-900/85 text-white px-3 py-2 rounded-2xl border-2 border-slate-700/50 w-full lg:w-[500px] order-1 lg:order-2">
                 
-                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-4 items-center">
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-3 items-center">
                     
                     <!-- Deslizadores (Hora y Estación) -->
-                    <div class="sm:col-span-8 space-y-3">
+                    <div class="sm:col-span-8 space-y-1.5">
                         <!-- Control de Hora solar (5:00 a 20:00) -->
                         <div>
                             <div class="flex justify-between items-center text-xs font-bold mb-1">
@@ -263,6 +263,8 @@
                             </div>
                         </div>
 
+                        <button type="button" id="btn-more" class="w-full text-left text-[11px] font-bold text-emerald-200 hover:text-white" aria-expanded="false" aria-controls="more-controls">⚙ Fecha y latitud ▾</button>
+                        <div id="more-controls" class="hidden space-y-3">
                         <!-- Día del año (declinación solar) -->
                         <div>
                             <div class="flex justify-between items-center text-xs font-bold mb-1">
@@ -292,6 +294,7 @@
                                 <button type="button" class="lat-preset text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700" data-lat="0">Ecuador</button>
                                 <button type="button" class="lat-preset text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700" data-lat="66">Círculo polar</button>
                             </div>
+                        </div>
                         </div>
                     </div>
 
@@ -4005,7 +4008,20 @@
                 const off = document.getElementById('panels-bottom').classList.toggle('panels-off');
                 btnPanels.setAttribute('aria-pressed', String(off));
                 btnPanels.textContent = off ? '👁 Mostrar paneles' : '🙈 Ocultar paneles';
+                updateViewOffset();
             });
+            const btnMore = document.getElementById('btn-more');
+            btnMore.addEventListener('click', () => {
+                const open = document.getElementById('more-controls').classList.toggle('hidden') === false;
+                btnMore.setAttribute('aria-expanded', String(open));
+                btnMore.textContent = open ? '⚙ Fecha y latitud ▴' : '⚙ Fecha y latitud ▾';
+                updateViewOffset();
+            });
+            const portrait = document.getElementById('moi-portrait');
+            const toggleBubble = () => { document.getElementById('moi-bubble').classList.toggle('hidden'); updateViewOffset(); };
+            portrait.addEventListener('click', toggleBubble);
+            portrait.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleBubble(); } });
+            setTimeout(updateViewOffset, 300);
             const lupaOpen = document.getElementById('lupa-open');
             document.getElementById('lupa-close').addEventListener('click', () => { lupa.on = false; lupaOpen.classList.remove('hidden'); });
             lupaOpen.addEventListener('click', () => { lupa.on = true; lupaOpen.classList.add('hidden'); });
@@ -4079,9 +4095,20 @@
 
             window.addEventListener('resize', () => {
                 camera.aspect = window.innerWidth / window.innerHeight;
-                camera.updateProjectionMatrix();
                 renderer.setSize(window.innerWidth, window.innerHeight);
+                updateViewOffset();
             });
+        }
+
+        /** Sube la imagen 3D lo que ocupan los paneles de abajo, para que no tapen la plaza ni la cancha. */
+        function updateViewOffset() {
+            const w = window.innerWidth, h = window.innerHeight;
+            const panels = document.getElementById('panels-bottom');
+            const covered = panels.classList.contains('panels-off') ? 0 : Math.max(0, h - panels.getBoundingClientRect().top);
+            const shift = Math.round(Math.min(h * 0.3, covered * 0.6));
+            if (shift > 0) camera.setViewOffset(w, h, 0, shift, w, h); else camera.clearViewOffset();
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
         }
 
         function updatePlayButtonUI() {
