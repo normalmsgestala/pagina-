@@ -103,8 +103,14 @@
         #moi-bubble.see-through { text-shadow: 0 0 3px rgba(255,255,255,.95), 0 0 1px #fff; }
         #moi-bubble .bg-slate-100, #moi-bubble .bg-amber-100 { text-shadow: none; }
         .see-through input, .see-through button { text-shadow: none; }
-        #panels-bottom.panels-off { opacity: 0; pointer-events: none; }
-        #panels-bottom { transition: opacity .25s ease; }
+        /* Barra lateral: todos los controles a un lado; la plaza queda libre */
+        #sidebar { position: fixed; z-index: 10; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 10px; box-sizing: border-box; background: transparent; border-color: #334155; }
+        #sidebar.side-mode { top: 0; left: 0; height: 100vh; border-right-width: 2px; }
+        #sidebar.bottom-mode { left: 0; bottom: 0; width: 100vw; border-top-width: 2px; }
+        body.side-off #sidebar { display: none; }
+        #btn-side-open { display: none; }
+        body.side-off #btn-side-open { display: inline-flex; }
+        #lupa-view { aspect-ratio: 1 / 1; width: 100%; max-width: 260px; margin: 0 auto; border-radius: 14px; border: 3px solid #fbbf24; position: relative; }
         .bubble-animate {
             animation: popIn 0.25s ease-out forwards;
         }
@@ -120,11 +126,13 @@
     <div id="label-noon" class="sky-label">☀️ Mediodía Solar</div>
     <div id="label-sunset" class="sky-label">🌇 Atardecer (Oeste)</div>
 
-    <!-- INTERFAZ DE USUARIO (UI OVERLAY) -->
-    <div class="fixed inset-0 pointer-events-none z-10 flex flex-col justify-between p-3 sm:p-5">
+    <button type="button" id="btn-side-open" class="fixed left-3 top-3 z-20 items-center gap-1.5 bg-amber-500 text-slate-950 font-bold text-sm px-3 py-2 rounded-xl shadow-lg">☰ Controles</button>
+
+    <!-- BARRA LATERAL: título, cámaras, lupa, Dr. Moi, controles y datos (no tapa la plaza) -->
+    <div id="sidebar" class="side-mode text-white">
         
         <!-- BARRA SUPERIOR: Título y Controles de Cámara -->
-        <header class="flex flex-wrap items-center justify-between gap-2">
+        <header class="flex flex-col gap-2">
             <!-- Título Principal -->
             <div class="see-through pointer-events-auto bg-slate-900/40 hover:bg-slate-900/85 text-white px-4 py-2.5 rounded-2xl border-2 border-amber-400/60 flex items-center gap-3">
                 <span class="text-2xl sm:text-3xl">☀️</span>
@@ -133,13 +141,13 @@
                         SIMULADOR 3D DE RELOJ SOLAR
                     </h1>
                     <p class="text-[11px] sm:text-xs text-slate-300 hidden sm:block">
-                        Reloj ecuatorial · arrastra el Sol o usa los controles inferiores
+                        Reloj ecuatorial · arrastra el Sol o usa estos controles
                     </p>
                 </div>
             </div>
 
             <!-- Botones de Vista de Cámara y Ayuda -->
-            <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2 bg-slate-900/80 backdrop-blur-md p-1.5 rounded-2xl border border-slate-700 shadow-lg">
+            <div class="pointer-events-auto flex flex-wrap items-center gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-700">
                 <button id="btn-cam-general" class="cam-btn active bg-amber-500 text-slate-950 font-bold text-xs sm:text-sm px-3 py-2 rounded-xl transition shadow hover:bg-amber-400" title="Vista General">
                     🎥 General
                 </button>
@@ -153,7 +161,7 @@
                     📐 Lateral
                 </button>
                 <button id="btn-panels" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs sm:text-sm px-3 py-2 rounded-xl transition ml-1" title="Ocultar o mostrar los paneles de abajo" aria-pressed="false">
-                    🙈 Ocultar paneles
+                    ⇤ Ocultar panel
                 </button>
                 <button id="btn-data" class="bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs sm:text-sm px-3 py-2 rounded-xl transition ml-1" title="Mediciones y retos" aria-expanded="false" aria-controls="data-panel">
                     📏 Datos y retos
@@ -164,11 +172,23 @@
             </div>
         </header>
 
+        <!-- LUPA DEL RELOJ: vista fija de la cara iluminada -->
+        <section aria-label="Lupa del reloj" class="space-y-1">
+            <div class="flex items-center justify-between gap-1 text-[11px] font-bold text-amber-200">
+                <span id="lupa-label">⌚ Lupa del reloj</span>
+                <button type="button" id="lupa-close" class="px-2 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white" aria-label="Ocultar la lupa">✕</button>
+                <button type="button" id="lupa-open" class="hidden px-2 h-6 rounded-md bg-amber-500 text-slate-950">Ver lupa</button>
+            </div>
+            <div id="lupa-view">
+                <div id="lupa-night" class="hidden absolute inset-0 flex items-center justify-center text-center text-xs font-bold text-indigo-100 bg-slate-950/70 rounded-xl px-3">🌙 Sin Sol: el reloj de sol no marca la hora de noche</div>
+            </div>
+        </section>
+
         <!-- SECCIÓN INFERIOR: Dr. Moi (Izquierda) + Panel de Control (Derecha/Centro) -->
-        <div id="panels-bottom" class="flex flex-col lg:flex-row items-end justify-between gap-3 w-full">
+        <div id="panels-bottom" class="flex flex-col gap-3 w-full">
             
             <!-- ASISTENTE EDUCATIVO: DR. MOI -->
-            <div class="pointer-events-auto flex items-end gap-2 max-w-sm w-full lg:w-auto order-2 lg:order-1">
+            <div class="flex items-end gap-2 w-full order-2">
                 <!-- Ilustración SVG estilizada de zorro Dr. Moi -->
                 <div id="moi-portrait" role="button" tabindex="0" title="Mostrar u ocultar lo que dice el Dr. Moi" class="see-through cursor-pointer relative shrink-0 w-14 h-16 sm:w-16 sm:h-20 bg-amber-100/30 hover:bg-amber-100/90 rounded-2xl border-2 border-amber-500/70 overflow-hidden flex items-end justify-center">
                     <svg viewBox="0 0 220 240" class="w-full h-full drop-shadow-md">
@@ -225,7 +245,7 @@
                 </div>
 
                 <!-- Globo de Diálogo Educativo -->
-                <div id="moi-bubble" class="see-through bubble-animate relative bg-white/50 hover:bg-white/95 text-slate-900 px-2.5 py-2 rounded-2xl rounded-bl-none border-2 border-slate-800/60 flex-1">
+                <div id="moi-bubble" class="see-through bubble-animate relative bg-white text-slate-900 px-2.5 py-2 rounded-2xl rounded-bl-none border-2 border-slate-800/60 flex-1">
                     <div class="flex items-center justify-between gap-1 mb-1">
                         <span id="moi-activity-badge" class="text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300 font-display">
                             📚 Clase Matutina
@@ -241,12 +261,12 @@
             </div>
 
             <!-- PANEL DE CONTROLES INTERACTIVOS -->
-            <div class="see-through pointer-events-auto bg-slate-900/35 hover:bg-slate-900/85 focus-within:bg-slate-900/85 text-white px-3 py-2 rounded-2xl border-2 border-slate-700/50 w-full lg:w-[500px] order-1 lg:order-2">
+            <div class="bg-slate-800/70 text-white px-3 py-2 rounded-2xl border-2 border-slate-700 w-full order-1">
                 
-                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-3 items-center">
+                <div class="grid grid-cols-1 gap-2 items-center">
                     
                     <!-- Deslizadores (Hora y Estación) -->
-                    <div class="sm:col-span-8 space-y-1.5">
+                    <div class="space-y-1.5">
                         <!-- Control de Hora solar (5:00 a 20:00) -->
                         <div>
                             <div class="flex justify-between items-center text-xs font-bold mb-1">
@@ -299,7 +319,7 @@
                     </div>
 
                     <!-- Reloj Digital y Botones de Acción -->
-                    <div class="sm:col-span-4 flex sm:flex-col items-center justify-between gap-2 bg-slate-950/30 p-2.5 rounded-xl border border-slate-800/50">
+                    <div class="flex items-center justify-between gap-2 bg-slate-950/60 p-2 rounded-xl border border-slate-800">
                         <!-- Reloj Digital -->
                         <div class="text-center w-full">
                             <span class="text-[10px] uppercase tracking-widest text-slate-400 block font-bold">Hora solar</span>
@@ -321,21 +341,10 @@
             </div>
 
         </div>
-    </div>
-
-    <!-- LUPA DEL RELOJ: vista fija de la cara iluminada, siempre visible durante el recorrido -->
-    <div id="lupa-frame" class="fixed left-3 z-[9] pointer-events-none rounded-2xl border-[3px] border-amber-400 shadow-2xl" style="top:86px">
-        <div class="absolute -top-0.5 left-0 right-0 flex items-center justify-between gap-1 px-2 py-1 bg-slate-900/85 rounded-t-xl text-[11px] font-bold text-amber-200">
-            <span id="lupa-label">⌚ Lupa del reloj</span>
-            <button type="button" id="lupa-close" class="pointer-events-auto w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white" aria-label="Ocultar la lupa">✕</button>
-        </div>
-        <div id="lupa-night" class="hidden absolute inset-0 top-7 flex items-center justify-center text-center text-xs font-bold text-indigo-100 bg-slate-950/60 rounded-b-xl px-3">🌙 Sin Sol: el reloj de sol no marca la hora de noche</div>
-    </div>
-    <button type="button" id="lupa-open" class="hidden fixed left-3 z-[9] bg-amber-500 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl shadow-lg" style="top:86px">⌚ Ver lupa del reloj</button>
 
     <!-- PANEL: MEDICIONES Y RETOS -->
-    <aside id="data-panel" class="fixed right-3 top-[86px] z-20 w-[min(310px,calc(100vw-24px))] max-h-[calc(100vh-110px)] lg:max-h-[calc(100vh-330px)] overflow-y-auto see-through bg-slate-900/45 hover:bg-slate-900/90 text-white rounded-2xl border-2 border-slate-700 shadow-2xl hidden" aria-label="Mediciones y retos">
-        <div class="flex items-center gap-1 p-1.5 border-b border-slate-700 sticky top-0 bg-slate-900/95">
+    <aside id="data-panel" class="shrink-0 bg-slate-900 text-white rounded-2xl border-2 border-slate-700 hidden" aria-label="Mediciones y retos">
+        <div class="flex items-center gap-1 p-1.5 border-b border-slate-700 bg-slate-900 rounded-t-2xl">
             <button type="button" id="tab-btn-medir" class="tab-btn tab-on flex-1 text-xs font-bold py-1.5 rounded-lg">📏 Medir</button>
             <button type="button" id="tab-btn-retos" class="tab-btn flex-1 text-xs font-bold py-1.5 rounded-lg text-slate-200">🎯 Retos <span id="retos-count" class="opacity-80">0/5</span></button>
             <button type="button" id="btn-close-data" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold" aria-label="Cerrar panel">✕</button>
@@ -364,6 +373,9 @@
             <button type="button" id="btn-reset-retos" class="w-full text-[11px] font-semibold text-slate-300 hover:text-white py-1">Reiniciar retos</button>
         </div>
     </aside>
+    </div>
+
+
 
     <!-- MODAL DE AYUDA / INSTRUCCIONES -->
     <div id="help-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
@@ -426,7 +438,8 @@
         const friends = {};
         const soccer = { ball: null, seq: 0, k: 1, dur: 1, from: new THREE.Vector3(), to: new THREE.Vector3(), lift: 0, kicker: '', kickT: -9, wait: 0.8, dive: 0, diveT: -9, goalT: -9, goals: 0 };
         const city = { mats: [], cars: [], blinkers: [] };
-        const lupa = { on: true, top: 86, size: 220 };
+        const lupa = { on: true };
+        const VIEW = { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };   // zona libre de la escena (px; y desde abajo)
 
         // Objetos del personaje 3D Dr. Moi y sus accesorios de rutina
         let foxRig = {};
@@ -1876,15 +1889,14 @@
 
         // Lupa: cámara fija frente a la cara iluminada del disco
         function renderLupa() {
-            const frame = document.getElementById('lupa-frame');
-            if (!lupa.on || !dialCam) { frame.style.display = 'none'; return; }
-            const size = Math.round(Math.min(220, window.innerWidth * 0.3, window.innerHeight * 0.32));
-            frame.style.display = 'block';
-            frame.style.width = `${size}px`;
-            frame.style.height = `${size + 26}px`;
-            const top = lupa.top + 26;
-            const left = 12 + 3;
-            const inner = size - 6;
+            const view = document.getElementById('lupa-view');
+            view.style.display = lupa.on ? 'block' : 'none';
+            if (!lupa.on || !dialCam || document.body.classList.contains('side-off')) return;
+            const rect = view.getBoundingClientRect();
+            const sb = document.getElementById('sidebar').getBoundingClientRect();
+            // Sólo si el hueco de la lupa se ve completo dentro de la barra
+            if (rect.height < 20 || rect.top < sb.top || rect.bottom > sb.bottom) return;
+            const left = Math.round(rect.left + 3), inner = Math.round(rect.width - 6);
             const axis = gnomonAxis();
             const up = new THREE.Vector3(0, Math.cos(state.latitude * DEG), Math.sin(state.latitude * DEG));
             const sign = state.declination >= 0 ? 1 : -1;
@@ -1896,13 +1908,12 @@
             const night = (state.altDeg ?? 1) <= 0;
             document.getElementById('lupa-night').classList.toggle('hidden', !night);
             setText('lupa-label', `⌚ Lupa · cara ${sign > 0 ? 'de arriba' : 'de abajo'} · ${fmtHour(state.hour)}`);
-            const y = window.innerHeight - top - inner;
+            const y = Math.round(window.innerHeight - rect.bottom + 3);
             renderer.setScissorTest(true);
             renderer.setViewport(left, y, inner, inner);
             renderer.setScissor(left, y, inner, inner);
             renderer.render(scene, dialCam);
             renderer.setScissorTest(false);
-            renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
         }
 
         function createStylizedTree() {
@@ -3873,11 +3884,10 @@
                     return;
                 }
 
-                const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
-                const y = (-(projected.y * 0.5) + 0.5) * window.innerHeight;
+                const x = VIEW.x + (projected.x * 0.5 + 0.5) * VIEW.w;
+                const y = (-(projected.y * 0.5) + 0.5) * VIEW.h;
 
-                const inLupa = lupa.on && x < 12 + 240 && y < lupa.top + 270;
-                el.style.opacity = inLupa ? '0' : '1';
+                el.style.opacity = '1';
                 el.style.left = `${x}px`;
                 el.style.top = `${y}px`;
             });
@@ -3894,8 +3904,8 @@
                 const clientX = event.touches ? event.touches[0].clientX : event.clientX;
                 const clientY = event.touches ? event.touches[0].clientY : event.clientY;
 
-                pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-                pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+                pointer.x = ((clientX - rect.left - VIEW.x) / VIEW.w) * 2 - 1;
+                pointer.y = -((clientY - rect.top) / VIEW.h) * 2 + 1;
 
                 raycaster.setFromCamera(pointer, camera);
                 const intersects = raycaster.intersectObject(sunMesh, true);
@@ -3914,8 +3924,8 @@
                 const clientX = event.touches ? event.touches[0].clientX : event.clientX;
                 const clientY = event.touches ? event.touches[0].clientY : event.clientY;
 
-                pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-                pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+                pointer.x = ((clientX - rect.left - VIEW.x) / VIEW.w) * 2 - 1;
+                pointer.y = -((clientY - rect.top) / VIEW.h) * 2 + 1;
 
                 if (!state.isDraggingSun) {
                     raycaster.setFromCamera(pointer, camera);
@@ -4004,12 +4014,9 @@
             renderRetos();
             showData(window.innerWidth >= 1280);
             const btnPanels = document.getElementById('btn-panels');
-            btnPanels.addEventListener('click', () => {
-                const off = document.getElementById('panels-bottom').classList.toggle('panels-off');
-                btnPanels.setAttribute('aria-pressed', String(off));
-                btnPanels.textContent = off ? '👁 Mostrar paneles' : '🙈 Ocultar paneles';
-                updateViewOffset();
-            });
+            const setSide = off => { document.body.classList.toggle('side-off', off); btnPanels.setAttribute('aria-pressed', String(off)); updateViewOffset(); };
+            btnPanels.addEventListener('click', () => setSide(true));
+            document.getElementById('btn-side-open').addEventListener('click', () => setSide(false));
             const btnMore = document.getElementById('btn-more');
             btnMore.addEventListener('click', () => {
                 const open = document.getElementById('more-controls').classList.toggle('hidden') === false;
@@ -4023,8 +4030,9 @@
             portrait.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleBubble(); } });
             setTimeout(updateViewOffset, 300);
             const lupaOpen = document.getElementById('lupa-open');
-            document.getElementById('lupa-close').addEventListener('click', () => { lupa.on = false; lupaOpen.classList.remove('hidden'); });
-            lupaOpen.addEventListener('click', () => { lupa.on = true; lupaOpen.classList.add('hidden'); });
+            const lupaClose = document.getElementById('lupa-close');
+            lupaClose.addEventListener('click', () => { lupa.on = false; lupaOpen.classList.remove('hidden'); lupaClose.classList.add('hidden'); });
+            lupaOpen.addEventListener('click', () => { lupa.on = true; lupaOpen.classList.add('hidden'); lupaClose.classList.remove('hidden'); });
             const marcarUso = () => { state.interacted = true; };
             document.addEventListener('pointerdown', marcarUso, true);
             document.addEventListener('keydown', marcarUso, true);
@@ -4100,14 +4108,27 @@
             });
         }
 
-        /** Sube la imagen 3D lo que ocupan los paneles de abajo, para que no tapen la plaza ni la cancha. */
+        /**
+         * Acomoda los controles en una barra a un lado (pantallas anchas) o abajo (celular vertical)
+         * y dibuja la escena 3D sólo en el espacio libre: nada tapa la plaza.
+         */
         function updateViewOffset() {
-            const w = window.innerWidth, h = window.innerHeight;
-            const panels = document.getElementById('panels-bottom');
-            const covered = panels.classList.contains('panels-off') ? 0 : Math.max(0, h - panels.getBoundingClientRect().top);
-            const shift = Math.round(Math.min(h * 0.3, covered * 0.6));
-            if (shift > 0) camera.setViewOffset(w, h, 0, shift, w, h); else camera.clearViewOffset();
-            camera.aspect = w / h;
+            const W = window.innerWidth, H = window.innerHeight;
+            const side = document.getElementById('sidebar');
+            const off = document.body.classList.contains('side-off');
+            const wide = W >= 720 || W > H;
+            let S = 0, B = 0;
+            if (!off) {
+                if (wide) { S = Math.round(Math.min(360, Math.max(270, W * 0.28))); }
+                else { B = Math.round(H * 0.46); }
+            }
+            side.classList.toggle('side-mode', wide);
+            side.classList.toggle('bottom-mode', !wide);
+            side.style.width = wide ? `${S}px` : '100vw';
+            side.style.height = wide ? '100vh' : `${B}px`;
+            VIEW.x = S; VIEW.y = B; VIEW.w = Math.max(1, W - S); VIEW.h = Math.max(1, H - B);
+            camera.clearViewOffset();
+            camera.aspect = VIEW.w / VIEW.h;
             camera.updateProjectionMatrix();
         }
 
@@ -4188,7 +4209,15 @@
 
             controls.update();
             updateSkyLabels();
+            // Escena principal sólo en la zona libre (fuera de la barra lateral)
+            renderer.setScissorTest(false);
+            renderer.setClearColor(0x0f172a, 1);
+            renderer.clear();
+            renderer.setScissorTest(true);
+            renderer.setViewport(VIEW.x, VIEW.y, VIEW.w, VIEW.h);
+            renderer.setScissor(VIEW.x, VIEW.y, VIEW.w, VIEW.h);
             renderer.render(scene, camera);
+            renderer.setScissorTest(false);
             renderLupa();
         }
 
