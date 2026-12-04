@@ -99,6 +99,12 @@
             0% { transform: scale(0.95); opacity: 0.7; }
             100% { transform: scale(1); opacity: 1; }
         }
+        .see-through { transition: background-color .25s ease, opacity .25s ease; text-shadow: 0 1px 2px rgba(0,0,0,.55); }
+        #moi-bubble.see-through { text-shadow: 0 0 3px rgba(255,255,255,.95), 0 0 1px #fff; }
+        #moi-bubble .bg-slate-100, #moi-bubble .bg-amber-100 { text-shadow: none; }
+        .see-through input, .see-through button { text-shadow: none; }
+        #panels-bottom.panels-off { opacity: 0; pointer-events: none; }
+        #panels-bottom { transition: opacity .25s ease; }
         .bubble-animate {
             animation: popIn 0.25s ease-out forwards;
         }
@@ -120,7 +126,7 @@
         <!-- BARRA SUPERIOR: Título y Controles de Cámara -->
         <header class="flex flex-wrap items-center justify-between gap-2">
             <!-- Título Principal -->
-            <div class="pointer-events-auto bg-slate-900/85 backdrop-blur-md text-white px-4 py-2.5 rounded-2xl border-2 border-amber-400/80 shadow-xl flex items-center gap-3">
+            <div class="see-through pointer-events-auto bg-slate-900/40 hover:bg-slate-900/85 text-white px-4 py-2.5 rounded-2xl border-2 border-amber-400/60 flex items-center gap-3">
                 <span class="text-2xl sm:text-3xl">☀️</span>
                 <div>
                     <h1 class="text-base sm:text-xl font-bold tracking-wide text-amber-300 leading-tight">
@@ -146,6 +152,9 @@
                 <button id="btn-cam-side" class="cam-btn bg-slate-800 text-slate-200 font-semibold text-xs sm:text-sm px-3 py-2 rounded-xl transition hover:bg-slate-700" title="Vista Lateral">
                     📐 Lateral
                 </button>
+                <button id="btn-panels" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs sm:text-sm px-3 py-2 rounded-xl transition ml-1" title="Ocultar o mostrar los paneles de abajo" aria-pressed="false">
+                    🙈 Ocultar paneles
+                </button>
                 <button id="btn-data" class="bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs sm:text-sm px-3 py-2 rounded-xl transition ml-1" title="Mediciones y retos" aria-expanded="false" aria-controls="data-panel">
                     📏 Datos y retos
                 </button>
@@ -156,12 +165,12 @@
         </header>
 
         <!-- SECCIÓN INFERIOR: Dr. Moi (Izquierda) + Panel de Control (Derecha/Centro) -->
-        <div class="flex flex-col lg:flex-row items-end justify-between gap-3 w-full">
+        <div id="panels-bottom" class="flex flex-col lg:flex-row items-end justify-between gap-3 w-full">
             
             <!-- ASISTENTE EDUCATIVO: DR. MOI -->
             <div class="pointer-events-auto flex items-end gap-2 max-w-md w-full lg:w-auto order-2 lg:order-1">
                 <!-- Ilustración SVG estilizada de zorro Dr. Moi -->
-                <div class="relative shrink-0 w-24 h-28 sm:w-32 sm:h-36 bg-gradient-to-b from-amber-100 to-amber-200 rounded-2xl border-2 border-amber-500 shadow-xl overflow-hidden flex items-end justify-center">
+                <div class="see-through relative shrink-0 w-24 h-28 sm:w-32 sm:h-36 bg-amber-100/30 hover:bg-amber-100/90 rounded-2xl border-2 border-amber-500/70 overflow-hidden flex items-end justify-center">
                     <svg viewBox="0 0 220 240" class="w-full h-full drop-shadow-md">
                         <!-- Cola esponjosa de zorro -->
                         <path d="M48 188 Q6 174 14 138 Q28 152 54 162 Z" fill="#ea580c" stroke="#1e293b" stroke-width="3"/>
@@ -216,7 +225,7 @@
                 </div>
 
                 <!-- Globo de Diálogo Educativo -->
-                <div id="moi-bubble" class="bubble-animate relative bg-white/95 backdrop-blur-md text-slate-800 p-3 sm:p-4 rounded-2xl rounded-bl-none border-2 border-slate-800 shadow-xl flex-1">
+                <div id="moi-bubble" class="see-through bubble-animate relative bg-white/50 hover:bg-white/95 text-slate-900 p-3 sm:p-4 rounded-2xl rounded-bl-none border-2 border-slate-800/60 flex-1">
                     <div class="flex items-center justify-between gap-1 mb-1">
                         <span id="moi-activity-badge" class="text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300 font-display">
                             📚 Clase Matutina
@@ -232,7 +241,7 @@
             </div>
 
             <!-- PANEL DE CONTROLES INTERACTIVOS -->
-            <div class="pointer-events-auto bg-slate-900/90 backdrop-blur-md text-white p-3.5 sm:p-4 rounded-2xl border-2 border-slate-700/90 shadow-2xl w-full lg:w-[540px] order-1 lg:order-2">
+            <div class="see-through pointer-events-auto bg-slate-900/35 hover:bg-slate-900/85 focus-within:bg-slate-900/85 text-white p-3.5 sm:p-4 rounded-2xl border-2 border-slate-700/50 w-full lg:w-[540px] order-1 lg:order-2">
                 
                 <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-4 items-center">
                     
@@ -287,7 +296,7 @@
                     </div>
 
                     <!-- Reloj Digital y Botones de Acción -->
-                    <div class="sm:col-span-4 flex sm:flex-col items-center justify-between gap-2 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800">
+                    <div class="sm:col-span-4 flex sm:flex-col items-center justify-between gap-2 bg-slate-950/30 p-2.5 rounded-xl border border-slate-800/50">
                         <!-- Reloj Digital -->
                         <div class="text-center w-full">
                             <span class="text-[10px] uppercase tracking-widest text-slate-400 block font-bold">Hora solar</span>
@@ -322,7 +331,7 @@
     <button type="button" id="lupa-open" class="hidden fixed left-3 z-[9] bg-amber-500 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl shadow-lg" style="top:86px">⌚ Ver lupa del reloj</button>
 
     <!-- PANEL: MEDICIONES Y RETOS -->
-    <aside id="data-panel" class="fixed right-3 top-[86px] z-20 w-[min(310px,calc(100vw-24px))] max-h-[calc(100vh-110px)] lg:max-h-[calc(100vh-330px)] overflow-y-auto bg-slate-900/92 backdrop-blur-md text-white rounded-2xl border-2 border-slate-700 shadow-2xl hidden" aria-label="Mediciones y retos">
+    <aside id="data-panel" class="fixed right-3 top-[86px] z-20 w-[min(310px,calc(100vw-24px))] max-h-[calc(100vh-110px)] lg:max-h-[calc(100vh-330px)] overflow-y-auto see-through bg-slate-900/45 hover:bg-slate-900/90 text-white rounded-2xl border-2 border-slate-700 shadow-2xl hidden" aria-label="Mediciones y retos">
         <div class="flex items-center gap-1 p-1.5 border-b border-slate-700 sticky top-0 bg-slate-900/95">
             <button type="button" id="tab-btn-medir" class="tab-btn tab-on flex-1 text-xs font-bold py-1.5 rounded-lg">📏 Medir</button>
             <button type="button" id="tab-btn-retos" class="tab-btn flex-1 text-xs font-bold py-1.5 rounded-lg text-slate-200">🎯 Retos <span id="retos-count" class="opacity-80">0/5</span></button>
@@ -3991,6 +4000,12 @@
             });
             renderRetos();
             showData(window.innerWidth >= 1280);
+            const btnPanels = document.getElementById('btn-panels');
+            btnPanels.addEventListener('click', () => {
+                const off = document.getElementById('panels-bottom').classList.toggle('panels-off');
+                btnPanels.setAttribute('aria-pressed', String(off));
+                btnPanels.textContent = off ? '👁 Mostrar paneles' : '🙈 Ocultar paneles';
+            });
             const lupaOpen = document.getElementById('lupa-open');
             document.getElementById('lupa-close').addEventListener('click', () => { lupa.on = false; lupaOpen.classList.remove('hidden'); });
             lupaOpen.addEventListener('click', () => { lupa.on = true; lupaOpen.classList.add('hidden'); });
