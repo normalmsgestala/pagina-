@@ -3,13 +3,14 @@ import { Leaf, Menu, X } from 'lucide-react';
 import { LoginButton } from './LoginButton';
 import { LegalLinks } from '../legal/Aviso';
 
-/** Menú principal del Campus. Las páginas que viven fuera de App (Módulos, Artículos, Podcast, Calendario, Biblioteca) lo comparten. */
+/** Menú principal del Campus. Las páginas que viven fuera de App (Módulos, Artículos, Podcast, Serie, Calendario, Biblioteca) lo comparten. */
 export const SITE_NAV = [
   { id: 'inicio', label: 'Inicio', href: '/' },
   { id: 'parque', label: 'Parque', href: '/?parque=1' },
   { id: 'modulos', label: 'Módulos', href: '/modulos' },
   { id: 'articulos', label: 'Artículos', href: '/?articles=1' },
   { id: 'podcast', label: 'Podcast', href: '/?podcast=1' },
+  { id: 'serie', label: 'Serie', href: '/?serie=1' },
   { id: 'calendario', label: 'Calendario', href: '/?calendario=1' },
   { id: 'biblioteca', label: 'Biblioteca', href: '/?biblioteca=1' },
 ] as const;
@@ -79,3 +80,4 @@ export function Chips<T extends string>({ items, value, onChange, label }: { ite
     })}
   </div>;
 }
+
