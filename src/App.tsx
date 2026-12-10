@@ -84,6 +84,7 @@ export default function App() {
     { label: 'Módulos', href: '/modulos' },
     { label: 'Artículos', href: '/?articles=1' },
     { label: 'Podcast', href: '/?podcast=1' },
+    { label: 'Serie', href: '/?serie=1' },
     { label: 'Calendario', href: '/?calendario=1' },
     { label: 'Biblioteca', href: '/?biblioteca=1' },
   ];
@@ -325,3 +326,4 @@ function NavLink({ item, mobile }: { item: NavItem; mobile?: boolean }) {
     ? <a href={item.href} className={cls}>{item.label}</a>
     : <button type="button" onClick={item.onClick} aria-current={item.active ? 'page' : undefined} className={cls}>{item.label}</button>;
 }
+
