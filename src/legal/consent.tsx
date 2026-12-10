@@ -63,3 +63,38 @@ export function YouTubeEmbed({ id, title, start = 0, autoplay = false, className
   return <iframe className={`block aspect-video w-full bg-black ${className}`} src={`https://www.youtube-nocookie.com/embed/${id}${q ? '?' + q : ''}`} title={title}
     loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />;
 }
+
+
+/** Video de TikTok que no se carga (ni manda datos a TikTok) hasta que la persona lo pide en ese video. */
+export function TikTokEmbed({ videoId, url, author, title, className = '' }: { videoId: string; url: string; author: string; title: string; className?: string }) {
+  const [once, setOnce] = useState(false);
+  useEffect(() => {
+    if (!once) return;
+    const render = () => { (window as unknown as { tiktokEmbed?: { lib?: { render?: () => void } } }).tiktokEmbed?.lib?.render?.(); };
+    const existing = document.querySelector('script[src="https://www.tiktok.com/embed.js"]');
+    if (!existing) {
+      const s = document.createElement('script');
+      s.src = 'https://www.tiktok.com/embed.js';
+      s.async = true;
+      s.onload = () => setTimeout(render, 100);
+      document.body.appendChild(s);
+    }
+    const t1 = setTimeout(render, 300);
+    const t2 = setTimeout(render, 1200);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [once, videoId]);
+  if (!once) {
+    return <div className={`flex min-h-[480px] w-full flex-col items-center justify-center gap-3 bg-[#1F2933] p-5 text-center text-white ${className}`}>
+      <p className="max-w-md text-sm leading-relaxed">Este video está en TikTok, que puede usar sus propias cookies. Para verlo aquí, cárgalo.</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <button type="button" onClick={() => setOnce(true)} className="leaf-cta inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold"><Play size={15} className="fill-current" aria-hidden="true" /> Cargar este video</button>
+        <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-full border border-white/40 px-4 text-sm font-semibold text-white">Abrir en TikTok</a>
+      </div>
+    </div>;
+  }
+  return <div className={`flex w-full justify-center bg-white ${className}`}>
+    <blockquote className="tiktok-embed" cite={url} data-video-id={videoId} style={{ maxWidth: '605px', minWidth: '325px' }}>
+      <section><a target="_blank" rel="noreferrer" title={title} href={`https://www.tiktok.com/@${author}`}>@{author}</a> <a target="_blank" rel="noreferrer" title={title} href={url}>{title}</a></section>
+    </blockquote>
+  </div>;
+}
