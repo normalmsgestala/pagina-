@@ -48,6 +48,7 @@
     }
 
     /* Etiquetas 3D flotantes */
+    button:disabled { opacity: .45; cursor: not-allowed; }
     .force-label {
       position: absolute;
       transform: translate(-50%, -50%);
@@ -116,6 +117,10 @@
     </div>
   </header>
 
+  <div id="ride-status-pill" class="fixed top-16 left-1/2 -translate-x-1/2 z-20 pointer-events-none max-w-[calc(100vw-2rem)] bg-slate-950/82 backdrop-blur-md border border-emerald-400/40 text-emerald-100 text-xs sm:text-sm font-semibold px-4 py-2 rounded-full shadow-2xl text-center">
+    En el parque: pulsa INICIAR para que los personajes suban.
+  </div>
+
   <!-- HUD Especial Modo POV (Primera Persona) -->
   <div id="pov-hud" class="hidden fixed inset-x-0 bottom-5 z-20 pointer-events-none flex flex-col items-center gap-3 px-4">
     <!-- Retícula sutil -->
@@ -165,6 +170,21 @@
   <aside id="panel-left" class="fixed top-16 left-3 bottom-3 w-80 max-w-[calc(100vw-1.5rem)] z-20 flex flex-col gap-3 pointer-events-none transition-all duration-300">
     <div class="pointer-events-auto bg-slate-900/88 backdrop-blur-md border border-slate-700/75 rounded-2xl p-4 shadow-2xl overflow-y-auto flex-1 space-y-4">
       
+      <!-- Abordaje de los personajes del parque -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <label class="text-xs font-bold uppercase tracking-wider text-emerald-400">Abordaje</label>
+          <span id="ride-phase-badge" class="text-[11px] font-bold text-emerald-200 bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 rounded-md">En el parque</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-start-ride" onclick="startRide()" class="py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-black tracking-wide transition shadow">▶ INICIAR</button>
+          <button id="btn-stop-ride" onclick="stopRide()" disabled class="py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-sm font-black tracking-wide transition shadow">■ Detener</button>
+        </div>
+        <p id="ride-status" class="text-[11px] leading-snug font-semibold text-slate-300">Los personajes están en el parque. Pulsa INICIAR para que caminen a sus sillas.</p>
+      </div>
+
+      <hr class="border-slate-800">
+
       <!-- Velocidad Angular -->
       <div class="space-y-2">
         <div class="flex items-center justify-between">
@@ -173,7 +193,7 @@
         </div>
         <input id="slider-rpm" type="range" min="0" max="18" step="0.1" value="8.0" class="w-full" oninput="updateParam('targetRpm', parseFloat(this.value))">
         <div class="grid grid-cols-4 gap-1.5 pt-0.5">
-          <button onclick="setRpmPreset(0)" class="py-1 rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 border border-slate-700 text-[11px] font-semibold transition">Detener</button>
+          <button onclick="stopRide()" class="py-1 rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 border border-slate-700 text-[11px] font-semibold transition">Detener</button>
           <button onclick="setRpmPreset(5)" class="py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 hover:text-sky-300 border border-slate-700 text-[11px] font-semibold transition">Lento (5)</button>
           <button onclick="setRpmPreset(10)" class="py-1 rounded-lg bg-slate-800 hover:bg-sky-500/20 hover:text-sky-300 border border-slate-700 text-[11px] font-semibold transition">Medio (10)</button>
           <button onclick="setRpmPreset(16)" class="py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 hover:text-amber-300 border border-slate-700 text-[11px] font-semibold transition">Máx (16)</button>
@@ -433,7 +453,7 @@
         <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Medición de 3 vueltas</h3>
         <p class="text-[11px] leading-snug text-slate-400">Mide el tiempo de 3 vueltas completas de la corona y calcula periodo, velocidad y aceleración centrípeta (Huygens).</p>
         <button id="btn-measure" onclick="startLapMeasurement()" class="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition shadow">▶ Medir 3 vueltas</button>
-        <p id="measure-status" class="text-[11px] font-semibold text-slate-300">Listo para medir. Sube la velocidad y dale a Medir.</p>
+        <p id="measure-status" class="text-[11px] font-semibold text-slate-300">Pulsa INICIAR, espera a que los personajes suban y la atracción gire, y dale a Medir.</p>
         <div class="grid grid-cols-3 gap-2">
           <div class="bg-slate-950/60 border border-slate-800 p-2 rounded-xl text-center">
             <span class="text-[10px] text-slate-400 block">Periodo T</span>
@@ -467,8 +487,11 @@
       selectedSeat: 0,
 
       // Parámetros físicos configurables
-      targetRpm: 8.0,
-      currentOmega: (8.0 * 2 * Math.PI) / 60, // rad/s
+      targetRpm: 8.0, // velocidad deseada; el motor solo la aplica ya girando
+      desiredRpm: 8.0,
+      ridePhase: 'idle', // idle | brakingToBoard | boardingWalk | mounting | riding | stopping | dismounting | returning | seatedStopped
+      ridePhaseElapsed: 0,
+      currentOmega: 0, // rad/s: parado hasta que los personajes estén sentados
       crownAngle: 0,
       chainLength: 5.5,
       crownRadius: 4.2,
@@ -515,9 +538,9 @@
       index: i,
       baseAngle: (i / NUM_SEATS) * Math.PI * 2,
       mass: 75, // kg (pasajero + silla)
-      theta: 0.35, // ángulo radial respecto a la vertical (rad)
+      theta: 0.03, // ángulo radial respecto a la vertical (rad); casi vertical para abordar
       thetaVel: 0, // velocidad angular radial dθ/dt
-      phi: 0.02, // ángulo de retraso tangencial por arrastre (rad)
+      phi: 0, // ángulo de retraso tangencial por arrastre (rad)
       phiVel: 0,
       // Magnitudes calculadas en cada frame
       forces: {
@@ -1468,6 +1491,10 @@
         ferris: null, carousel: null, coasterCar: null, coasterLoop: null, boat: null,
         bumperCars: [], cityCars: [], balloon: null, lamps: [] };
     const parkChars = {};
+    const boardingActors = [];
+    // Sillas repartidas alrededor de la corona (índices 0..15): Tato #1, Chente #4,
+    // Dr. Moi #7, Tiko #10 y Mika #13.
+    const BOARDING_SEATS = { tato: 0, chente: 3, moi: 6, tiko: 9, mika: 12 };
     let foxRig = {};
     const foxMover = { pos: new THREE.Vector3(-6.5, 0, 11.5), facingY: 1.26 };
 
@@ -1913,6 +1940,61 @@
         // Dr. Moi saludando en la plaza
         buildDrMoi3D();
         parkChars.moi = { rig: foxRig, phase: 6.8, blinkT: 0, lastBlink: 0 };
+        initializeBoardingActors();
+    }
+
+    function initializeBoardingActors() {
+        const defs = [
+            { key: 'tato', name: 'Tato' },
+            { key: 'mika', name: 'Mika' },
+            { key: 'tiko', name: 'Tiko' },
+            { key: 'chente', name: 'Chente' },
+            { key: 'moi', name: 'Dr. Moi' }
+        ];
+        boardingActors.length = 0;
+        defs.forEach((def, order) => {
+            const c = parkChars[def.key];
+            const rig = c.rig;
+            const isMoi = def.key === 'moi';
+            const parts = isMoi ? {
+                body: rig.bodyPivot, head: rig.headPivot,
+                legL: rig.leftLeg, legR: rig.rightLeg,
+                armL: rig.leftArm, armR: rig.rightArm,
+                elL: rig.leftElbow, elR: rig.rightElbow,
+                bodyBaseY: 0.9, armBaseZ: 0
+            } : {
+                body: rig.body, head: rig.head,
+                legL: rig.legL, legR: rig.legR,
+                armL: rig.armL, armR: rig.armR,
+                elL: rig.elL, elR: rig.elR,
+                bodyBaseY: 0.5, armBaseZ: 0.08
+            };
+            boardingActors.push({
+                key: def.key,
+                name: def.name,
+                order,
+                rig,
+                parts,
+                root: rig.root,
+                headObject: parts.head,
+                povHeadOffsetY: isMoi ? 0.42 : 0,
+                phase: c.phase,
+                seatIndex: BOARDING_SEATS[def.key],
+                homePos: rig.root.position.clone(),
+                homeRotY: rig.root.rotation.y,
+                mode: 'home', // home | walking | standing | mounting | seated | dismounting | returning
+                path: null,
+                pathLength: 0,
+                pathElapsed: 0,
+                pathDuration: 0,
+                pathDelay: order * 0.08,
+                walkCycle: c.phase,
+                mountAmount: 0,
+                transition: null,
+                seatedScale: isMoi ? 0.5 : 0.68,
+                seatedLocalPos: isMoi ? new THREE.Vector3(-0.06, -0.42, 0) : new THREE.Vector3(-0.04, -0.34, 0)
+            });
+        });
     }
 
     function animatePark(t, dt) {
@@ -1972,60 +2054,526 @@
         });
     }
 
+    // =========================================================================
+    // SECUENCIA DE ABORDAJE: caminar a la silla -> subirse -> girar.
+    // Al detener: frenar -> bajarse -> caminar de regreso al parque.
+    // =========================================================================
+    const clamp01 = v => Math.max(0, Math.min(1, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smootherstep = t => { t = clamp01(t); return t * t * t * (t * (t * 6 - 15) + 10); };
+    function shortestAngleDelta(from, to) {
+        let d = (to - from) % (Math.PI * 2);
+        if (d > Math.PI) d -= Math.PI * 2;
+        if (d < -Math.PI) d += Math.PI * 2;
+        return d;
+    }
+
+    function poseStanding(actor, t) {
+        const P = actor.parts;
+        if (actor.key === 'moi') P.body.scale.y = 1;
+        P.legL.rotation.x = 0; P.legR.rotation.x = 0;
+        P.armL.rotation.set(0, 0, -P.armBaseZ);
+        P.armR.rotation.set(0, 0, P.armBaseZ);
+        P.elL.rotation.x = -0.08; P.elR.rotation.x = -0.08;
+        P.body.position.y = P.bodyBaseY + Math.sin(t * 2 + actor.phase) * 0.015;
+        P.body.rotation.z = Math.sin(t * 1.1 + actor.phase) * 0.015;
+        P.head.rotation.y = Math.sin(t * 0.45 + actor.phase) * 0.18;
+        P.head.rotation.x = 0;
+    }
+
+    function poseWalk(actor, t) {
+        const P = actor.parts;
+        if (actor.key === 'moi') P.body.scale.y = 1;
+        const swing = Math.sin(actor.walkCycle);
+        const legAmp = actor.key === 'moi' ? 0.52 : 0.68;
+        P.legL.rotation.x = swing * legAmp;
+        P.legR.rotation.x = -swing * legAmp;
+        P.armL.rotation.x = -swing * 0.55;
+        P.armR.rotation.x = swing * 0.55;
+        P.armL.rotation.z = -P.armBaseZ - 0.05;
+        P.armR.rotation.z = P.armBaseZ + 0.05;
+        P.elL.rotation.x = -0.3 - Math.max(0, -swing) * 0.25;
+        P.elR.rotation.x = -0.3 - Math.max(0, swing) * 0.25;
+        P.body.position.y = P.bodyBaseY + Math.abs(Math.cos(actor.walkCycle)) * 0.045;
+        P.body.rotation.z = Math.sin(actor.walkCycle) * 0.035;
+        P.head.rotation.y = Math.sin(t * 0.7 + actor.phase) * 0.08;
+        P.head.rotation.x = 0.03;
+    }
+
+    function poseTransition(actor, t, amount) {
+        const P = actor.parts;
+        if (actor.key === 'moi') P.body.scale.y = 1;
+        const a = smootherstep(amount);
+        const climb = Math.sin(t * 9 + actor.phase);
+        P.legL.rotation.x = lerp(climb * 0.7, -1.32, a);
+        P.legR.rotation.x = lerp(-climb * 0.7, -1.32, a);
+        P.armL.rotation.x = lerp(-2.25, -0.72, a);
+        P.armR.rotation.x = lerp(-2.25, -0.72, a);
+        P.armL.rotation.z = lerp(-0.35, -0.16, a);
+        P.armR.rotation.z = lerp(0.35, 0.16, a);
+        P.elL.rotation.x = lerp(-0.15, -0.3, a);
+        P.elR.rotation.x = lerp(-0.15, -0.3, a);
+        P.body.position.y = P.bodyBaseY + Math.sin(a * Math.PI) * 0.04;
+        P.body.rotation.z = lerp(Math.sin(t * 9 + actor.phase) * 0.03, 0, a);
+        P.head.rotation.y = Math.sin(t * 0.8 + actor.phase) * 0.12 * (1 - a);
+        P.head.rotation.x = lerp(-0.12, 0.02, a);
+    }
+
+    function poseSeated(actor, t) {
+        const P = actor.parts;
+        if (actor.key === 'moi') P.body.scale.y = 1;
+        const sway = Math.sin(t * 2.1 + actor.phase);
+        P.legL.rotation.x = -1.32 + sway * 0.04;
+        P.legR.rotation.x = -1.32 - sway * 0.04;
+        P.armL.rotation.x = -0.72 + Math.sin(t * 1.7 + actor.phase) * 0.05;
+        P.armR.rotation.x = -0.72 - Math.sin(t * 1.7 + actor.phase) * 0.05;
+        P.armL.rotation.z = -0.16;
+        P.armR.rotation.z = 0.16;
+        P.elL.rotation.x = -0.3;
+        P.elR.rotation.x = -0.3;
+        P.body.position.y = P.bodyBaseY + Math.sin(t * 2.2 + actor.phase) * 0.012;
+        P.body.rotation.z = Math.sin(t * 1.3 + actor.phase) * 0.015;
+        P.head.rotation.y = Math.sin(t * 0.55 + actor.phase) * 0.28;
+        P.head.rotation.x = 0.02;
+    }
+
     function animateCharacters(t, dt) {
-        // Amigos: respiración, mirada y sus actividades
-        ['mika', 'tiko', 'tato', 'chente'].forEach(key => {
-            const c = parkChars[key];
-            if (!c) return;
-            const R = c.rig;
-            R.body.position.y = 0.5 + Math.sin(t * 2 + c.phase) * 0.03;
-            R.head.rotation.y = Math.sin(t * 0.45 + c.phase) * 0.35;
-            R.body.rotation.z = Math.sin(t * 1.1 + c.phase) * 0.02;
+        boardingActors.forEach(actor => {
+            const R = actor.rig;
+            const P = actor.parts;
+            if (actor.mode === 'home') {
+                if (actor.key === 'moi') {
+                    if (R.bodyPivot) R.bodyPivot.scale.y = 1 + Math.sin(t * 1.8) * 0.012;
+                    P.body.position.y = P.bodyBaseY;
+                    P.legL.rotation.x = 0; P.legR.rotation.x = 0;
+                    P.armL.rotation.set(0, 0, 0);
+                    P.armR.rotation.z = -2.2 + Math.sin(t * 3.2) * 0.25;
+                    P.armR.rotation.x = 0;
+                    P.elL.rotation.x = -0.08; P.elR.rotation.x = -0.08;
+                    P.head.rotation.y = Math.sin(t * 0.4) * 0.3;
+                    P.head.rotation.x = 0;
+                } else {
+                    P.body.position.y = P.bodyBaseY + Math.sin(t * 2 + actor.phase) * 0.03;
+                    P.head.rotation.y = Math.sin(t * 0.45 + actor.phase) * 0.35;
+                    P.body.rotation.z = Math.sin(t * 1.1 + actor.phase) * 0.02;
+                    P.legL.rotation.x = 0; P.legR.rotation.x = 0;
+                    P.armL.rotation.set(0, 0, -P.armBaseZ);
+                    P.armR.rotation.set(0, 0, P.armBaseZ);
+                    P.elL.rotation.x = -0.08; P.elR.rotation.x = -0.08;
+                    P.head.rotation.x = 0;
+                    if (actor.key === 'tato') {
+                        // Tato saluda con la mano
+                        P.armR.rotation.z = -2.3 + Math.sin(t * 3.5) * 0.3;
+                    } else if (actor.key === 'tiko') {
+                        // Tiko mide con su regla
+                        P.armR.rotation.x = -0.45 + Math.sin(t * 1.3) * 0.12;
+                        P.head.rotation.x = 0.12 + Math.sin(t * 0.9) * 0.05;
+                    }
+                }
+            } else if (actor.mode === 'walking' || actor.mode === 'returning') {
+                poseWalk(actor, t);
+            } else if (actor.mode === 'mounting' || actor.mode === 'dismounting') {
+                poseTransition(actor, t, actor.mountAmount);
+            } else if (actor.mode === 'seated') {
+                poseSeated(actor, t);
+            } else {
+                poseStanding(actor, t);
+            }
+
+            // Accesorios vivos en cualquier estado
+            if (actor.key === 'tato') {
+                if (R.props.propeller) R.props.propeller.rotation.y += dt * 7;
+                if (R.props.gyro) R.props.gyro.rotation.y += dt * 2.5;
+            } else if (actor.key === 'mika') {
+                if (R.tail) R.tail.rotation.y = Math.sin(t * 1.4) * 0.25;
+                if (R.props.gear) R.props.gear.rotation.z += dt * 1.5;
+            } else if (actor.key === 'chente') {
+                if (R.props.tablet) R.props.tablet.rotation.x = -1.1 + Math.sin(t * 1.8) * 0.05;
+            } else if (actor.key === 'moi') {
+                if (R.tailPivot) R.tailPivot.rotation.y = Math.sin(t * 1.1) * 0.18;
+                const c = parkChars.moi;
+                if (c) {
+                    c.blinkT -= dt;
+                    if (c.blinkT <= -3.5) c.blinkT = 0.14;
+                    const blinking = c.blinkT > 0;
+                    [R.leftEye, R.rightEye].forEach(e => {
+                        if (e && e.eyelid) e.eyelid.rotation.x = blinking ? -0.05 : -Math.PI * 0.48;
+                    });
+                }
+            }
         });
-        const tato = parkChars.tato;
-        if (tato) {
-            // Tato saluda con la mano y su hélice gira
-            tato.rig.armR.rotation.z = -2.3 + Math.sin(t * 3.5) * 0.3;
-            if (tato.rig.props.propeller) tato.rig.props.propeller.rotation.y += dt * 7;
-            if (tato.rig.props.gyro) tato.rig.props.gyro.rotation.y += dt * 2.5;
+    }
+
+    function setRideStatus(status, badge) {
+        const statusEl = document.getElementById('ride-status');
+        const pillEl = document.getElementById('ride-status-pill');
+        const badgeEl = document.getElementById('ride-phase-badge');
+        if (statusEl) statusEl.textContent = status;
+        if (pillEl) pillEl.textContent = status;
+        if (badgeEl && badge) badgeEl.textContent = badge;
+    }
+
+    function updateRideButtons() {
+        const startBtn = document.getElementById('btn-start-ride');
+        const stopBtn = document.getElementById('btn-stop-ride');
+        if (!startBtn || !stopBtn) return;
+        const p = state.ridePhase;
+        startBtn.disabled = ['brakingToBoard', 'boardingWalk', 'mounting', 'riding'].includes(p);
+        stopBtn.disabled = ['idle', 'stopping', 'dismounting', 'returning'].includes(p);
+    }
+
+    function setRidePhase(phase, status, badge) {
+        state.ridePhase = phase;
+        state.ridePhaseElapsed = 0;
+        setRideStatus(status, badge);
+        updateRideButtons();
+    }
+
+    function setDesiredRpm(value, updateSlider = true) {
+        state.desiredRpm = value;
+        state.targetRpm = value;
+        if (updateSlider) document.getElementById('slider-rpm').value = value;
+        const rads = (value * 2 * Math.PI) / 60;
+        document.getElementById('val-rpm').textContent = `${value.toFixed(1)} RPM (${rads.toFixed(2)} rad/s)`;
+    }
+
+    function cancelLapMeasurement() {
+        if (!state.measure.active) return;
+        state.measure.active = false;
+        document.getElementById('btn-measure').textContent = '▶ Medir 3 vueltas';
+        document.getElementById('measure-status').textContent = 'Medición cancelada porque la atracción se detuvo.';
+    }
+
+    function rideSettled() {
+        return Math.abs(state.currentOmega) < 0.03 &&
+            seatsData.every(seat => Math.abs(seat.theta) < 0.12);
+    }
+
+    function startRide(rpm) {
+        if (typeof rpm === 'number') setDesiredRpm(rpm);
+        if (state.desiredRpm <= 0) setDesiredRpm(8);
+        const p = state.ridePhase;
+        if (p === 'idle') {
+            if (rideSettled()) setupBoardingWalk();
+            else setRidePhase('brakingToBoard', 'La atracción está frenando para que los personajes puedan subir.', 'Frenando');
+        } else if (p === 'seatedStopped' || p === 'stopping') {
+            setRidePhase('riding', '¡Girando! Los personajes van en las sillas.', 'Girando');
+        } else if (p === 'dismounting') {
+            setupMounting();
+        } else if (p === 'returning') {
+            setupBoardingWalk();
         }
-        const tiko = parkChars.tiko;
-        if (tiko) {
-            // Tiko mide con su regla
-            tiko.rig.armR.rotation.x = -0.45 + Math.sin(t * 1.3) * 0.12;
-            tiko.rig.head.rotation.x = 0.12 + Math.sin(t * 0.9) * 0.05;
+        updateRideButtons();
+    }
+
+    function stopRide() {
+        const p = state.ridePhase;
+        if (['idle', 'stopping', 'dismounting', 'returning'].includes(p)) return;
+        cancelLapMeasurement();
+        setDesiredRpm(0);
+        if (p === 'brakingToBoard') {
+            setRidePhase('idle', 'Los personajes están en el parque. Pulsa INICIAR para que caminen a sus sillas.', 'En el parque');
+        } else if (p === 'boardingWalk') {
+            setupReturning();
+        } else if (p === 'mounting') {
+            setupDismounting();
+        } else if (p === 'riding' || p === 'seatedStopped') {
+            setRidePhase('stopping', 'Frenando la atracción…', 'Frenando');
         }
-        const mika = parkChars.mika;
-        if (mika) {
-            if (mika.rig.tail) mika.rig.tail.rotation.y = Math.sin(t * 1.4) * 0.25;
-            if (mika.rig.props.gear) mika.rig.props.gear.rotation.z += dt * 1.5;
+        updateRideButtons();
+    }
+
+    function getChairWorldPosition(seatIndex) {
+        const chair = seatMeshes[seatIndex].chairGroup;
+        chair.updateWorldMatrix(true, false);
+        return chair.getWorldPosition(new THREE.Vector3());
+    }
+
+    function polarPoint(radius, angle, y) {
+        return new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+    }
+
+    function boardingPointFor(actor) {
+        const chairPos = getChairWorldPosition(actor.seatIndex);
+        const chairAngle = Math.atan2(chairPos.z, chairPos.x);
+        const chairRadius = Math.hypot(chairPos.x, chairPos.z);
+        return polarPoint(chairRadius + 0.95, chairAngle, 0.62);
+    }
+
+    function arcPoints(radius, startAngle, endAngle, y) {
+        const delta = shortestAngleDelta(startAngle, endAngle);
+        const steps = Math.max(2, Math.ceil(Math.abs(delta) / 0.28));
+        const points = [];
+        for (let i = 1; i <= steps; i++) {
+            points.push(polarPoint(radius, startAngle + delta * (i / steps), y));
         }
-        const chente = parkChars.chente;
-        if (chente && chente.rig.props.tablet) {
-            chente.rig.props.tablet.rotation.x = -1.1 + Math.sin(t * 1.8) * 0.05;
+        return points;
+    }
+
+    function makeLinePath(points) {
+        const clean = [];
+        points.forEach(p => {
+            if (!clean.length || clean[clean.length - 1].distanceTo(p) > 0.04) clean.push(p.clone());
+        });
+        const path = new THREE.CurvePath();
+        for (let i = 0; i < clean.length - 1; i++) {
+            path.add(new THREE.LineCurve3(clean[i], clean[i + 1]));
         }
-        // Dr. Moi: respira, saluda y parpadea
-        const moi = parkChars.moi;
-        if (moi) {
-            const R = moi.rig;
-            if (R.bodyPivot) R.bodyPivot.scale.y = 1 + Math.sin(t * 1.8) * 0.012;
-            if (R.rightArm) R.rightArm.rotation.z = -2.2 + Math.sin(t * 3.2) * 0.25;
-            if (R.headPivot) R.headPivot.rotation.y = Math.sin(t * 0.4) * 0.3;
-            if (R.tailPivot) R.tailPivot.rotation.y = Math.sin(t * 1.1) * 0.18;
-            moi.blinkT -= dt;
-            if (moi.blinkT <= -3.5) moi.blinkT = 0.14;
-            const blinking = moi.blinkT > 0;
-            [R.leftEye, R.rightEye].forEach(e => {
-                if (e && e.eyelid) e.eyelid.rotation.x = blinking ? -0.05 : -Math.PI * 0.48;
+        return path;
+    }
+
+    function boardingPathPoints(actor, fromPos) {
+        const chairPos = getChairWorldPosition(actor.seatIndex);
+        const chairAngle = Math.atan2(chairPos.z, chairPos.x);
+        const boarding = boardingPointFor(actor);
+        if (fromPos.distanceTo(boarding) < 2.4) return [fromPos.clone(), boarding];
+        const startAngle = Math.atan2(fromPos.z, fromPos.x);
+        const points = [fromPos.clone(), polarPoint(9.2, startAngle, 0)];
+        points.push(...arcPoints(9.2, startAngle, chairAngle, 0));
+        points.push(polarPoint(8.2, chairAngle, 0));
+        points.push(polarPoint(7.15, chairAngle, 1.45)); // saltito sobre la valla/plataforma
+        points.push(boarding);
+        return points;
+    }
+
+    function returnPathPoints(actor, fromPos) {
+        const home = actor.homePos;
+        if (fromPos.distanceTo(home) < 2.4) return [fromPos.clone(), home.clone()];
+        const startAngle = Math.atan2(fromPos.z, fromPos.x);
+        const homeAngle = Math.atan2(home.z, home.x);
+        const fromRadius = Math.hypot(fromPos.x, fromPos.z);
+        const points = [fromPos.clone()];
+        if (fromRadius <= 8.2) {
+            points.push(polarPoint(7.15, startAngle, 1.45));
+            points.push(polarPoint(8.2, startAngle, 0));
+        }
+        points.push(polarPoint(9.2, startAngle, 0));
+        points.push(...arcPoints(9.2, startAngle, homeAngle, 0));
+        points.push(home.clone());
+        return points;
+    }
+
+    function setupActorPath(actor, points, mode) {
+        actor.path = makeLinePath(points);
+        actor.pathLength = actor.path.getLength();
+        if (actor.pathLength < 0.05) {
+            actor.path = null;
+            actor.pathDuration = 0;
+            actor.pathElapsed = 0;
+            if (mode === 'returning') {
+                actor.root.position.copy(actor.homePos);
+                actor.root.rotation.y = actor.homeRotY;
+                actor.root.scale.setScalar(1);
+                actor.mountAmount = 0;
+                actor.mode = 'home';
+            } else {
+                actor.mode = 'standing';
+            }
+            return;
+        }
+        actor.pathDuration = actor.pathLength < 2.4
+            ? Math.max(0.35, Math.min(1.2, actor.pathLength / 2.5))
+            : Math.max(2.6, Math.min(3.45, actor.pathLength / 3.6));
+        actor.pathElapsed = -actor.order * 0.08;
+        actor.mode = mode;
+    }
+
+    function setupBoardingWalk() {
+        boardingActors.forEach(actor => {
+            if (actor.mode === 'seated') return;
+            if (actor.root.parent !== scene) scene.attach(actor.root);
+            actor.mountAmount = 0;
+            actor.transition = null;
+            setupActorPath(actor, boardingPathPoints(actor, actor.root.position), 'walking');
+        });
+        setRidePhase('boardingWalk', 'Los personajes están caminando a sus sillas…', 'Caminando');
+    }
+
+    function setupReturning() {
+        boardingActors.forEach(actor => {
+            if (actor.mode === 'home') return;
+            if (actor.root.parent !== scene) scene.attach(actor.root);
+            actor.mountAmount = 0;
+            actor.transition = null;
+            if (actor.root.position.distanceTo(actor.homePos) < 0.05) {
+                actor.root.position.copy(actor.homePos);
+                actor.root.rotation.y = actor.homeRotY;
+                actor.root.scale.setScalar(1);
+                actor.mode = 'home';
+            } else {
+                setupActorPath(actor, returnPathPoints(actor, actor.root.position), 'returning');
+            }
+        });
+        setRidePhase('returning', 'Los personajes regresan a su lugar en el parque…', 'Regresando');
+    }
+
+    function seatedWorldTransform(actor) {
+        const chair = seatMeshes[actor.seatIndex].chairGroup;
+        chair.updateWorldMatrix(true, false);
+        const pos = chair.localToWorld(actor.seatedLocalPos.clone());
+        const quat = chair.getWorldQuaternion(new THREE.Quaternion())
+            .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)));
+        return { pos, quat, scale: actor.seatedScale };
+    }
+
+    function setupMounting() {
+        boardingActors.forEach(actor => {
+            if (actor.mode === 'seated') return;
+            if (actor.root.parent !== scene) scene.attach(actor.root);
+            const fromAmount = actor.mountAmount || 0;
+            actor.transition = {
+                elapsed: -actor.order * 0.07,
+                duration: Math.max(0.55, 1.05 * (1 - fromAmount)),
+                fromPos: actor.root.position.clone(),
+                fromQuat: actor.root.quaternion.clone(),
+                fromScale: actor.root.scale.x,
+                fromAmount,
+                toAmount: 1,
+                target: null
+            };
+            actor.mode = 'mounting';
+        });
+        setRidePhase('mounting', 'Los personajes están subiendo a las sillas…', 'Subiendo');
+    }
+
+    function setupDismounting() {
+        boardingActors.forEach(actor => {
+            if (actor.mode !== 'seated' && actor.mode !== 'mounting') return;
+            if (actor.root.parent !== scene) scene.attach(actor.root);
+            const fromAmount = actor.mountAmount || 0;
+            const targetPos = boardingPointFor(actor);
+            const targetQuat = new THREE.Quaternion().setFromEuler(
+                new THREE.Euler(0, Math.atan2(targetPos.x, targetPos.z), 0)
+            );
+            actor.transition = {
+                elapsed: -actor.order * 0.07,
+                duration: Math.max(0.55, 1.0 * fromAmount),
+                fromPos: actor.root.position.clone(),
+                fromQuat: actor.root.quaternion.clone(),
+                fromScale: actor.root.scale.x,
+                fromAmount,
+                toAmount: 0,
+                target: { pos: targetPos, quat: targetQuat, scale: 1 }
+            };
+            actor.mode = 'dismounting';
+        });
+        setRidePhase('dismounting', 'Los personajes se están bajando de las sillas…', 'Bajando');
+    }
+
+    function updatePathActor(actor, dt) {
+        if (!actor.path) return true;
+        actor.pathElapsed += dt;
+        if (actor.pathElapsed < 0) return false;
+        const progress = clamp01(actor.pathElapsed / actor.pathDuration);
+        const eased = smootherstep(progress);
+        const pos = actor.path.getPointAt(eased);
+        const tangent = actor.path.getTangentAt(eased);
+        actor.root.position.copy(pos);
+        let desiredYaw = Math.atan2(tangent.x, tangent.z);
+        if (actor.mode === 'returning' && progress > 0.88) desiredYaw = actor.homeRotY;
+        actor.root.rotation.y += shortestAngleDelta(actor.root.rotation.y, desiredYaw) * Math.min(1, dt * 7);
+        actor.walkCycle += dt * (6.5 + (actor.pathLength / actor.pathDuration) * 1.25);
+        if (progress >= 1) {
+            actor.path = null;
+            if (actor.mode === 'returning') {
+                actor.root.position.copy(actor.homePos);
+                actor.root.rotation.y = actor.homeRotY;
+                actor.root.scale.setScalar(1);
+                actor.mountAmount = 0;
+                actor.mode = 'home';
+            } else {
+                actor.mode = 'standing';
+            }
+            return true;
+        }
+        return false;
+    }
+
+    function updateTransitionActor(actor, dt) {
+        const tr = actor.transition;
+        if (!tr) return actor.mode === 'seated' || actor.mode === 'standing';
+        tr.elapsed += dt;
+        if (tr.elapsed < 0) return false;
+        const progress = clamp01(tr.elapsed / tr.duration);
+        const eased = smootherstep(progress);
+        actor.mountAmount = lerp(tr.fromAmount, tr.toAmount, eased);
+        const target = actor.mode === 'mounting' ? seatedWorldTransform(actor) : tr.target;
+        const pos = tr.fromPos.clone().lerp(target.pos, eased);
+        pos.y += Math.sin(eased * Math.PI) * 0.45;
+        actor.root.position.copy(pos);
+        actor.root.quaternion.slerpQuaternions(tr.fromQuat, target.quat, eased);
+        actor.root.scale.setScalar(lerp(tr.fromScale, target.scale, eased));
+        if (progress >= 1) {
+            actor.transition = null;
+            if (actor.mode === 'mounting') {
+                const chair = seatMeshes[actor.seatIndex].chairGroup;
+                chair.attach(actor.root);
+                actor.root.position.copy(actor.seatedLocalPos);
+                actor.root.rotation.set(0, Math.PI / 2, 0);
+                actor.root.scale.setScalar(actor.seatedScale);
+                actor.mountAmount = 1;
+                actor.mode = 'seated';
+            } else {
+                actor.root.position.copy(target.pos);
+                actor.root.quaternion.copy(target.quat);
+                actor.root.scale.setScalar(1);
+                actor.mountAmount = 0;
+                actor.mode = 'standing';
+            }
+            return true;
+        }
+        return false;
+    }
+
+    function updateRideSequence(dt) {
+        state.ridePhaseElapsed += dt;
+        const p = state.ridePhase;
+        if (p === 'brakingToBoard') {
+            if (rideSettled() || state.ridePhaseElapsed > 6) setupBoardingWalk();
+        } else if (p === 'boardingWalk') {
+            boardingActors.forEach(actor => {
+                if (actor.mode === 'walking') updatePathActor(actor, dt);
             });
+            if (boardingActors.every(actor => actor.mode === 'standing' || actor.mode === 'seated')) {
+                setupMounting();
+            }
+        } else if (p === 'mounting') {
+            boardingActors.forEach(actor => {
+                if (actor.mode === 'mounting') updateTransitionActor(actor, dt);
+            });
+            if (boardingActors.every(actor => actor.mode === 'seated')) {
+                if (state.desiredRpm <= 0) setDesiredRpm(8);
+                setRidePhase('riding', '¡Girando! Los personajes van en las sillas.', 'Girando');
+            }
+        } else if (p === 'stopping') {
+            if (rideSettled() || state.ridePhaseElapsed > 6) setupDismounting();
+        } else if (p === 'dismounting') {
+            boardingActors.forEach(actor => {
+                if (actor.mode === 'dismounting') updateTransitionActor(actor, dt);
+            });
+            if (boardingActors.every(actor => actor.mode === 'standing' || actor.mode === 'home')) {
+                setupReturning();
+            }
+        } else if (p === 'returning') {
+            boardingActors.forEach(actor => {
+                if (actor.mode === 'returning') updatePathActor(actor, dt);
+            });
+            if (boardingActors.every(actor => actor.mode === 'home')) {
+                setRidePhase('idle', 'Los personajes están en el parque. Pulsa INICIAR para que caminen a sus sillas.', 'En el parque');
+            }
+        } else if (p === 'riding') {
+            if (state.desiredRpm <= 0 && Math.abs(state.currentOmega) < 0.02) {
+                setRidePhase('seatedStopped', 'Sentados y listos. Pulsa INICIAR para girar.', 'Sentados');
+            }
         }
     }
+
 
     // Medición de 3 vueltas (como el programa de LEGO SPIKE: 3 vueltas y promedia)
     function startLapMeasurement() {
         if (state.measure.active) return;
-        if (state.targetRpm <= 0) {
-            document.getElementById('measure-status').textContent = 'Primero sube la velocidad de giro (RPM) para que la corona se mueva.';
+        if (state.ridePhase !== 'riding' || Math.abs(state.currentOmega) < 0.05) {
+            document.getElementById('measure-status').textContent = 'Primero pulsa INICIAR, espera a que los personajes suban y la atracción gire, y luego mide.';
             return;
         }
         state.measure.active = true;
@@ -2303,9 +2851,10 @@
       safetyBar.position.set(0.22, 0.22, 0);
       chairGroup.add(safetyBar);
 
-      // --- PASAJERO ESTILIZADO ---
-      // Orientación del asiento: mirando hacia adelante en dirección tangencial (+Z local)
+      // --- PASAJERO GENÉRICO (oculto: las sillas empiezan vacías y suben
+      // los personajes del parque; se conserva como referencia de cámara POV) ---
       const riderGroup = new THREE.Group();
+      riderGroup.visible = false;
       // Giramos el asiento y pasajero para que miren tangencialmente al giro (+Z)
       chairGroup.rotation.y = -Math.PI / 2;
       chairGroup.add(riderGroup);
@@ -2382,6 +2931,7 @@
         leftChain,
         rightChain,
         chairGroup,
+        riderGroup,
         head,
         highlightRing,
         vectorAnchor,
@@ -2454,8 +3004,12 @@
       state[key] = value;
 
       if (key === 'targetRpm') {
-        const rads = (value * 2 * Math.PI) / 60;
-        document.getElementById('val-rpm').textContent = `${value.toFixed(1)} RPM (${rads.toFixed(2)} rad/s)`;
+        setDesiredRpm(value, false);
+        if (value <= 0 && ['riding', 'seatedStopped', 'boardingWalk', 'mounting'].includes(state.ridePhase)) {
+          stopRide();
+        } else if (value > 0 && ['seatedStopped', 'stopping', 'dismounting', 'returning'].includes(state.ridePhase)) {
+          startRide();
+        }
       } else if (key === 'chainLength') {
         document.getElementById('val-length').textContent = `${value.toFixed(1)} m`;
         seatMeshes.forEach(sm => {
@@ -2488,8 +3042,8 @@
     }
 
     function setRpmPreset(rpm) {
-      document.getElementById('slider-rpm').value = rpm;
-      updateParam('targetRpm', rpm);
+      if (rpm <= 0) stopRide();
+      else startRide(rpm);
     }
 
     function setGravityPreset(g) {
@@ -2635,8 +3189,11 @@
     const tempQuat = new THREE.Quaternion();
 
     function stepPhysics(dt) {
-      // 1. Aceleración/frenado suave del motor hacia targetRpm
-      const targetOmega = (state.targetRpm * 2 * Math.PI) / 60;
+      // 1. Aceleración/frenado suave del motor. La velocidad deseada solo se
+      // aplica cuando los personajes ya están sentados y la fase es de giro;
+      // caminando/subiendo/bajando/regresando la corona permanece parada.
+      const effectiveRpm = state.ridePhase === 'riding' ? state.desiredRpm : 0;
+      const targetOmega = (effectiveRpm * 2 * Math.PI) / 60;
       const motorResponse = 1.6; // inercia rotacional del motor
       state.currentOmega += (targetOmega - state.currentOmega) * Math.min(1, motorResponse * dt);
       state.crownAngle = (state.crownAngle + state.currentOmega * dt) % (Math.PI * 2);
@@ -2823,17 +3380,21 @@
 
       // Modo POV (Primera Persona)
       if (state.cameraMode === 'pov') {
-        selMesh.head.updateWorldMatrix(true, false);
+        const seatedActor = boardingActors.find(actor =>
+          actor.seatIndex === selIdx && ['mounting', 'seated', 'dismounting'].includes(actor.mode));
+        const headObject = seatedActor ? seatedActor.headObject : selMesh.head;
+        headObject.updateWorldMatrix(true, false);
         const headWorldPos = new THREE.Vector3();
-        selMesh.head.getWorldPosition(headWorldPos);
+        headObject.getWorldPosition(headWorldPos);
+        if (seatedActor) headWorldPos.y += seatedActor.povHeadOffsetY * seatedActor.root.scale.x;
 
         const headWorldQuat = new THREE.Quaternion();
-        selMesh.head.getWorldQuaternion(headWorldQuat);
+        headObject.getWorldQuaternion(headWorldQuat);
 
-        // En el modelo del pasajero, el frente del rostro apunta hacia +X local de riderGroup
-        const forwardLocal = new THREE.Vector3(1, 0, 0);
+        // Pasajero genérico: frente +X local. Personajes del parque: frente +Z local.
+        const forwardLocal = seatedActor ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
         const upLocal = new THREE.Vector3(0, 1, 0);
-        const rightLocal = new THREE.Vector3(0, 0, 1);
+        const rightLocal = forwardLocal.clone().cross(upLocal).normalize();
 
         // Aplicar rotación de mirada libre del usuario (yaw alrededor de Y local, pitch alrededor de Z local)
         const lookDir = forwardLocal.clone()
@@ -2843,7 +3404,7 @@
           .normalize();
 
         // Posicionar cámara ligeramente delante de los ojos para evitar clipping con la cabeza
-        camera.position.copy(headWorldPos).addScaledVector(lookDir, 0.16);
+        camera.position.copy(headWorldPos).addScaledVector(lookDir, seatedActor ? 0.3 : 0.16);
         camera.up.set(0, 1, 0);
         camera.lookAt(camera.position.clone().add(lookDir));
 
@@ -2941,6 +3502,7 @@
 
       if (!state.paused) {
         stepPhysics(dt);
+        updateRideSequence(dt);
       }
       animatePark(now / 1000, dt);
       animateCharacters(now / 1000, dt);
@@ -2956,8 +3518,12 @@
 
     window.onload = function () {
       selectSeat(0);
+      setDesiredRpm(state.desiredRpm);
+      setRideStatus('Los personajes están en el parque. Pulsa INICIAR para que caminen a sus sillas.', 'En el parque');
+      updateRideButtons();
       animate(performance.now());
     };
   </script>
 </body>
 </html>
+
