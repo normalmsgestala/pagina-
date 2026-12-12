@@ -190,12 +190,12 @@
       <hr class="border-slate-800">
 
       <!-- Hub SPIKE Prime real por cable USB (Web Serial) -->
-      <div class="space-y-2" aria-label="Hub SPIKE por cable">
+      <div class="space-y-2 bg-slate-950/90 border border-slate-700 rounded-2xl p-3" aria-label="Hub SPIKE por cable">
         <div class="flex items-center justify-between gap-2">
           <label class="text-xs font-bold uppercase tracking-wider text-amber-300">Hub SPIKE por cable</label>
           <span id="hub-connection-badge" class="text-[11px] font-bold text-slate-200 bg-slate-500/15 border border-slate-400/30 px-2 py-0.5 rounded-md">Sin conectar</span>
         </div>
-        <ol class="list-decimal ml-4 space-y-0.5 text-[11px] leading-snug text-slate-300">
+        <ol class="list-decimal ml-4 space-y-0.5 text-[11px] leading-snug font-semibold text-slate-100">
           <li>Hub prendido y motor conectado.</li>
           <li>Cable USB del hub a esta computadora.</li>
           <li><strong class="text-amber-200">Cierra la app de SPIKE</strong>: solo un programa puede usar el cable.</li>
@@ -203,7 +203,7 @@
         </ol>
         <div class="grid grid-cols-[1fr_auto] gap-2 items-end">
           <button id="btn-hub-connect" onclick="connectHub()" class="py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-black tracking-wide transition shadow">Conectar hub por cable</button>
-          <label class="text-[11px] font-semibold text-slate-300">Puerto motor
+          <label class="text-[11px] font-semibold text-slate-100">Puerto motor
             <select id="hub-motor-port" onchange="setHubMotorPort(this.value)" class="mt-1 block bg-slate-800 border border-slate-700 text-sm font-bold text-amber-200 rounded-lg px-2 py-2 focus:outline-none focus:border-amber-400">
               <option value="A" selected>A</option>
               <option value="B">B</option>
@@ -218,9 +218,9 @@
           <button id="btn-hub-retry" onclick="retryHubProgram()" class="hidden py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black transition shadow">Reintentar carga del programa</button>
           <button id="btn-hub-disconnect" onclick="disconnectHub()" class="hidden py-2 rounded-xl bg-slate-800 hover:bg-rose-500/25 hover:text-rose-200 border border-slate-700 text-xs font-bold transition">Desconectar hub</button>
         </div>
-        <p id="hub-status" class="text-[11px] leading-snug font-semibold text-slate-300">Hub sin conectar. La escena funciona como simulador; al conectar el hub, INICIAR también prenderá las sillas reales.</p>
-        <p id="hub-error" role="alert" class="hidden text-[11px] leading-snug font-bold text-rose-100 bg-rose-500/15 border border-rose-400/40 rounded-xl px-3 py-2"></p>
-        <div class="bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2 space-y-1 text-[11px] leading-snug text-slate-400">
+        <p id="hub-status" class="text-[11px] leading-snug font-semibold text-slate-100">Hub sin conectar. La escena funciona como simulador; al conectar el hub, INICIAR también prenderá las sillas reales.</p>
+        <p id="hub-error" role="alert" class="hidden text-[11px] leading-snug font-bold text-rose-100 bg-rose-950/90 border border-rose-400/60 rounded-xl px-3 py-2"></p>
+        <div class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 space-y-1 text-[11px] leading-snug text-slate-300">
           <div class="font-bold uppercase tracking-wider text-slate-300">Diagnóstico del hub</div>
           <div>Programa: <span id="hub-diag-state" class="font-mono text-slate-200">sin cargar</span></div>
           <div>Última línea del hub: <span id="hub-diag-line" class="font-mono text-slate-200 break-all">—</span></div>
@@ -610,6 +610,7 @@ try:
 except Exception:
     _FW = 'old'
     from spike import Motor as _MotorClass
+    import hub as _hub_module
 _motor = None
 _motor_port = None
 def _ensure_motor(p):
@@ -618,7 +619,12 @@ def _ensure_motor(p):
         if _FW == 'new':
             _motor = getattr(_ports, p)
         else:
-            _motor = _MotorClass(p)
+            try:
+                _motor = _MotorClass(p)
+            except Exception:
+                _motor = None
+                _motor_port = p
+                return None
         _motor_port = p
     return _motor
 def _start(p, pct):
@@ -627,8 +633,11 @@ def _start(p, pct):
         m = _ensure_motor(p)
         if _FW == 'new':
             _motor_module.run(m, int(round(pct * 7.2)))
+        elif m is None:
+            print('STARTERR', 'sin motor en el puerto', p)
+            return
         else:
-            m.start_at_power(int(round(pct)))
+            m.start(int(round(pct)))
         print('STARTOK', p, pct)
     except Exception as e:
         print('STARTERR', repr(e))
@@ -655,8 +664,40 @@ def _tel(p=None):
             speed = _motor_module.velocity(m)
             pos = _motor_module.relative_position(m)
         else:
-            speed = m.get_speed() * 7.2
-            pos = m.get_degrees_counted()
+            # SPIKE 2: get_speed()/get_degrees_counted() indexan por dentro la
+            # lista de hub.port.<p>.motor.get() y truenan con IndexError si
+            # viene vacia o corta. Se lee el API bajo verificando None y
+            # longitud: get() -> [velocidad %, grados relativos, ...].
+            speed = 0
+            pos = 0
+            raw = None
+            try:
+                dev = getattr(_hub_module.port, _motor_port).motor
+            except Exception:
+                dev = None
+            if dev is not None:
+                try:
+                    raw = dev.get()
+                except Exception:
+                    raw = None
+            if raw:
+                if len(raw) > 0 and raw[0] is not None:
+                    speed = raw[0] * 7.2
+                if len(raw) > 1 and raw[1] is not None:
+                    pos = raw[1]
+            elif m is not None:
+                try:
+                    v = m.get_speed()
+                    if v is not None:
+                        speed = v * 7.2
+                except Exception:
+                    pass
+                try:
+                    v = m.get_degrees_counted()
+                    if v is not None:
+                        pos = v
+                except Exception:
+                    pass
         print('TEL', speed, pos)
     except Exception as e:
         print('TELERR', repr(e))
@@ -4254,5 +4295,6 @@ print('READY', _FW)
   </script>
 </body>
 </html>
+
 
 
