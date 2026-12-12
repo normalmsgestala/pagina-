@@ -7,7 +7,7 @@
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Fuente Inter -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <!-- Three.js & OrbitControls (r128) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -408,6 +408,14 @@
             <span class="text-[10px] text-slate-400 block">Fuerza G Percibida</span>
             <span id="tel-gforce" class="text-sm font-mono font-bold text-rose-400">1.00 G</span>
           </div>
+          <div class="bg-slate-950/60 border border-slate-800 p-2.5 rounded-xl">
+            <span class="text-[10px] text-slate-400 block">Periodo (T)</span>
+            <span id="tel-period" class="text-sm font-mono font-bold text-white">—</span>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 p-2.5 rounded-xl">
+            <span class="text-[10px] text-slate-400 block">Acel. Centrípeta (a)</span>
+            <span id="tel-accel" class="text-sm font-mono font-bold text-orange-300">0.0 m/s²</span>
+          </div>
         </div>
 
         <!-- Ecuación de Equilibrio -->
@@ -415,6 +423,30 @@
           <div class="font-semibold text-slate-300">Equilibrio en estado estacionario:</div>
           <div class="font-mono text-sky-300 text-[10px]">tan(θ) = (ω² · r) / g &nbsp;|&nbsp; T = m·g / cos(θ)</div>
           <div id="tel-eq-check" class="font-mono text-[10px] text-slate-400">θ teórico: 0.0°</div>
+        </div>
+      </div>
+
+      <hr class="border-slate-800">
+
+      <!-- Medición de 3 vueltas (como el programa de LEGO SPIKE) -->
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Medición de 3 vueltas</h3>
+        <p class="text-[11px] leading-snug text-slate-400">Mide el tiempo de 3 vueltas completas de la corona y calcula periodo, velocidad y aceleración centrípeta (Huygens).</p>
+        <button id="btn-measure" onclick="startLapMeasurement()" class="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition shadow">▶ Medir 3 vueltas</button>
+        <p id="measure-status" class="text-[11px] font-semibold text-slate-300">Listo para medir. Sube la velocidad y dale a Medir.</p>
+        <div class="grid grid-cols-3 gap-2">
+          <div class="bg-slate-950/60 border border-slate-800 p-2 rounded-xl text-center">
+            <span class="text-[10px] text-slate-400 block">Periodo T</span>
+            <span id="measure-T" class="text-sm font-mono font-bold text-white">—</span>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 p-2 rounded-xl text-center">
+            <span class="text-[10px] text-slate-400 block">Velocidad v</span>
+            <span id="measure-v" class="text-sm font-mono font-bold text-sky-300">—</span>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800 p-2 rounded-xl text-center">
+            <span class="text-[10px] text-slate-400 block">Acel. a = v²/r</span>
+            <span id="measure-a" class="text-sm font-mono font-bold text-orange-300">—</span>
+          </div>
         </div>
       </div>
 
@@ -445,6 +477,9 @@
       dragCoeff: 0.45, // Cd * A efectivo
       airDensity: 1.225, // kg/m³
       variedMass: false,
+
+      // Medición de 3 vueltas
+      measure: { active: false, elapsed: 0, totalAngle: 0 },
 
       // Visualización de vectores
       vectorScale: 1.0,
@@ -496,8 +531,8 @@
     // =========================================================================
     const container = document.getElementById('canvas-container');
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x090d16);
-    scene.fog = new THREE.FogExp2(0x090d16, 0.011);
+    scene.background = new THREE.Color(0x7dd3fc);
+    scene.fog = new THREE.FogExp2(0xbae6fd, 0.0075);
 
     const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 250);
     camera.position.set(17, 11, 19);
@@ -520,17 +555,19 @@
     controls.maxDistance = 65;
 
     // Iluminación de feria vespertina/nocturna
-    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.75);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.25);
+    scene.add(ambientLight);
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x4d7c0f, 0.65);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
     dirLight.position.set(18, 28, 16);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.width = 2048;
     dirLight.shadow.mapSize.height = 2048;
     dirLight.shadow.camera.near = 2;
-    dirLight.shadow.camera.far = 70;
-    const d = 18;
+    dirLight.shadow.camera.far = 120;
+    const d = 30;
     dirLight.shadow.camera.left = -d;
     dirLight.shadow.camera.right = d;
     dirLight.shadow.camera.top = d;
@@ -539,7 +576,7 @@
     scene.add(dirLight);
 
     // Luz cálida central bajo el toldo
-    const underCanopyLight = new THREE.PointLight(0xffb703, 1.8, 22, 1.5);
+    const underCanopyLight = new THREE.PointLight(0xffb703, 1.0, 22, 1.5);
     underCanopyLight.position.set(0, TOWER_CROWN_HEIGHT - 0.4, 0);
     scene.add(underCanopyLight);
 
@@ -547,79 +584,1479 @@
     // 3. CONSTRUCCIÓN DE LA ESCENA 3D (ENTORNO Y ATRACCIÓN)
     // =========================================================================
     
-    // Textura procedural para el suelo de feria (cuadrícula asfaltada para apreciar giro)
-    function createGroundTexture() {
-      const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 512;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#111827';
-      ctx.fillRect(0, 0, 512, 512);
-      ctx.strokeStyle = '#1f2937';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(0, 0, 512, 512);
-      ctx.strokeStyle = '#172033';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(256, 0); ctx.lineTo(256, 512);
-      ctx.moveTo(0, 256); ctx.lineTo(512, 256);
-      ctx.stroke();
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(36, 36);
-      return tex;
+    // --- Personajes y entorno reutilizados del simulador del Reloj Ecuatorial ---
+    const fm = (color, extra = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.65 }, extra));
+    function mk(geo, mat, parent, x = 0, y = 0, z = 0) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        m.castShadow = true;
+        if (parent) parent.add(m);
+        return m;
+    }
+    function canvasTex(w, h, draw) {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        draw(c.getContext('2d'), w, h);
+        const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+        return t;
+    }
+    function nameTag(text) {
+        const colors = ['#ef4444', '#f59e0b', '#16a34a', '#2563eb', '#9333ea', '#db2777'];
+        const tex = canvasTex(256, 96, (x, w, h) => {
+            x.fillStyle = '#ffffff'; x.strokeStyle = '#1f2937'; x.lineWidth = 8;
+            x.beginPath(); x.roundRect ? x.roundRect(6, 6, w - 12, h - 12, 18) : x.rect(6, 6, w - 12, h - 12); x.fill(); x.stroke();
+            x.font = 'bold 54px Fredoka, sans-serif'; x.textBaseline = 'middle';
+            const total = x.measureText(text).width;
+            let cx = (w - total) / 2;
+            [...text].forEach((ch, i) => { x.fillStyle = colors[i % colors.length]; x.fillText(ch, cx, h / 2 + 2); cx += x.measureText(ch).width; });
+        });
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.112), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }));
+        return m;
+    }
+    function tailFrom(points, radiusFn, colorFn, parent) {
+        const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+        const n = 16;
+        for (let i = 0; i <= n; i++) {
+            const u = i / n;
+            mk(new THREE.SphereGeometry(radiusFn(u), 12, 10), colorFn(u, i), parent).position.copy(curve.getPoint(u));
+        }
     }
 
-    const groundMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(90, 64),
-      new THREE.MeshStandardMaterial({ map: createGroundTexture(), roughness: 0.85, metalness: 0.1 })
-    );
-    groundMesh.rotation.x = -Math.PI / 2;
-    groundMesh.receiveShadow = true;
-    scene.add(groundMesh);
-
-    // Anillos concéntricos en el suelo como referencia espacial de radio (cada 2 metros)
-    for (let r = 4; r <= 14; r += 2) {
-      const ringGeo = new THREE.RingGeometry(r - 0.03, r + 0.03, 64);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: r === 10 ? 0xf59e0b : 0x334155,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: r === 10 ? 0.55 : 0.35
-      });
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.02;
-      scene.add(ring);
+    /** Esqueleto común: cadera, torso, cabeza, brazos con codo y piernas. Mira hacia +Z. */
+    function buildCritter(o) {
+        const root = new THREE.Group();
+        const body = new THREE.Group(); body.position.y = 0.5; root.add(body);
+        const fur = fm(o.fur), belly = fm(o.belly);
+        const torso = mk(new THREE.SphereGeometry(0.33, 20, 16), fur, body, 0, 0.36, 0);
+        torso.scale.set(1, 1.25, 0.9);
+        mk(new THREE.SphereGeometry(0.25, 16, 14), belly, body, 0, 0.32, 0.12).scale.set(1, 1.2, 0.75);
+        const legs = [-1, 1].map(sd => {
+            const p = new THREE.Group(); p.position.set(sd * 0.15, 0.04, 0); body.add(p);
+            mk(new THREE.CylinderGeometry(0.08, 0.07, 0.42, 10), o.legMat || fur, p, 0, -0.21, 0);
+            mk(new THREE.SphereGeometry(0.1, 12, 10), o.footMat || fur, p, 0, -0.45, 0.06).scale.set(1, 0.55, 1.5);
+            return p;
+        });
+        const arms = [-1, 1].map(sd => {
+            const p = new THREE.Group(); p.position.set(sd * 0.31, 0.64, 0); body.add(p);
+            mk(new THREE.CylinderGeometry(0.068, 0.06, 0.24, 10), o.sleeveMat || fur, p, 0, -0.12, 0);
+            const el = new THREE.Group(); el.position.y = -0.24; p.add(el);
+            mk(new THREE.CylinderGeometry(0.06, 0.055, 0.22, 10), o.forearmMat || fur, el, 0, -0.11, 0);
+            mk(new THREE.SphereGeometry(0.075, 12, 10), o.handMat || fur, el, 0, -0.24, 0);
+            p.rotation.z = sd * 0.08;
+            return { p, el };
+        });
+        const head = new THREE.Group(); head.position.y = 0.98; body.add(head);
+        mk(new THREE.SphereGeometry(0.32, 22, 18), o.headMat || fur, head);
+        const eyeR = o.eyeR || 0.085;
+        const eyes = [-1, 1].map(sd => {
+            const g = new THREE.Group(); g.position.set(sd * (o.eyeX || 0.12), o.eyeY || 0.06, 0.255); head.add(g);
+            mk(new THREE.SphereGeometry(eyeR, 14, 12), fm(0xffffff, { roughness: 0.2 }), g);
+            if (o.iris) mk(new THREE.SphereGeometry(eyeR * 0.75, 12, 10), fm(o.iris, { roughness: 0.3 }), g, 0, 0, eyeR * 0.36);
+            mk(new THREE.SphereGeometry(eyeR * 0.45, 10, 8), fm(0x0f172a, { roughness: 0.2 }), g, 0, 0, eyeR * (o.iris ? 0.72 : 0.62));
+            mk(new THREE.SphereGeometry(eyeR * 0.14, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), g, eyeR * 0.2, eyeR * 0.25, eyeR * (o.iris ? 0.98 : 0.95));
+            return g;
+        });
+        const tag = nameTag(o.name);
+        tag.position.set(0.11, 0.6, o.tagZ || 0.27); tag.rotation.x = -0.35;
+        body.add(tag);
+        const rig = { root, body, head, legL: legs[0], legR: legs[1], armL: arms[0].p, armR: arms[1].p, elL: arms[0].el, elR: arms[1].el, eyes, props: {}, fur, belly };
+        o.decorate(rig);
+        root.traverse(m => { if (m.isMesh) m.castShadow = true; });
+        scene.add(root);
+        return rig;
     }
 
-    // Postes de luz periféricos de feria para referencia visual en modo POV
-    const lampPostsGroup = new THREE.Group();
-    for (let i = 0; i < 8; i++) {
-      const angle = (i / 8) * Math.PI * 2 + 0.2;
-      const dist = 21;
-      const postGroup = new THREE.Group();
-      postGroup.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
-
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.12, 0.18, 7.5, 10),
-        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 })
-      );
-      pole.position.y = 3.75;
-      pole.castShadow = true;
-      postGroup.add(pole);
-
-      const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.35, 12, 12),
-        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfde047 : 0x38bdf8 })
-      );
-      bulb.position.y = 7.6;
-      postGroup.add(bulb);
-
-      lampPostsGroup.add(postGroup);
+    function buildMika() {
+        const pink = 0xec4899, denim = fm(0x2563eb), brown = fm(0x92400e);
+        return buildCritter({
+            name: 'MIKA', fur: pink, belly: 0xfbcfe8, legMat: denim, footMat: fm(pink),
+            decorate(r) {
+                // Orejas con mechones
+                [-1, 1].forEach(sd => {
+                    const e = mk(new THREE.ConeGeometry(0.09, 0.26, 10), r.fur, r.head, sd * 0.19, 0.27, -0.03); e.rotation.z = -sd * 0.35;
+                    mk(new THREE.ConeGeometry(0.045, 0.16, 8), fm(0xbe185d), r.head, sd * 0.24, 0.43, -0.03).rotation.z = -sd * 0.5;
+                });
+                mk(new THREE.SphereGeometry(0.14, 14, 12), r.belly, r.head, 0, -0.09, 0.22).scale.set(1.05, 0.85, 0.9);
+                mk(new THREE.SphereGeometry(0.045, 10, 8), fm(0xbe185d), r.head, 0, -0.03, 0.35);
+                mk(new THREE.BoxGeometry(0.08, 0.06, 0.02), fm(0xffffff), r.head, 0, -0.17, 0.31);
+                // Goggles en la frente
+                const strap = mk(new THREE.TorusGeometry(0.322, 0.024, 8, 32), brown, r.head, 0, 0.16, 0); strap.rotation.x = Math.PI / 2 - 0.35;
+                [-1, 1].forEach(sd => {
+                    const g = new THREE.Group(); g.position.set(sd * 0.11, 0.25, 0.2); g.rotation.x = -0.75; r.head.add(g);
+                    mk(new THREE.CylinderGeometry(0.085, 0.085, 0.06, 16), brown, g);
+                    mk(new THREE.CylinderGeometry(0.07, 0.07, 0.065, 16), fm(0x7dd3fc, { roughness: 0.1, metalness: 0.3 }), g);
+                });
+                // Overol de mezclilla
+                mk(new THREE.CylinderGeometry(0.31, 0.34, 0.4, 18), denim, r.body, 0, 0.16, 0);
+                mk(new THREE.BoxGeometry(0.34, 0.26, 0.07), denim, r.body, 0, 0.44, 0.24).rotation.x = -0.12;
+                [-1, 1].forEach(sd => mk(new THREE.BoxGeometry(0.05, 0.36, 0.05), denim, r.body, sd * 0.14, 0.62, 0.18).rotation.x = -0.35);
+                mk(new THREE.BoxGeometry(0.14, 0.1, 0.02), fm(0x1d4ed8), r.body, 0.13, 0.18, 0.33);
+                // Cola enorme y rizada
+                const tail = new THREE.Group(); tail.position.set(0, 0.22, -0.26); r.body.add(tail); r.tail = tail;
+                tailFrom([[0, 0, 0], [0, 0.2, -0.35], [0, 0.7, -0.58], [0, 1.15, -0.4], [0, 1.22, -0.08], [0, 1.0, 0.02]],
+                    u => 0.1 + Math.sin(Math.min(1, u * 1.15) * Math.PI) * 0.2, () => r.fur, tail);
+                // Herramientas: engrane y cucharón
+                const gear = new THREE.Group(); gear.position.set(0, -0.3, 0.06); gear.rotation.x = Math.PI / 2; r.elR.add(gear);
+                mk(new THREE.TorusGeometry(0.09, 0.03, 8, 20), fm(0x94a3b8, { metalness: 0.8, roughness: 0.3 }), gear);
+                for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; mk(new THREE.BoxGeometry(0.04, 0.05, 0.04), fm(0x94a3b8, { metalness: 0.8 }), gear, Math.cos(a) * 0.13, Math.sin(a) * 0.13, 0).rotation.z = a; }
+                r.props.gear = gear;
+                const ladle = new THREE.Group(); ladle.position.set(0, -0.3, 0.08); ladle.rotation.x = Math.PI / 2 + 0.4; r.elR.add(ladle);
+                mk(new THREE.CylinderGeometry(0.015, 0.015, 0.36, 8), fm(0x78350f), ladle, 0, 0.12, 0);
+                mk(new THREE.SphereGeometry(0.06, 10, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), fm(0xcbd5e1, { metalness: 0.7, side: THREE.DoubleSide }), ladle, 0, 0.3, 0);
+                r.props.ladle = ladle;
+            }
+        });
     }
-    scene.add(lampPostsGroup);
+
+    function buildTiko() {
+        const navy = 0x1e3a8a;
+        const plaid = canvasTex(64, 64, (x) => {
+            x.fillStyle = '#8b5a2b'; x.fillRect(0, 0, 64, 64);
+            x.strokeStyle = 'rgba(60,30,10,.55)'; x.lineWidth = 3;
+            for (let i = 0; i < 64; i += 16) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 64); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(64, i); x.stroke(); }
+            x.strokeStyle = 'rgba(250,204,21,.35)'; x.lineWidth = 1;
+            for (let i = 8; i < 64; i += 16) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 64); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(64, i); x.stroke(); }
+        });
+        plaid.wrapS = plaid.wrapT = THREE.RepeatWrapping; plaid.repeat.set(3, 3);
+        return buildCritter({
+            name: 'TIKO', fur: navy, belly: 0x3b5bb5, eyeR: 0.11, eyeX: 0.13, iris: 0xf59e0b, legMat: fm(0xf59e0b), footMat: fm(0xf59e0b), handMat: fm(0x1e40af),
+            decorate(r) {
+                mk(new THREE.SphereGeometry(0.27, 18, 14), fm(0x60a5fa), r.head, 0, 0.03, 0.14).scale.set(1.1, 0.95, 0.55);
+                [-1, 1].forEach(sd => {
+                    const t = mk(new THREE.ConeGeometry(0.08, 0.26, 10), r.fur, r.head, sd * 0.21, 0.3, -0.02); t.rotation.z = -sd * 0.55;
+                    const ring = mk(new THREE.TorusGeometry(0.13, 0.022, 8, 24), fm(0x111827, { roughness: 0.3 }), r.head, sd * 0.13, 0.06, 0.33);
+                    ring.scale.set(1, 1, 1);
+                });
+                mk(new THREE.CylinderGeometry(0.015, 0.015, 0.06, 6), fm(0x111827), r.head, 0, 0.08, 0.34).rotation.z = Math.PI / 2;
+                const beak = mk(new THREE.ConeGeometry(0.055, 0.14, 10), fm(0xf59e0b), r.head, 0, -0.08, 0.34); beak.rotation.x = Math.PI / 2 + 0.35;
+                // Chaleco de cuadros abierto al frente, camisa blanca
+                mk(new THREE.BoxGeometry(0.2, 0.18, 0.05), fm(0xffffff), r.body, 0, 0.64, 0.22).rotation.x = -0.3;
+                const vest = mk(new THREE.SphereGeometry(0.345, 20, 16, Math.PI / 2 + 0.42, Math.PI * 2 - 0.84, 0.35, 2.2), fm(0xffffff, { map: plaid, side: THREE.DoubleSide }), r.body, 0, 0.36, 0);
+                vest.scale.set(1, 1.25, 0.92);
+                for (let i = 0; i < 3; i++) mk(new THREE.SphereGeometry(0.02, 8, 6), fm(0x78350f), r.body, 0.1, 0.5 - i * 0.12, 0.29);
+                // Alas como brazos
+                [r.armL, r.armR].forEach(a => a.children.forEach(c => { if (c.isMesh) c.scale.set(1.3, 1.1, 0.6); }));
+                // Regla (mano derecha) y libreta (mano izquierda)
+                const rulerTex = canvasTex(32, 256, (x, w, h) => { x.fillStyle = '#e9c46a'; x.fillRect(0, 0, w, h); x.fillStyle = '#5b3a1a'; for (let i = 0; i < h; i += 8) x.fillRect(0, i, i % 40 === 0 ? 16 : 8, 2); });
+                const ruler = new THREE.Group(); ruler.position.set(0, -0.28, 0.05); r.elR.add(ruler);
+                mk(new THREE.BoxGeometry(0.06, 0.95, 0.014), fm(0xffffff, { map: rulerTex }), ruler, 0, 0.3, 0);
+                r.props.ruler = ruler;
+                const book = new THREE.Group(); book.position.set(0, -0.3, 0.08); r.elL.add(book);
+                mk(new THREE.BoxGeometry(0.26, 0.035, 0.32), fm(0xfef3c7), book);
+                mk(new THREE.BoxGeometry(0.27, 0.02, 0.33), fm(0x1d4ed8), book, 0, -0.025, 0);
+                r.props.book = book;
+            }
+        });
+    }
+
+    function buildTato() {
+        const orange = 0xf97316, vestMat = fm(0x8b5a2b);
+        return buildCritter({
+            name: 'TATO', fur: orange, belly: 0xfde68a, footMat: fm(0x7c2d12), handMat: fm(0x7c2d12),
+            decorate(r) {
+                // Antifaz de mapache, hocico y orejas
+                [-1, 1].forEach(sd => {
+                    mk(new THREE.SphereGeometry(0.12, 14, 10), fm(0x7c2d12), r.head, sd * 0.12, 0.05, 0.2).scale.set(1.15, 0.8, 0.6);
+                    const e = mk(new THREE.ConeGeometry(0.1, 0.2, 10), r.fur, r.head, sd * 0.24, 0.22, -0.04); e.rotation.z = -sd * 0.55;
+                    mk(new THREE.SphereGeometry(0.035, 8, 6), fm(0xffffff), r.head, sd * 0.15, 0.17, 0.27);
+                });
+                mk(new THREE.SphereGeometry(0.14, 14, 12), r.belly, r.head, 0, -0.1, 0.22).scale.set(1, 0.8, 1.15);
+                mk(new THREE.SphereGeometry(0.05, 10, 8), fm(0x111827, { roughness: 0.2 }), r.head, 0, -0.05, 0.38);
+                // Gorra de hélice de cuatro colores
+                const cap = new THREE.Group(); cap.position.y = 0.06; cap.rotation.x = -0.12; r.head.add(cap);
+                [0xef4444, 0xfacc15, 0x2563eb, 0x22c55e].forEach((c, i) => mk(new THREE.SphereGeometry(0.335, 14, 8, i * Math.PI / 2, Math.PI / 2, 0, Math.PI / 2), fm(c, { side: THREE.DoubleSide }), cap));
+                mk(new THREE.BoxGeometry(0.34, 0.03, 0.24), fm(0x2563eb), cap, 0, 0.02, 0.36);
+                mk(new THREE.CylinderGeometry(0.02, 0.02, 0.14, 6), fm(0x475569), cap, 0, 0.4, 0);
+                const prop = new THREE.Group(); prop.position.y = 0.47; cap.add(prop);
+                mk(new THREE.BoxGeometry(0.62, 0.015, 0.09), fm(0xfacc15), prop);
+                mk(new THREE.BoxGeometry(0.09, 0.015, 0.62), fm(0xfb923c), prop);
+                r.props.propeller = prop;
+                // Chaleco con bolsillos y tubos de ensayo
+                const vest = mk(new THREE.SphereGeometry(0.345, 20, 16, Math.PI / 2 + 0.4, Math.PI * 2 - 0.8, 0.4, 2.15), Object.assign(vestMat, { side: THREE.DoubleSide }), r.body, 0, 0.36, 0);
+                vest.scale.set(1, 1.25, 0.92);
+                [-1, 1].forEach(sd => {
+                    mk(new THREE.BoxGeometry(0.15, 0.13, 0.05), fm(0x6b4423), r.body, sd * 0.19, 0.24, 0.26).rotation.y = sd * 0.35;
+                    [0xf472b6, 0x22d3ee, 0x4ade80].forEach((c, k) => mk(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8), fm(c, { emissive: c, emissiveIntensity: 0.25 }), r.body, sd * 0.19 + (k - 1) * 0.04, 0.33, 0.27));
+                });
+                // Cola con anillos
+                const tail = new THREE.Group(); tail.position.set(0, 0.12, -0.25); r.body.add(tail); r.tail = tail;
+                const dark = fm(0x5b2a0e);
+                tailFrom([[0, 0, 0], [0, -0.12, -0.35], [0.12, -0.05, -0.7], [0.25, 0.2, -0.95]], u => 0.11 + Math.sin(u * Math.PI) * 0.06, (u, i) => (Math.floor(i / 2) % 2 ? dark : r.fur), tail);
+                // Giroscopio (derecha) y resorte de colores (izquierda)
+                const gyro = new THREE.Group(); gyro.position.set(0, -0.36, 0.06); r.elR.add(gyro);
+                mk(new THREE.TorusGeometry(0.11, 0.012, 6, 24), fm(0xeab308, { metalness: 0.7 }), gyro);
+                mk(new THREE.TorusGeometry(0.11, 0.012, 6, 24), fm(0x22c55e, { metalness: 0.5 }), gyro).rotation.y = Math.PI / 2;
+                mk(new THREE.TorusGeometry(0.08, 0.012, 6, 24), fm(0xef4444, { metalness: 0.5 }), gyro).rotation.x = Math.PI / 2;
+                mk(new THREE.SphereGeometry(0.03, 8, 6), fm(0x475569), gyro);
+                r.props.gyro = gyro;
+                const slinky = new THREE.Group(); slinky.position.set(0, -0.32, 0.04); r.elL.add(slinky);
+                const rainbow = [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x3b82f6, 0x8b5cf6];
+                for (let i = 0; i < 12; i++) mk(new THREE.TorusGeometry(0.08, 0.012, 6, 18), fm(rainbow[i % 6], { metalness: 0.4 }), slinky, 0, -i * 0.025, 0).rotation.x = Math.PI / 2;
+                r.props.slinky = slinky;
+            }
+        });
+    }
+
+    function buildChente() {
+        const purple = 0x8b5cf6;
+        const circuit = canvasTex(128, 128, (x, w, h) => {
+            x.fillStyle = '#172554'; x.fillRect(0, 0, w, h);
+            x.strokeStyle = '#22d3ee'; x.lineWidth = 2;
+            for (let i = 0; i < 14; i++) {
+                let px = Math.random() * w, py = Math.random() * h;
+                x.beginPath(); x.moveTo(px, py);
+                for (let k = 0; k < 3; k++) { if (Math.random() < 0.5) px += (Math.random() - 0.5) * 50; else py += (Math.random() - 0.5) * 50; x.lineTo(px, py); }
+                x.stroke();
+                x.fillStyle = i % 3 ? '#22d3ee' : '#f472b6'; x.beginPath(); x.arc(px, py, 3, 0, Math.PI * 2); x.fill();
+            }
+        });
+        return buildCritter({
+            name: 'CHENTE', fur: purple, belly: 0xc4b5fd, headMat: fm(0xa78bfa), tagZ: 0.3,
+            decorate(r) {
+                // Púas en la espalda y la cabeza
+                const spikeMats = [fm(0x6d28d9), fm(0x4f46e5), fm(0x3b82f6)];
+                const addSpikes = (parent, cy, rx, ry, rz, count, len) => {
+                    for (let i = 0; i < count; i++) {
+                        const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2;
+                        const dir = new THREE.Vector3(Math.sqrt(1 - u * u) * Math.cos(th), u, Math.sqrt(1 - u * u) * Math.sin(th));
+                        if (dir.z > 0.15 || dir.y < -0.55) { i--; continue; }
+                        const sp = mk(new THREE.ConeGeometry(0.045, len, 6), spikeMats[i % 3], parent, dir.x * rx, cy + dir.y * ry, dir.z * rz);
+                        sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+                    }
+                };
+                addSpikes(r.head, 0.02, 0.3, 0.3, 0.3, 46, 0.28);
+                addSpikes(r.body, 0.38, 0.32, 0.4, 0.29, 56, 0.3);
+                mk(new THREE.ConeGeometry(0.1, 0.24, 12), fm(0xddd6fe), r.head, 0, -0.07, 0.33).rotation.x = Math.PI / 2;
+                mk(new THREE.SphereGeometry(0.045, 10, 8), fm(0x111827, { roughness: 0.2 }), r.head, 0, -0.07, 0.46);
+                [-1, 1].forEach(sd => mk(new THREE.SphereGeometry(0.05, 10, 8), fm(0xf9a8d4), r.head, sd * 0.19, -0.06, 0.24).scale.set(1, 0.6, 0.4));
+                // Audífonos
+                const band = mk(new THREE.TorusGeometry(0.345, 0.03, 8, 24, Math.PI), fm(0x334155, { metalness: 0.5 }), r.head, 0, 0.02, 0.02);
+                [-1, 1].forEach(sd => {
+                    const cup = mk(new THREE.CylinderGeometry(0.11, 0.11, 0.09, 18), fm(0x1e293b), r.head, sd * 0.34, 0.02, 0.02); cup.rotation.z = Math.PI / 2;
+                    const glow = mk(new THREE.TorusGeometry(0.075, 0.015, 6, 18), fm(0x22d3ee, { emissive: 0x22d3ee, emissiveIntensity: 1.2 }), r.head, sd * 0.39, 0.02, 0.02); glow.rotation.y = Math.PI / 2;
+                });
+                // Chaleco de circuitos
+                const vest = mk(new THREE.SphereGeometry(0.35, 20, 16, Math.PI / 2 + 0.35, Math.PI * 2 - 0.7, 0.35, 2.2), fm(0xffffff, { map: circuit, emissive: 0x22d3ee, emissiveMap: circuit, emissiveIntensity: 0.35, side: THREE.DoubleSide }), r.body, 0, 0.36, 0);
+                vest.scale.set(1, 1.25, 0.95);
+                // Tableta
+                const tablet = new THREE.Group(); tablet.position.set(0.02, -0.3, 0.1); tablet.rotation.set(-1.1, 0, 0.15); r.elL.add(tablet);
+                mk(new THREE.BoxGeometry(0.34, 0.02, 0.24), fm(0x334155, { metalness: 0.6, roughness: 0.3 }), tablet);
+                const scr = mk(new THREE.PlaneGeometry(0.3, 0.2), fm(0x0ea5e9, { emissive: 0x38bdf8, emissiveIntensity: 0.9 }), tablet, 0, 0.012, 0); scr.rotation.x = -Math.PI / 2;
+                r.props.tablet = tablet;
+            }
+        });
+    }
+
+    /** Lugares nuevos: cocina de Mika, mesa de picnic, bancos del salón, cancha y bolsas de dormir. */
+
+    function createStylizedTree() {
+        const group = new THREE.Group();
+        const trunkGeo = new THREE.CylinderGeometry(0.35, 0.55, 2.8, 10);
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.position.y = 1.4;
+        trunk.castShadow = true;
+        trunk.receiveShadow = true;
+        group.add(trunk);
+
+        const foliageMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.75 });
+        const foliageLightMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.75 });
+        group.userData.foliage = [foliageMat, foliageLightMat];
+
+        const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8, 1), foliageMat);
+        c1.position.set(0, 3.6, 0);
+        c1.castShadow = true;
+        group.add(c1);
+
+        const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35, 1), foliageLightMat);
+        c2.position.set(0.9, 4.3, 0.4);
+        c2.castShadow = true;
+        group.add(c2);
+
+        const c3 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.25, 1), foliageMat);
+        c3.position.set(-0.8, 4.1, -0.3);
+        c3.castShadow = true;
+        group.add(c3);
+
+        return group;
+    }
+
+    function createCloud() {
+        const group = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            roughness: 0.9,
+            transparent: true,
+            opacity: 0.92
+        });
+        const parts = [
+            [0, 0, 0, 1.5],
+            [1.3, -0.2, 0.2, 1.1],
+            [-1.3, -0.2, -0.1, 1.15],
+            [0.5, 0.6, -0.2, 1.0]
+        ];
+        parts.forEach(([x, y, z, r]) => {
+            const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 14), mat);
+            m.position.set(x, y, z);
+            group.add(m);
+        });
+        return group;
+    }
+
+    // ==========================================
+    // RELOJ DE SOL EN 3D (CARÁTULA ROMANA + GNOMON)
+    // ==========================================
+
+    function createPlazaTexture() {
+        const c = document.createElement('canvas');
+        c.width = 1024; c.height = 1024;
+        const x = c.getContext('2d');
+        x.fillStyle = '#d8cfc2'; x.fillRect(0, 0, 1024, 1024);
+        const n = 30, s = 1024 / n;
+        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+            const v = 196 + Math.floor(Math.random() * 24);
+            x.fillStyle = `rgb(${v},${v - 8},${v - 18})`;
+            x.fillRect(i * s + 2, j * s + 2, s - 4, s - 4);
+        }
+        // Anillos decorativos de piedra rojiza
+        x.strokeStyle = 'rgba(180, 83, 9, .35)'; x.lineWidth = 10;
+        [190, 330, 470].forEach(r => { x.beginPath(); x.arc(512, 512, r, 0, Math.PI * 2); x.stroke(); });
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = 8;
+        return tex;
+    }
+
+    function buildDrMoi3D() {
+        const root = new THREE.Group();
+        // Posición inicial en el jardín
+        root.position.copy(foxMover.pos);
+        root.rotation.y = foxMover.facingY;
+
+        // Materiales del zorro y su ropa
+        const furOrange = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.65 });
+        const furLightOrange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 });
+        const furCream = new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.75 });
+        const furBlack = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+        const suitCharcoal = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+        const vestSlate = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75 });
+        const shirtWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+        const tieBrown = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 });
+        const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
+        const noseGlossyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.2 });
+
+        // --- PIERNAS Y PATAS DE ZORRO ---
+        function createLeg(xOffset) {
+            const legGroup = new THREE.Group();
+            legGroup.position.set(xOffset, 0.85, 0);
+
+            // Muslo pelaje naranja
+            const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.35, 14), furOrange);
+            thigh.position.y = -0.15;
+            thigh.castShadow = true;
+            legGroup.add(thigh);
+
+            // Pantorrilla oscura característica de zorro
+            const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.45, 14), furBlack);
+            shin.position.y = -0.52;
+            shin.castShadow = true;
+            legGroup.add(shin);
+
+            // Pata con dedos
+            const paw = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.38), furBlack);
+            paw.position.set(0, -0.78, 0.08);
+            paw.castShadow = true;
+            legGroup.add(paw);
+
+            return legGroup;
+        }
+
+        const leftLeg = createLeg(-0.24);
+        const rightLeg = createLeg(0.24);
+        root.add(leftLeg, rightLeg);
+
+        // --- PELVIS / TORSO ARTICULADO ---
+        const bodyPivot = new THREE.Group();
+        bodyPivot.position.set(0, 0.9, 0);
+        root.add(bodyPivot);
+
+        // Saco de profesor
+        const torsoMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 1.05, 18), suitCharcoal);
+        torsoMesh.position.y = 0.52;
+        torsoMesh.scale.set(1.05, 1, 0.78);
+        torsoMesh.castShadow = true;
+        torsoMesh.receiveShadow = true;
+        bodyPivot.add(torsoMesh);
+
+        // Pechera de chaleco gris
+        const vestMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.88, 16, 1, false, -0.65, 1.3), vestSlate);
+        vestMesh.position.set(0, 0.54, 0.08);
+        vestMesh.scale.set(1.02, 1, 0.76);
+        bodyPivot.add(vestMesh);
+
+        // Camisa blanca y corbata
+        const shirtV = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.42, 4), shirtWhite);
+        shirtV.rotation.x = Math.PI;
+        shirtV.rotation.y = Math.PI / 4;
+        shirtV.position.set(0, 0.84, 0.31);
+        bodyPivot.add(shirtV);
+
+        const tie = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.48, 0.04), tieBrown);
+        tie.position.set(0, 0.66, 0.35);
+        bodyPivot.add(tie);
+
+        // Gafete / Placa "DR. MOI" en el pecho izquierdo
+        const badgeTex = createBadgeTexture();
+        const badgeMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.28, 0.2, 0.03),
+            new THREE.MeshStandardMaterial({ map: badgeTex, roughness: 0.3 })
+        );
+        badgeMesh.position.set(0.24, 0.76, 0.34);
+        badgeMesh.rotation.y = 0.25;
+        bodyPivot.add(badgeMesh);
+
+        // --- COLA GRANDE, CURVA Y ESPONJOSA DE ZORRO ---
+        const tailPivot = new THREE.Group();
+        tailPivot.position.set(0, 0.25, -0.35);
+        bodyPivot.add(tailPivot);
+
+        const tailCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, 0, 0),
+            new THREE.Vector3(0, 0.15, -0.55),
+            new THREE.Vector3(0, 0.65, -0.95),
+            new THREE.Vector3(0, 1.15, -0.78)
+        ]);
+        const tailSegments = 16;
+        for (let i = 0; i <= tailSegments; i++) {
+            const t = i / tailSegments;
+            const pt = tailCurve.getPoint(t);
+            // Perfil grueso y esponjoso en el centro, afilado en ambos extremos
+            const radius = Math.sin(t * Math.PI) * 0.32 + 0.07;
+            const isTip = t > 0.72;
+            const puff = new THREE.Mesh(
+                new THREE.SphereGeometry(radius, 14, 14),
+                isTip ? furCream : furOrange
+            );
+            puff.position.copy(pt);
+            puff.castShadow = true;
+            tailPivot.add(puff);
+        }
+
+        // --- CUELLO Y CABEZA DETALLADA DE ZORRO ---
+        const headPivot = new THREE.Group();
+        headPivot.position.set(0, 1.12, 0.04);
+        bodyPivot.add(headPivot);
+
+        // Pelaje blanco esponjoso del cuello
+        const neckFluff = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.42, 16), furCream);
+        neckFluff.position.set(0, 0.05, 0.06);
+        headPivot.add(neckFluff);
+
+        // Cráneo principal naranja estilizado
+        const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.46, 24, 24), furLightOrange);
+        cranium.position.set(0, 0.38, 0);
+        cranium.scale.set(1.06, 0.96, 1.04);
+        cranium.castShadow = true;
+        headPivot.add(cranium);
+
+        // Mejillas laterales blancas esponjosas (muy características del zorro)
+        function createCheek(side) {
+            const cheekGroup = new THREE.Group();
+            cheekGroup.position.set(side * 0.34, 0.26, 0.14);
+
+            const mainCheek = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), furCream);
+            mainCheek.scale.set(1.25, 0.85, 0.95);
+            cheekGroup.add(mainCheek);
+
+            // Mechón lateral puntiagudo
+            const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.32, 10), furCream);
+            tuft.position.set(side * 0.18, -0.02, -0.04);
+            tuft.rotation.z = -side * 1.25;
+            cheekGroup.add(tuft);
+
+            return cheekGroup;
+        }
+        headPivot.add(createCheek(-1), createCheek(1));
+
+        // Hocico alargado y puntiagudo (parte superior naranja + mandíbula inferior blanca)
+        const snoutGroup = new THREE.Group();
+        snoutGroup.position.set(0, 0.27, 0.38);
+        headPivot.add(snoutGroup);
+
+        const upperSnout = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.56, 16), furLightOrange);
+        upperSnout.rotation.x = Math.PI / 2 + 0.08;
+        upperSnout.scale.set(1.05, 1, 0.78);
+        upperSnout.position.set(0, 0.04, 0.18);
+        upperSnout.castShadow = true;
+        snoutGroup.add(upperSnout);
+
+        // Mandíbula inferior articulada (para bostezar al amanecer, hablar en clase y roncar de noche)
+        const jawPivot = new THREE.Group();
+        jawPivot.position.set(0, -0.02, 0.02);
+        snoutGroup.add(jawPivot);
+
+        const lowerSnout = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5, 16), furCream);
+        lowerSnout.rotation.x = Math.PI / 2 - 0.05;
+        lowerSnout.scale.set(1.0, 1, 0.65);
+        lowerSnout.position.set(0, -0.02, 0.13);
+        jawPivot.add(lowerSnout);
+
+        // Interior de la boca y lengüita rosada (visibles al bostezar o hablar)
+        const mouthInterior = new THREE.Mesh(
+            new THREE.SphereGeometry(0.11, 12, 10),
+            new THREE.MeshBasicMaterial({ color: 0x7f1d1d })
+        );
+        mouthInterior.scale.set(0.85, 0.45, 1.3);
+        mouthInterior.position.set(0, 0.01, 0.14);
+        jawPivot.add(mouthInterior);
+
+        const tongueMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(0.065, 10, 8),
+            new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.4 })
+        );
+        tongueMesh.scale.set(0.85, 0.35, 1.35);
+        tongueMesh.position.set(0, 0.025, 0.17);
+        jawPivot.add(tongueMesh);
+
+        // Nariz negra brillante en la punta del hocico
+        const noseMesh = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 16), noseGlossyMat);
+        noseMesh.scale.set(1.15, 0.9, 1.0);
+        noseMesh.position.set(0, 0.03, 0.45);
+        snoutGroup.add(noseMesh);
+
+        // Ojos expresivos, párpados (para dormir/parpadear) y cejas
+        function createEye(side) {
+            const eyeGroup = new THREE.Group();
+            eyeGroup.position.set(side * 0.19, 0.42, 0.37);
+            eyeGroup.rotation.y = side * 0.24;
+            eyeGroup.rotation.x = -0.1;
+
+            const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 16), eyeWhiteMat);
+            sclera.scale.set(1, 1.08, 0.7);
+            eyeGroup.add(sclera);
+
+            const pupilGroup = new THREE.Group();
+            const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 14), furBlack);
+            pupil.position.set(0, 0, 0.052);
+            pupilGroup.add(pupil);
+
+            const glint = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), eyeWhiteMat);
+            glint.position.set(0.02, 0.022, 0.092);
+            pupilGroup.add(glint);
+            eyeGroup.add(pupilGroup);
+
+            // Párpado superior para animación de sueño y parpadeo natural
+            const eyelid = new THREE.Mesh(
+                new THREE.SphereGeometry(0.102, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+                furOrange
+            );
+            eyelid.rotation.x = -Math.PI * 0.48; // Abierto por defecto
+            eyeGroup.add(eyelid);
+
+            // Ceja expresiva
+            const brow = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.035, 0.04), furBlack);
+            brow.position.set(0, 0.13, 0.04);
+            brow.rotation.z = -side * 0.12;
+            eyeGroup.add(brow);
+
+            return { eyeGroup, pupilGroup, eyelid, brow, baseBrowY: 0.13, baseBrowRotZ: -side * 0.12 };
+        }
+
+        const leftEye = createEye(-1);
+        const rightEye = createEye(1);
+        headPivot.add(leftEye.eyeGroup, rightEye.eyeGroup);
+
+        // Copete oscuro estilizado sobre la frente
+        const hairTuft1 = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.28, 10), furBlack);
+        hairTuft1.position.set(0, 0.84, 0.12);
+        hairTuft1.rotation.x = 0.55;
+        headPivot.add(hairTuft1);
+
+        const hairTuft2 = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 10), furBlack);
+        hairTuft2.position.set(-0.09, 0.81, 0.06);
+        hairTuft2.rotation.set(0.45, 0, 0.35);
+        headPivot.add(hairTuft2);
+
+        // Dos orejas triangulares grandes de zorro (naranja fuera, crema dentro, punta negra)
+        function createFoxEar(side) {
+            const earPivot = new THREE.Group();
+            earPivot.position.set(side * 0.28, 0.68, -0.02);
+            earPivot.rotation.z = -side * 0.22;
+
+            // Oreja exterior naranja
+            const outerEar = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.56, 4), furOrange);
+            outerEar.rotation.y = Math.PI / 4;
+            outerEar.scale.set(1.1, 1, 0.52);
+            outerEar.position.y = 0.26;
+            outerEar.castShadow = true;
+            earPivot.add(outerEar);
+
+            // Interior crema
+            const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 4), furCream);
+            innerEar.rotation.y = Math.PI / 4;
+            innerEar.scale.set(1.05, 1, 0.45);
+            innerEar.position.set(0, 0.21, 0.032);
+            earPivot.add(innerEar);
+
+            // Punta negra característica de zorro
+            const blackTip = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.24, 4), furBlack);
+            blackTip.rotation.y = Math.PI / 4;
+            blackTip.scale.set(1.1, 1, 0.54);
+            blackTip.position.set(0, 0.43, 0);
+            earPivot.add(blackTip);
+
+            return earPivot;
+        }
+
+        const leftEar = createFoxEar(-1);
+        const rightEar = createFoxEar(1);
+        headPivot.add(leftEar, rightEar);
+
+        // Gorro de chef para el mediodía (cocinando)
+        const chefHatGroup = new THREE.Group();
+        chefHatGroup.position.set(0, 0.86, 0.02);
+        chefHatGroup.visible = false;
+        const chefBand = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.32, 0.34, 0.14, 18),
+            shirtWhite
+        );
+        chefBand.position.y = 0.07;
+        const chefPuffMain = new THREE.Mesh(
+            new THREE.SphereGeometry(0.38, 16, 14),
+            shirtWhite
+        );
+        chefPuffMain.position.set(0, 0.28, 0);
+        chefPuffMain.scale.set(1.15, 0.72, 1.15);
+        const chefPuffLeft = new THREE.Mesh(
+            new THREE.SphereGeometry(0.24, 14, 12),
+            shirtWhite
+        );
+        chefPuffLeft.position.set(-0.24, 0.22, 0.05);
+        const chefPuffRight = new THREE.Mesh(
+            new THREE.SphereGeometry(0.24, 14, 12),
+            shirtWhite
+        );
+        chefPuffRight.position.set(0.24, 0.22, 0.05);
+        chefHatGroup.add(chefBand, chefPuffMain, chefPuffLeft, chefPuffRight);
+        headPivot.add(chefHatGroup);
+
+        // Gorro de dormir con pompón para la noche
+        const sleepCapGroup = new THREE.Group();
+        sleepCapGroup.position.set(0, 0.84, 0.0);
+        sleepCapGroup.rotation.x = -0.35;
+        sleepCapGroup.visible = false;
+        const sleepCapMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.7 });
+        const capBase = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.31, 0.35, 0.16, 18),
+            new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.7 })
+        );
+        capBase.position.y = 0.06;
+        const capCone = new THREE.Mesh(
+            new THREE.ConeGeometry(0.31, 0.68, 18),
+            sleepCapMat
+        );
+        capCone.position.set(0, 0.44, -0.14);
+        capCone.rotation.x = -0.58;
+        const capPom = new THREE.Mesh(
+            new THREE.SphereGeometry(0.095, 14, 14),
+            new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.6 })
+        );
+        capPom.position.set(0, 0.74, -0.36);
+        sleepCapGroup.add(capBase, capCone, capPom);
+        headPivot.add(sleepCapGroup);
+
+        // --- BRAZOS ARTICULADOS CON HOMBRO, CODO Y MANO ---
+        function createArm(side) {
+            const armPivot = new THREE.Group();
+            armPivot.position.set(side * 0.48, 0.92, 0.04);
+
+            // Brazo superior (hombro -> codo)
+            const upperSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.115, 0.28, 14), suitCharcoal);
+            upperSleeve.position.y = -0.14;
+            upperSleeve.castShadow = true;
+            armPivot.add(upperSleeve);
+
+            // Articulación del codo
+            const elbowPivot = new THREE.Group();
+            elbowPivot.position.set(0, -0.28, 0);
+            armPivot.add(elbowPivot);
+
+            // Antebrazo (codo -> muñeca)
+            const forearmSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.26, 14), suitCharcoal);
+            forearmSleeve.position.y = -0.13;
+            forearmSleeve.castShadow = true;
+            elbowPivot.add(forearmSleeve);
+
+            // Puño blanco de camisa
+            const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.04, 14), shirtWhite);
+            cuff.position.y = -0.26;
+            elbowPivot.add(cuff);
+
+            // Mano naranja de zorro
+            const hand = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 14), furLightOrange);
+            hand.position.y = -0.32;
+            hand.castShadow = true;
+            elbowPivot.add(hand);
+
+            return { armPivot, elbowPivot, hand };
+        }
+
+        const leftArm = createArm(-1);
+        const rightArm = createArm(1);
+        bodyPivot.add(leftArm.armPivot, rightArm.armPivot);
+
+        // Accesorios en manos de Dr. Moi (anclados a los antebrazos/codos para doblarse de forma realista)
+        // Libro en mano izquierda (Mañana / Tarde)
+        const bookGroup = new THREE.Group();
+        bookGroup.position.set(0, -0.34, 0.14);
+        const bookCover = new THREE.Mesh(
+            new THREE.BoxGeometry(0.32, 0.06, 0.4),
+            new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.6 })
+        );
+        const bookPages = new THREE.Mesh(
+            new THREE.BoxGeometry(0.28, 0.07, 0.36),
+            new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.8 })
+        );
+        bookGroup.add(bookCover, bookPages);
+        leftArm.elbowPivot.add(bookGroup);
+
+        // Tiza / Puntero en mano derecha (Mañana)
+        const chalkStick = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.025, 0.025, 0.24, 10),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
+        );
+        chalkStick.position.set(0, -0.34, 0.14);
+        chalkStick.rotation.x = Math.PI / 2;
+        rightArm.elbowPivot.add(chalkStick);
+
+        // Taza humeante de café en mano derecha (Amanecer)
+        const mugGroup = new THREE.Group();
+        mugGroup.position.set(0, -0.33, 0.14);
+        mugGroup.visible = false;
+        const mugBody = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.09, 0.08, 0.18, 16),
+            new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 })
+        );
+        const coffeeTop = new THREE.Mesh(
+            new THREE.CircleGeometry(0.08, 16),
+            new THREE.MeshBasicMaterial({ color: 0x451a03 })
+        );
+        coffeeTop.rotation.x = -Math.PI / 2;
+        coffeeTop.position.y = 0.085;
+        mugGroup.add(mugBody, coffeeTop);
+        rightArm.elbowPivot.add(mugGroup);
+
+        // Espátula de cocina en mano derecha (Mediodía)
+        const spatulaGroup = new THREE.Group();
+        spatulaGroup.position.set(0, -0.34, 0.22);
+        spatulaGroup.rotation.x = Math.PI / 2;
+        spatulaGroup.visible = false;
+        const spatHandle = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.02, 0.02, 0.34, 10),
+            new THREE.MeshStandardMaterial({ color: 0x78350f })
+        );
+        const spatBlade = new THREE.Mesh(
+            new THREE.BoxGeometry(0.11, 0.14, 0.015),
+            new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.2 })
+        );
+        spatBlade.position.y = 0.22;
+        spatulaGroup.add(spatHandle, spatBlade);
+        rightArm.elbowPivot.add(spatulaGroup);
+
+        // Salero / Condimento en mano izquierda para sazonar al mediodía
+        const shakerGroup = new THREE.Group();
+        shakerGroup.position.set(0, -0.34, 0.12);
+        shakerGroup.visible = false;
+        const shakerBody = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.045, 0.05, 0.14, 12),
+            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.3 })
+        );
+        const shakerCap = new THREE.Mesh(
+            new THREE.SphereGeometry(0.046, 12, 8),
+            new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
+        );
+        shakerCap.position.y = 0.07;
+        shakerGroup.add(shakerBody, shakerCap);
+        leftArm.elbowPivot.add(shakerGroup);
+
+        // Cepillo de dientes (mano derecha)
+        const toothbrushGroup = new THREE.Group();
+        toothbrushGroup.position.set(0, -0.34, 0.12);
+        toothbrushGroup.rotation.x = Math.PI / 2;
+        toothbrushGroup.visible = false;
+        const tbHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.3, 10), new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.35 }));
+        const tbHead = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, 0.03), new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.35 }));
+        tbHead.position.y = 0.17;
+        const tbBristles = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.06, 0.035), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }));
+        tbBristles.position.set(0, 0.17, 0.03);
+        toothbrushGroup.add(tbHandle, tbHead, tbBristles);
+        rightArm.elbowPivot.add(toothbrushGroup);
+
+        // Cepillo para la cola (mano derecha)
+        const hairbrushGroup = new THREE.Group();
+        hairbrushGroup.position.set(0, -0.36, 0.1);
+        hairbrushGroup.visible = false;
+        const hbHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.22, 10), new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.4 }));
+        hbHandle.rotation.x = Math.PI / 2;
+        const hbHead = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.11), new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.4 }));
+        hbHead.position.set(0, 0, 0.17);
+        const hbBristles = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.09), new THREE.MeshStandardMaterial({ color: 0xf5f5f4, roughness: 0.9 }));
+        hbBristles.position.set(0, -0.04, 0.17);
+        hairbrushGroup.add(hbHandle, hbHead, hbBristles);
+        rightArm.elbowPivot.add(hairbrushGroup);
+
+        scene.add(root);
+
+        foxRig = {
+            root,
+            bodyPivot,
+            headPivot,
+            jawPivot,
+            noseMesh,
+            tailPivot,
+            leftLeg,
+            rightLeg,
+            leftEar,
+            rightEar,
+            leftEye,
+            rightEye,
+            leftArm: leftArm.armPivot,
+            leftElbow: leftArm.elbowPivot,
+            rightArm: rightArm.armPivot,
+            rightElbow: rightArm.elbowPivot,
+            chefHatGroup,
+            sleepCapGroup,
+            bookGroup,
+            chalkStick,
+            mugGroup,
+            spatulaGroup,
+            shakerGroup,
+            toothbrushGroup,
+            hairbrushGroup
+        };
+    }
+
+    function createBadgeTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 128;
+        canvas.height = 96;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 128, 96);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(4, 4, 120, 88);
+        ctx.font = 'bold 32px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0284c7';
+        ctx.fillText('DR.', 64, 42);
+        ctx.fillStyle = '#ea580c';
+        ctx.fillText('MOI', 64, 78);
+        return new THREE.CanvasTexture(canvas);
+    }
+
+    // ==========================================
+    // ACCESORIOS DE RUTINA (COCINA DE MEDIODÍA Y CAMPAMENTO NOCTURNO)
+    // ==========================================
+
+
+    // =========================================================================
+    // 3B. PARQUE EL PARQUE (mismo diseño del simulador del Reloj Ecuatorial)
+    // Cielo de día, plaza, pasto, árboles, bancas, lámparas, atracciones al
+    // fondo, ciudad y los 5 personajes. Siempre de día: sin rutinas ni noche.
+    // =========================================================================
+    const PLAZA_R = 16;
+    const parkAnim = { clouds: [], trees: [], birds: [], butterflies: [], flowers: [], bunting: [],
+        ferris: null, carousel: null, coasterCar: null, coasterLoop: null, boat: null,
+        bumperCars: [], cityCars: [], balloon: null, lamps: [] };
+    const parkChars = {};
+    let foxRig = {};
+    const foxMover = { pos: new THREE.Vector3(-6.5, 0, 11.5), facingY: 1.26 };
+
+    function facePoint(x, z, tx, tz) { return Math.atan2(tx - x, tz - z); }
+
+    function buildParkEnvironment() {
+        // Prado verde
+        const ground = new THREE.Mesh(
+            new THREE.CircleGeometry(170, 64),
+            new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.85, metalness: 0.05 })
+        );
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Plaza empedrada alrededor de la atracción
+        const plaza = new THREE.Mesh(
+            new THREE.RingGeometry(8.0, PLAZA_R, 96),
+            new THREE.MeshStandardMaterial({ color: 0xe7e0d6, map: createPlazaTexture(), roughness: 0.9 })
+        );
+        plaza.rotation.x = -Math.PI / 2;
+        plaza.position.y = 0.02;
+        plaza.receiveShadow = true;
+        scene.add(plaza);
+
+        // Caminos de entrada (frente y fondo)
+        const pathMat = new THREE.MeshStandardMaterial({ color: 0xe7e0d6, roughness: 0.9 });
+        [[0, 23, 4, 14], [0, -23, 4, 14]].forEach(([x, z, w, l]) => {
+            const p = new THREE.Mesh(new THREE.PlaneGeometry(w, l), pathMat);
+            p.rotation.x = -Math.PI / 2;
+            p.position.set(x, 0.02, z);
+            p.receiveShadow = true;
+            scene.add(p);
+        });
+
+        // Murete bajo de jardín al fondo
+        const wall = new THREE.Mesh(
+            new THREE.CylinderGeometry(23, 23, 1.4, 48, 1, true, Math.PI * 0.65, Math.PI * 0.7),
+            new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85, side: THREE.DoubleSide })
+        );
+        wall.position.y = 0.7;
+        wall.receiveShadow = true;
+        scene.add(wall);
+
+        // Árboles estilizados
+        const treePositions = [
+            [-14, -10, 1.1], [14, -10, 1.15],
+            [-19, 2, 0.95], [19, 3, 1.0],
+            [-9, -18, 1.2], [9, -18, 1.05],
+            [-17.5, -6, 1.0], [17.5, -5, 1.05], [-18, 9, 1.1], [18.5, 10, 0.95],
+            [-13, 17.5, 1.0], [14, 17, 1.1], [-21, -3, 1.2], [21, -1, 1.15]
+        ];
+        treePositions.forEach(([x, z, scale]) => {
+            const tree = createStylizedTree();
+            tree.userData.phase = x * 0.37 + z * 0.21;
+            tree.position.set(x, 0, z);
+            tree.scale.setScalar(scale);
+            scene.add(tree);
+            parkAnim.trees.push(tree);
+        });
+
+        // Nubes flotantes
+        [[-16, 15, -18], [14, 16, -20], [0, 18, -24], [-22, 13, -6], [21, 14, -8]].forEach(([x, y, z]) => {
+            const cloud = createCloud();
+            cloud.position.set(x, y, z);
+            scene.add(cloud);
+            parkAnim.clouds.push(cloud);
+        });
+
+        // Bancas de madera alrededor de la plaza
+        const wood = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
+        const woodDark = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
+        [[12, 8], [-12, 8], [12, -8], [-12, -8]].forEach(([x, z]) => {
+            const bench = new THREE.Group();
+            bench.position.set(x, 0, z);
+            bench.rotation.y = facePoint(x, z, 0, 0);
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 0.5), wood);
+            seat.position.y = 0.45; seat.castShadow = true; bench.add(seat);
+            const back = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.5, 0.08), wood);
+            back.position.set(0, 0.75, -0.24); back.castShadow = true; bench.add(back);
+            [-0.8, 0.8].forEach(lx => {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.45, 0.45), woodDark);
+                leg.position.set(lx, 0.22, 0); bench.add(leg);
+            });
+            scene.add(bench);
+        });
+
+        // Faroles alrededor del jardín (de día apagados)
+        [[15.2, -3.5], [3.5, -15.2], [-15.4, -2.2], [-2.6, 15.3], [11.5, 10.6], [-11.2, -10.9]].forEach(([x, z]) => {
+            const g = new THREE.Group(); g.position.set(x, 0, z);
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 2.6, 8),
+                new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 }));
+            post.position.y = 1.3; post.castShadow = true;
+            const lampMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0 });
+            const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), lampMat);
+            lamp.position.y = 2.75;
+            g.add(post, lamp);
+            scene.add(g);
+            parkAnim.lamps.push(lampMat);
+        });
+
+        // Banderines sobre el muro
+        const flagColors = [0xef4444, 0xf59e0b, 0x22c55e, 0x3b82f6, 0xa855f7, 0xec4899];
+        const flagGeo = new THREE.BufferGeometry();
+        flagGeo.setAttribute('position', new THREE.Float32BufferAttribute([-0.3, 0, 0, 0.3, 0, 0, 0, -0.6, 0], 3));
+        flagGeo.computeVertexNormals();
+        for (let i = 0; i < 46; i++) {
+            const th = Math.PI * 0.66 + (i / 45) * Math.PI * 0.68;
+            const flag = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({ color: flagColors[i % flagColors.length], side: THREE.DoubleSide, roughness: 0.6 }));
+            flag.position.set(Math.sin(th) * 22.8, 2.35 + Math.sin(i * 0.9) * 0.08, Math.cos(th) * 22.8);
+            flag.rotation.y = th + Math.PI;
+            scene.add(flag);
+            parkAnim.bunting.push({ mesh: flag, phase: i * 0.5 });
+        }
+
+        // Flores en el pasto
+        const petalColors = [0xf43f5e, 0xfacc15, 0xffffff, 0xa78bfa, 0xfb923c, 0x38bdf8];
+        const stemMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+        const rnd = (() => { let a = 7; return () => (a = (a * 16807) % 2147483647) / 2147483647; })();
+        for (let i = 0; i < 90; i++) {
+            const a = rnd() * Math.PI * 2, r = PLAZA_R + 1.2 + rnd() * 5.5;
+            const f = new THREE.Group();
+            f.position.set(Math.sin(a) * r, 0, Math.cos(a) * r);
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.5, 5), stemMat);
+            stem.position.y = 0.25; f.add(stem);
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6),
+                new THREE.MeshStandardMaterial({ color: petalColors[i % petalColors.length], roughness: 0.6 }));
+            head.position.y = 0.52; head.scale.y = 0.6; f.add(head);
+            f.scale.setScalar(0.8 + rnd() * 0.7);
+            scene.add(f);
+            parkAnim.flowers.push({ g: f, phase: rnd() * 6 });
+        }
+
+        // Aves en el cielo
+        const birdMat = new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.DoubleSide });
+        const wingGeo = new THREE.PlaneGeometry(0.7, 0.22);
+        wingGeo.translate(0.35, 0, 0);
+        for (let i = 0; i < 7; i++) {
+            const b = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), birdMat);
+            body.scale.set(1, 0.8, 1.8); b.add(body);
+            const wl = new THREE.Mesh(wingGeo, birdMat); wl.rotation.x = -Math.PI / 2; wl.scale.x = -1;
+            const wr = new THREE.Mesh(wingGeo, birdMat); wr.rotation.x = -Math.PI / 2;
+            const pl = new THREE.Group(); pl.add(wl); const pr = new THREE.Group(); pr.add(wr);
+            b.add(pl, pr);
+            scene.add(b);
+            parkAnim.birds.push({ g: b, pl, pr, r: 12 + i * 2, h: 15 + (i % 3) * 2, speed: 0.16 + (i % 4) * 0.03, phase: i * 0.9, cx: -2 + (i % 2) * 4, cz: -10 });
+        }
+
+        // Mariposas sobre las flores
+        for (let i = 0; i < 8; i++) {
+            const g = new THREE.Group();
+            const mat = new THREE.MeshBasicMaterial({ color: petalColors[(i + 2) % petalColors.length], side: THREE.DoubleSide });
+            const wg = new THREE.CircleGeometry(0.16, 10); wg.translate(0.15, 0, 0);
+            const l = new THREE.Group(), r = new THREE.Group();
+            const lw = new THREE.Mesh(wg, mat); lw.scale.x = -1; lw.rotation.x = -Math.PI / 2; l.add(lw);
+            const rw = new THREE.Mesh(wg, mat); rw.rotation.x = -Math.PI / 2; r.add(rw);
+            g.add(l, r);
+            scene.add(g);
+            const a = rnd() * Math.PI * 2, rad = PLAZA_R + 2 + rnd() * 4;
+            parkAnim.butterflies.push({ g, l, r, bx: Math.sin(a) * rad, bz: Math.cos(a) * rad, phase: rnd() * 10 });
+        }
+
+        // Globo aerostático
+        const balloon = new THREE.Group();
+        const env = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 16), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 }));
+        env.scale.y = 1.2;
+        const band = new THREE.Mesh(new THREE.TorusGeometry(1.58, 0.12, 8, 24), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+        band.rotation.x = Math.PI / 2;
+        const basket = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.6), new THREE.MeshStandardMaterial({ color: 0x92400e }));
+        basket.position.y = -2.5;
+        balloon.add(env, band, basket);
+        balloon.position.set(-40, 24, -40);
+        scene.add(balloon);
+        parkAnim.balloon = balloon;
+    }
+
+    function buildParkFair() {
+        // --- Rueda de la fortuna detrás del muro ---
+        const ferris = new THREE.Group();
+        ferris.position.set(-15, 0, -31);
+        const steel = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6, roughness: 0.35 });
+        [-1, 1].forEach(sd => {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 9.6, 8), steel);
+            leg.position.set(sd * 2.2, 4.4, 0.8); leg.rotation.z = sd * 0.25; ferris.add(leg);
+            const leg2 = leg.clone(); leg2.position.z = -0.8; ferris.add(leg2);
+        });
+        const wheel = new THREE.Group();
+        wheel.position.y = 8.6;
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(6, 0.14, 8, 48), new THREE.MeshStandardMaterial({ color: 0xf43f5e, metalness: 0.4, roughness: 0.4 }));
+        wheel.add(rim);
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.8, 16), steel);
+        hub.rotation.x = Math.PI / 2; wheel.add(hub);
+        const cabinColors = [0xfacc15, 0x38bdf8, 0x4ade80, 0xf472b6, 0xa78bfa, 0xfb923c];
+        const cabins = [];
+        const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0.2 });
+        for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2;
+            const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 6, 6), steel);
+            spoke.position.set(Math.cos(a) * 3, Math.sin(a) * 3, 0); spoke.rotation.z = a - Math.PI / 2;
+            wheel.add(spoke);
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.8), new THREE.MeshStandardMaterial({ color: cabinColors[i % cabinColors.length], roughness: 0.5 }));
+            cabin.position.set(Math.cos(a) * 6, Math.sin(a) * 6 - 0.55, 0);
+            wheel.add(cabin); cabins.push({ mesh: cabin, a });
+            const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), bulbMat);
+            bulb.position.set(Math.cos(a + 0.26) * 6, Math.sin(a + 0.26) * 6, 0.2);
+            wheel.add(bulb);
+        }
+        ferris.add(wheel);
+        scene.add(ferris);
+        parkAnim.ferris = { wheel, cabins, bulbMat };
+
+        // --- Carrusel a lo lejos ---
+        const carousel = new THREE.Group();
+        carousel.position.set(16, 0, -30);
+        const cBase = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 0.5, 24), new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 }));
+        cBase.position.y = 0.25; carousel.add(cBase);
+        const spin = new THREE.Group(); carousel.add(spin);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(3.9, 2.2, 16), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 }));
+        roof.position.y = 4.6; spin.add(roof);
+        const roofTip = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.5 }));
+        roofTip.position.y = 5.8; spin.add(roofTip);
+        const horses = [];
+        for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2;
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.2, 6), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6 }));
+            pole.position.set(Math.cos(a) * 2.6, 2.1, Math.sin(a) * 2.6); spin.add(pole);
+            const horse = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.45, 0.9), new THREE.MeshStandardMaterial({ color: cabinColors[i % cabinColors.length], roughness: 0.5 }));
+            horse.position.set(Math.cos(a) * 2.6, 1.6, Math.sin(a) * 2.6); horse.rotation.y = -a;
+            spin.add(horse); horses.push({ mesh: horse, phase: i });
+        }
+        scene.add(carousel);
+        parkAnim.carousel = { spin, horses };
+    }
+
+    function buildParkAttractions() {
+        // --- 1. Montaña Rusa (Equipo 1 · Joule) al fondo ---
+        const coaster = new THREE.Group();
+        coaster.position.set(-20, 0, -18);
+        coaster.rotation.y = facePoint(-20, -18, 0, 0);
+        const trackMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4, metalness: 0.3 });
+        const supportMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6, roughness: 0.35 });
+        const base = new THREE.Mesh(new THREE.BoxGeometry(15, 0.5, 6), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 }));
+        base.position.y = 0.25; base.receiveShadow = true; coaster.add(base);
+        // Rizo (loop) vertical
+        const loop = new THREE.Mesh(new THREE.TorusGeometry(3, 0.22, 10, 32), trackMat);
+        loop.position.set(0, 3.6, 0); loop.castShadow = true; coaster.add(loop);
+        parkAnim.coasterLoop = { group: coaster, loopY: 3.6, loopR: 3 };
+        // Colinas a los lados del rizo
+        [-1, 1].forEach(sd => {
+            const hill = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.22, 10, 24, Math.PI), trackMat);
+            hill.position.set(sd * 6.2, 0.6, 0); hill.castShadow = true; coaster.add(hill);
+            [-1.4, 1.4].forEach(ox => {
+                const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 5.4, 8), supportMat);
+                col.position.set(sd * 6.2 + ox, 2.7, 0); coaster.add(col);
+            });
+        });
+        // Carrito que recorre el rizo
+        const car = new THREE.Group();
+        const carBody = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 0.9), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 }));
+        carBody.castShadow = true; car.add(carBody);
+        const carTop = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.3, 0.7), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 }));
+        carTop.position.y = 0.4; car.add(carTop);
+        coaster.add(car);
+        parkAnim.coasterCar = car;
+        scene.add(coaster);
+
+        // --- 3. Barco de Vaivén (Equipo 3 · Galileo) al fondo ---
+        const ship = new THREE.Group();
+        ship.position.set(22, 0, -16);
+        ship.rotation.y = facePoint(22, -16, 0, 0);
+        const woodDark = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 });
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
+        [-1.8, 1.8].forEach(z => {
+            [-1, 1].forEach(sd => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 5.4, 8), frameMat);
+                leg.position.set(sd * 0.65, 2.6, z); leg.rotation.z = sd * 0.24; leg.castShadow = true; ship.add(leg);
+            });
+        });
+        const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 4.4, 10), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7 }));
+        axle.rotation.x = Math.PI / 2; axle.position.y = 5; ship.add(axle);
+        const boat = new THREE.Group();
+        boat.position.y = 5; ship.add(boat);
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.8, 1.7), new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.6 }));
+        hull.position.y = -1.6; hull.castShadow = true; boat.add(hull);
+        [-1, 1].forEach(sd => {
+            const prow = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.4, 4), new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.6 }));
+            prow.rotation.z = -sd * Math.PI / 2; prow.rotation.y = Math.PI / 4;
+            prow.position.set(sd * 2.9, -1.6, 0); boat.add(prow);
+        });
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3.4, 8), woodDark);
+        mast.position.y = 0.2; boat.add(mast);
+        const sailShape = new THREE.Shape();
+        sailShape.moveTo(0, 0); sailShape.lineTo(0, 3.0); sailShape.lineTo(1.7, 0.4); sailShape.lineTo(0, 0);
+        const sail = new THREE.Mesh(new THREE.ShapeGeometry(sailShape), new THREE.MeshStandardMaterial({ color: 0xef4444, side: THREE.DoubleSide, roughness: 0.6 }));
+        sail.position.set(0.08, -0.9, 0); boat.add(sail);
+        [-1.2, 0, 1.2].forEach(x => {
+            const bench = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 1.4), woodDark);
+            bench.position.set(x, -1.1, 0); boat.add(bench);
+        });
+        parkAnim.boat = boat;
+        scene.add(ship);
+
+        // --- 5. Carritos Chocones (Equipo 5 · Newton) al fondo ---
+        const bumper = new THREE.Group();
+        bumper.position.set(23, 0, 16);
+        bumper.rotation.y = facePoint(23, 16, 0, 0);
+        const arena = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.7, 0.4, 32), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 }));
+        arena.position.y = 0.2; arena.receiveShadow = true; bumper.add(arena);
+        const arenaWall = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 0.9, 32, 1, true), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5, side: THREE.DoubleSide }));
+        arenaWall.position.y = 0.85; bumper.add(arenaWall);
+        const carColors = [0xef4444, 0x3b82f6, 0xfacc15];
+        for (let i = 0; i < 3; i++) {
+            const c = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.35, 0.85), new THREE.MeshStandardMaterial({ color: carColors[i], roughness: 0.4 }));
+            body.position.y = 0.6; body.castShadow = true; c.add(body);
+            const top = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 0.6), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 }));
+            top.position.y = 0.9; c.add(top);
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.3, 6), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7 }));
+            pole.position.set(-0.45, 1.2, 0); c.add(pole);
+            bumper.add(c);
+            parkAnim.bumperCars.push({ g: c, phase: i * 2.1 });
+        }
+        scene.add(bumper);
+
+        // --- 4. Reloj Ecuatorial (Equipo 4 · Copérnico) al fondo ---
+        const dial = new THREE.Group();
+        dial.position.set(-20, 0, 14);
+        dial.rotation.y = facePoint(-20, 14, 0, 0);
+        const stone = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 });
+        const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.9, 1.2, 24), stone);
+        ped.position.y = 0.6; ped.castShadow = true; ped.receiveShadow = true; dial.add(ped);
+        const ped2 = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.4, 0.5, 24), stone);
+        ped2.position.y = 1.45; ped2.castShadow = true; dial.add(ped2);
+        // Disco ecuatorial inclinado 25.7° (latitud de Monterrey) y gnomon paralelo al eje terrestre
+        const tiltX = -THREE.MathUtils.degToRad(90 - 25.7);
+        const dialFace = new THREE.Group();
+        dialFace.position.y = 2.3;
+        dialFace.rotation.x = tiltX;
+        dial.add(dialFace);
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.14, 32), new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.55 }));
+        disc.castShadow = true; dialFace.add(disc);
+        const gnomon = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.4, 10), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.3 }));
+        gnomon.castShadow = true; dialFace.add(gnomon);
+        for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2;
+            const tick = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.3), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 }));
+            tick.position.set(Math.cos(a) * 1.62, 0.1, Math.sin(a) * 1.62);
+            tick.rotation.y = -a;
+            dialFace.add(tick);
+        }
+        scene.add(dial);
+    }
+
+    function buildParkCity() {
+        const rnd = (() => { let a = 23; return () => (a = (a * 16807) % 2147483647) / 2147483647; })();
+        function windowsCanvas() {
+            const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+            const x = c.getContext('2d');
+            x.fillStyle = '#ffffff'; x.fillRect(0, 0, 64, 64);
+            for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+                x.fillStyle = '#5b7083'; x.fillRect(7 + i * 32, 7 + j * 32, 18, 21);
+                x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(8 + i * 32, 8 + j * 32, 6, 19);
+            }
+            return c;
+        }
+        const dayCanvas = windowsCanvas();
+        const facades = [0xe2e8f0, 0xcbd5e1, 0xfde68a, 0xfecaca, 0xbfdbfe, 0xbbf7d0, 0xe7e5e4, 0xfed7aa, 0xddd6fe];
+        const mkTex = (canvas, rx, ry) => { const t = new THREE.CanvasTexture(canvas); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); return t; };
+        for (let i = 0; i < 42; i++) {
+            const a = rnd() * Math.PI * 2;
+            const r = 46 + rnd() * 22;
+            const w = 3 + rnd() * 4.5, dd = 3 + rnd() * 4.5;
+            const h = 5 + Math.pow(rnd(), 1.6) * 26;
+            const mat = new THREE.MeshStandardMaterial({
+                color: facades[Math.floor(rnd() * facades.length)],
+                map: mkTex(dayCanvas, Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2.6))),
+                roughness: 0.75
+            });
+            const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), mat);
+            b.position.set(Math.sin(a) * r, h / 2, Math.cos(a) * r);
+            b.rotation.y = a;
+            scene.add(b);
+        }
+        // Cerro de la Silla y Sierra Madre al fondo
+        const rock = new THREE.MeshStandardMaterial({ color: 0x6b7f8f, roughness: 1, flatShading: true });
+        [[62, -118, 30, 52], [96, -104, 27, 44], [79, -112, 22, 30], [45, -128, 22, 26]].forEach(([x, z, r, h]) => {
+            const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), rock);
+            m.position.set(x, h / 2 - 1, z);
+            m.rotation.y = x * 0.1;
+            scene.add(m);
+        });
+        for (let i = 0; i < 10; i++) {
+            const a = Math.PI * (1.1 + i * 0.07), r = 125 + rnd() * 20, h = 30 + rnd() * 38;
+            const m = new THREE.Mesh(new THREE.ConeGeometry(18 + rnd() * 14, h, 7), rock);
+            m.position.set(Math.sin(a) * r, h / 2 - 1, Math.cos(a) * r);
+            scene.add(m);
+        }
+        // Avenida circular con coches
+        const road = new THREE.Mesh(new THREE.RingGeometry(31.2, 34.8, 128), new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.95 }));
+        road.rotation.x = -Math.PI / 2; road.position.y = 0.015; road.receiveShadow = true;
+        scene.add(road);
+        const markMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+        for (let i = 0; i < 60; i++) {
+            const a = (i / 60) * Math.PI * 2;
+            const mk = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.02, 0.9), markMat);
+            mk.position.set(Math.cos(a) * 33, 0.03, Math.sin(a) * 33);
+            mk.rotation.y = -a;
+            scene.add(mk);
+        }
+        const carColors = [0xef4444, 0x3b82f6, 0xfacc15, 0x10b981, 0xf8fafc, 0x111827, 0xf97316, 0x8b5cf6];
+        for (let i = 0; i < 8; i++) {
+            const g = new THREE.Group();
+            const bodyC = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 0.85), new THREE.MeshStandardMaterial({ color: carColors[i % carColors.length], roughness: 0.4, metalness: 0.3 }));
+            bodyC.position.y = 0.45;
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.75), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2, metalness: 0.5 }));
+            cabin.position.set(-0.1, 0.88, 0);
+            g.add(bodyC, cabin);
+            [[0.55, 0.42], [0.55, -0.42], [-0.55, 0.42], [-0.55, -0.42]].forEach(([wx, wz]) => {
+                const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 10), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+                wh.rotation.x = Math.PI / 2; wh.position.set(wx, 0.2, wz); g.add(wh);
+            });
+            scene.add(g);
+            const inner = i % 2 === 0;
+            parkAnim.cityCars.push({ g, a: rnd() * Math.PI * 2, r: inner ? 32.1 : 33.9, dir: inner ? 1 : -1, speed: 0.055 + rnd() * 0.04 });
+        }
+    }
+
+    function buildParkCharacters() {
+        // Tato es el guía de las Sillas: al frente, junto a la atracción
+        const spots = [
+            { key: 'tato', build: buildTato, x: 5.2, z: 10.8, look: [17, 19], phase: 0 },
+            { key: 'tiko', build: buildTiko, x: -9.5, z: 5.5, look: [0, 0], phase: 1.7 },
+            { key: 'mika', build: buildMika, x: -8.5, z: -4.5, look: [0, 0], phase: 3.4 },
+            { key: 'chente', build: buildChente, x: 9.5, z: 6.5, look: [17, 19], phase: 5.1 }
+        ];
+        spots.forEach(s => {
+            const rig = s.build();
+            rig.root.position.set(s.x, 0, s.z);
+            rig.root.rotation.y = facePoint(s.x, s.z, s.look[0], s.look[1]);
+            parkChars[s.key] = { rig, phase: s.phase };
+        });
+        // Dr. Moi saludando en la plaza
+        buildDrMoi3D();
+        parkChars.moi = { rig: foxRig, phase: 6.8, blinkT: 0, lastBlink: 0 };
+    }
+
+    function animatePark(t, dt) {
+        if (parkAnim.ferris) {
+            parkAnim.ferris.wheel.rotation.z += dt * 0.12;
+            parkAnim.ferris.cabins.forEach(c => { c.mesh.rotation.z = -parkAnim.ferris.wheel.rotation.z; });
+        }
+        if (parkAnim.carousel) {
+            parkAnim.carousel.spin.rotation.y += dt * 0.5;
+            parkAnim.carousel.horses.forEach(h => { h.mesh.position.y = 1.6 + Math.sin(t * 2.4 + h.phase) * 0.35; });
+        }
+        parkAnim.trees.forEach(tr => { tr.rotation.z = Math.sin(t * 0.9 + tr.userData.phase) * 0.025; tr.rotation.x = Math.cos(t * 0.7 + tr.userData.phase) * 0.015; });
+        parkAnim.bunting.forEach(b => { b.mesh.rotation.x = Math.sin(t * 2.2 + b.phase) * 0.35; });
+        parkAnim.flowers.forEach(f => { f.g.rotation.z = Math.sin(t * 1.6 + f.phase) * 0.12; });
+        parkAnim.birds.forEach(b => {
+            const a = t * b.speed + b.phase;
+            b.g.position.set(b.cx + Math.cos(a) * b.r, b.h + Math.sin(t * 0.8 + b.phase) * 0.6, b.cz + Math.sin(a) * b.r);
+            b.g.rotation.y = -a;
+            const flap = Math.sin(t * 9 + b.phase) * 0.6;
+            b.pl.rotation.z = flap; b.pr.rotation.z = -flap;
+        });
+        parkAnim.butterflies.forEach(m => {
+            const k = t * 0.5 + m.phase;
+            m.g.position.set(m.bx + Math.sin(k) * 1.6, 0.7 + Math.abs(Math.sin(k * 2.7)) * 0.7, m.bz + Math.sin(k * 1.3) * 1.4);
+            m.g.rotation.y = k;
+            const flap = Math.sin(t * 18 + m.phase) * 0.9;
+            m.l.rotation.z = flap; m.r.rotation.z = -flap;
+        });
+        parkAnim.clouds.forEach(c => { c.position.x += dt * 0.25; if (c.position.x > 70) c.position.x = -70; });
+        if (parkAnim.balloon) {
+            parkAnim.balloon.position.x += dt * 0.5;
+            parkAnim.balloon.position.y = 24 + Math.sin(t * 0.3) * 1.2;
+            if (parkAnim.balloon.position.x > 45) parkAnim.balloon.position.x = -45;
+        }
+        // Carrito de la montaña rusa recorriendo el rizo
+        if (parkAnim.coasterCar && parkAnim.coasterLoop) {
+            const a = t * 0.9;
+            const L = parkAnim.coasterLoop;
+            parkAnim.coasterCar.position.set(Math.cos(a) * L.loopR, L.loopY + Math.sin(a) * L.loopR, 0);
+            parkAnim.coasterCar.rotation.z = a + Math.PI / 2;
+        }
+        // Barco balanceándose
+        if (parkAnim.boat) parkAnim.boat.rotation.z = Math.sin(t * 0.55) * 0.38;
+        // Carritos chocones dando vueltas en su arena
+        parkAnim.bumperCars.forEach(c => {
+            const a = t * 0.3 + c.phase;
+            c.g.position.set(Math.cos(a) * 2.2, 0.4, Math.sin(a) * 2.2);
+            c.g.rotation.y = -a - Math.PI / 2;
+        });
+        // Tráfico en la avenida
+        parkAnim.cityCars.forEach(c => {
+            c.a += c.dir * c.speed * dt;
+            const x = Math.cos(c.a) * c.r, z = Math.sin(c.a) * c.r;
+            c.g.position.set(x, 0, z);
+            const tx = -Math.sin(c.a) * c.dir, tz = Math.cos(c.a) * c.dir;
+            c.g.rotation.y = Math.atan2(-tz, tx);
+        });
+    }
+
+    function animateCharacters(t, dt) {
+        // Amigos: respiración, mirada y sus actividades
+        ['mika', 'tiko', 'tato', 'chente'].forEach(key => {
+            const c = parkChars[key];
+            if (!c) return;
+            const R = c.rig;
+            R.body.position.y = 0.5 + Math.sin(t * 2 + c.phase) * 0.03;
+            R.head.rotation.y = Math.sin(t * 0.45 + c.phase) * 0.35;
+            R.body.rotation.z = Math.sin(t * 1.1 + c.phase) * 0.02;
+        });
+        const tato = parkChars.tato;
+        if (tato) {
+            // Tato saluda con la mano y su hélice gira
+            tato.rig.armR.rotation.z = -2.3 + Math.sin(t * 3.5) * 0.3;
+            if (tato.rig.props.propeller) tato.rig.props.propeller.rotation.y += dt * 7;
+            if (tato.rig.props.gyro) tato.rig.props.gyro.rotation.y += dt * 2.5;
+        }
+        const tiko = parkChars.tiko;
+        if (tiko) {
+            // Tiko mide con su regla
+            tiko.rig.armR.rotation.x = -0.45 + Math.sin(t * 1.3) * 0.12;
+            tiko.rig.head.rotation.x = 0.12 + Math.sin(t * 0.9) * 0.05;
+        }
+        const mika = parkChars.mika;
+        if (mika) {
+            if (mika.rig.tail) mika.rig.tail.rotation.y = Math.sin(t * 1.4) * 0.25;
+            if (mika.rig.props.gear) mika.rig.props.gear.rotation.z += dt * 1.5;
+        }
+        const chente = parkChars.chente;
+        if (chente && chente.rig.props.tablet) {
+            chente.rig.props.tablet.rotation.x = -1.1 + Math.sin(t * 1.8) * 0.05;
+        }
+        // Dr. Moi: respira, saluda y parpadea
+        const moi = parkChars.moi;
+        if (moi) {
+            const R = moi.rig;
+            if (R.bodyPivot) R.bodyPivot.scale.y = 1 + Math.sin(t * 1.8) * 0.012;
+            if (R.rightArm) R.rightArm.rotation.z = -2.2 + Math.sin(t * 3.2) * 0.25;
+            if (R.headPivot) R.headPivot.rotation.y = Math.sin(t * 0.4) * 0.3;
+            if (R.tailPivot) R.tailPivot.rotation.y = Math.sin(t * 1.1) * 0.18;
+            moi.blinkT -= dt;
+            if (moi.blinkT <= -3.5) moi.blinkT = 0.14;
+            const blinking = moi.blinkT > 0;
+            [R.leftEye, R.rightEye].forEach(e => {
+                if (e && e.eyelid) e.eyelid.rotation.x = blinking ? -0.05 : -Math.PI * 0.48;
+            });
+        }
+    }
+
+    // Medición de 3 vueltas (como el programa de LEGO SPIKE: 3 vueltas y promedia)
+    function startLapMeasurement() {
+        if (state.measure.active) return;
+        if (state.targetRpm <= 0) {
+            document.getElementById('measure-status').textContent = 'Primero sube la velocidad de giro (RPM) para que la corona se mueva.';
+            return;
+        }
+        state.measure.active = true;
+        state.measure.elapsed = 0;
+        state.measure.totalAngle = 0;
+        document.getElementById('measure-T').textContent = '—';
+        document.getElementById('measure-v').textContent = '—';
+        document.getElementById('measure-a').textContent = '—';
+        document.getElementById('measure-status').textContent = 'Midiendo… vuelta 0.00 de 3';
+        document.getElementById('btn-measure').textContent = '⏳ Midiendo…';
+    }
+    function finishLapMeasurement() {
+        const m = state.measure;
+        m.active = false;
+        const T = m.elapsed / 3;
+        const r = seatsData[state.selectedSeat].forces.r;
+        const v = (2 * Math.PI * r) / T;
+        const a = (v * v) / r;
+        document.getElementById('measure-T').textContent = T.toFixed(2) + ' s';
+        document.getElementById('measure-v').textContent = v.toFixed(2) + ' m/s';
+        document.getElementById('measure-a').textContent = a.toFixed(2) + ' m/s²';
+        document.getElementById('measure-status').textContent = '¡Listo! 3 vueltas en ' + m.elapsed.toFixed(2) + ' s (radio ' + r.toFixed(2) + ' m, asiento #' + (state.selectedSeat + 1) + ').';
+        document.getElementById('btn-measure').textContent = '▶ Medir 3 vueltas';
+    }
+
+
+    buildParkEnvironment();
+    buildParkFair();
+    buildParkAttractions();
+    buildParkCity();
+    buildParkCharacters();
 
     // --- ESTRUCTURA CENTRAL DE LAS SILLAS VOLADORAS ---
     const rideGroup = new THREE.Group();
@@ -1204,6 +2641,22 @@
       state.currentOmega += (targetOmega - state.currentOmega) * Math.min(1, motorResponse * dt);
       state.crownAngle = (state.crownAngle + state.currentOmega * dt) % (Math.PI * 2);
 
+      // Medición de 3 vueltas: acumular ángulo real y tiempo
+      if (state.measure.active) {
+        state.measure.elapsed += dt;
+        state.measure.totalAngle += state.currentOmega * dt;
+        const laps = state.measure.totalAngle / (Math.PI * 2);
+        const statusEl = document.getElementById('measure-status');
+        if (statusEl) statusEl.textContent = 'Midiendo… vuelta ' + Math.min(3, laps).toFixed(2) + ' de 3 (' + state.measure.elapsed.toFixed(1) + ' s)';
+        if (state.measure.totalAngle >= Math.PI * 6) {
+          finishLapMeasurement();
+        } else if (state.measure.elapsed > 1 && state.currentOmega < 0.05) {
+          state.measure.active = false;
+          if (statusEl) statusEl.textContent = 'La corona está parada: sube la velocidad (RPM) e inténtalo de nuevo.';
+          document.getElementById('btn-measure').textContent = '▶ Medir 3 vueltas';
+        }
+      }
+
       // Aplicar giro e inclinación (wave swinger) a la corona
       crownSpinGroup.rotation.y = -state.crownAngle; // giro antihorario visto desde arriba: las sillas avanzan hacia donde miran los pasajeros
       const tiltRad = THREE.MathUtils.degToRad(state.crownTiltDeg);
@@ -1465,6 +2918,9 @@
       document.getElementById('tel-height').textContent = `${f.h.toFixed(2)} m`;
       document.getElementById('tel-vel').textContent = `${f.v.toFixed(1)} m/s`;
       document.getElementById('tel-gforce').textContent = `${f.gForce.toFixed(2)} G`;
+      const omegaNow = state.currentOmega;
+      document.getElementById('tel-period').textContent = omegaNow > 0.02 ? `${(2 * Math.PI / omegaNow).toFixed(2)} s` : '—';
+      document.getElementById('tel-accel').textContent = `${(omegaNow * omegaNow * f.r).toFixed(2)} m/s²`;
 
       // Ángulo teórico estacionario tan(θ) = ω²·r / g
       const theoreticalTheta = THREE.MathUtils.radToDeg(
@@ -1486,6 +2942,8 @@
       if (!state.paused) {
         stepPhysics(dt);
       }
+      animatePark(now / 1000, dt);
+      animateCharacters(now / 1000, dt);
       updateCameraAndHUD(now / 1000);
       renderer.render(scene, camera);
     }
