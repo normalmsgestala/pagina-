@@ -121,6 +121,10 @@
     En el parque: pulsa INICIAR para que los personajes suban.
   </div>
 
+  <div id="hub-source-pill" class="fixed top-[7.4rem] left-1/2 -translate-x-1/2 z-20 pointer-events-none max-w-[calc(100vw-2rem)] bg-slate-950/82 backdrop-blur-md border border-slate-500/50 text-slate-200 text-[11px] sm:text-xs font-bold px-3 py-1.5 rounded-full shadow-2xl text-center">
+    Simulación (sin telemetría)
+  </div>
+
   <!-- HUD Especial Modo POV (Primera Persona) -->
   <div id="pov-hud" class="hidden fixed inset-x-0 bottom-5 z-20 pointer-events-none flex flex-col items-center gap-3 px-4">
     <!-- Retícula sutil -->
@@ -181,6 +185,48 @@
           <button id="btn-stop-ride" onclick="stopRide()" disabled class="py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-sm font-black tracking-wide transition shadow">■ Detener</button>
         </div>
         <p id="ride-status" class="text-[11px] leading-snug font-semibold text-slate-300">Los personajes están en el parque. Pulsa INICIAR para que caminen a sus sillas.</p>
+      </div>
+
+      <hr class="border-slate-800">
+
+      <!-- Hub SPIKE Prime real por cable USB (Web Serial) -->
+      <div class="space-y-2" aria-label="Hub SPIKE por cable">
+        <div class="flex items-center justify-between gap-2">
+          <label class="text-xs font-bold uppercase tracking-wider text-amber-300">Hub SPIKE por cable</label>
+          <span id="hub-connection-badge" class="text-[11px] font-bold text-slate-200 bg-slate-500/15 border border-slate-400/30 px-2 py-0.5 rounded-md">Sin conectar</span>
+        </div>
+        <ol class="list-decimal ml-4 space-y-0.5 text-[11px] leading-snug text-slate-300">
+          <li>Hub prendido y motor conectado.</li>
+          <li>Cable USB del hub a esta computadora.</li>
+          <li><strong class="text-amber-200">Cierra la app de SPIKE</strong>: solo un programa puede usar el cable.</li>
+          <li>Abre esta página en <strong>Chrome o Edge</strong> en la computadora del hub.</li>
+        </ol>
+        <div class="grid grid-cols-[1fr_auto] gap-2 items-end">
+          <button id="btn-hub-connect" onclick="connectHub()" class="py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-black tracking-wide transition shadow">Conectar hub por cable</button>
+          <label class="text-[11px] font-semibold text-slate-300">Puerto motor
+            <select id="hub-motor-port" onchange="setHubMotorPort(this.value)" class="mt-1 block bg-slate-800 border border-slate-700 text-sm font-bold text-amber-200 rounded-lg px-2 py-2 focus:outline-none focus:border-amber-400">
+              <option value="A" selected>A</option>
+              <option value="B">B</option>
+              <option value="C">C</option>
+              <option value="D">D</option>
+              <option value="E">E</option>
+              <option value="F">F</option>
+            </select>
+          </label>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-hub-retry" onclick="retryHubProgram()" class="hidden py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black transition shadow">Reintentar carga del programa</button>
+          <button id="btn-hub-disconnect" onclick="disconnectHub()" class="hidden py-2 rounded-xl bg-slate-800 hover:bg-rose-500/25 hover:text-rose-200 border border-slate-700 text-xs font-bold transition">Desconectar hub</button>
+        </div>
+        <p id="hub-status" class="text-[11px] leading-snug font-semibold text-slate-300">Hub sin conectar. La escena funciona como simulador; al conectar el hub, INICIAR también prenderá las sillas reales.</p>
+        <p id="hub-error" role="alert" class="hidden text-[11px] leading-snug font-bold text-rose-100 bg-rose-500/15 border border-rose-400/40 rounded-xl px-3 py-2"></p>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2 space-y-1 text-[11px] leading-snug text-slate-400">
+          <div class="font-bold uppercase tracking-wider text-slate-300">Diagnóstico del hub</div>
+          <div>Programa: <span id="hub-diag-state" class="font-mono text-slate-200">sin cargar</span></div>
+          <div>Última línea del hub: <span id="hub-diag-line" class="font-mono text-slate-200 break-all">—</span></div>
+          <div>Última telemetría: <span id="hub-diag-tel" class="font-mono text-slate-200">—</span></div>
+          <div>Motor: <span id="hub-diag-motor" class="font-mono text-slate-200">puerto A · sin orden</span></div>
+        </div>
       </div>
 
       <hr class="border-slate-800">
@@ -548,6 +594,672 @@
         r: 4.2, h: 4.5, v: 0, gForce: 1.0
       }
     }));
+
+
+    // =========================================================================
+    // HUB SPIKE PRIME REAL POR CABLE USB (Web Serial)
+    // La escena 3D y el motor real se sincronizan: INICIAR hace el abordaje y,
+    // ya sentados los personajes, arranca el motor. "Conectado" solo se muestra
+    // cuando el hub responde READY y el programa de control queda verificado.
+    // =========================================================================
+    const HUB_PROGRAM = `
+try:
+    import motor as _motor_module
+    from hub import port as _ports
+    _FW = 'new'
+except Exception:
+    _FW = 'old'
+    from spike import Motor as _MotorClass
+_motor = None
+_motor_port = None
+def _ensure_motor(p):
+    global _motor, _motor_port
+    if _motor is None or _motor_port != p:
+        if _FW == 'new':
+            _motor = getattr(_ports, p)
+        else:
+            _motor = _MotorClass(p)
+        _motor_port = p
+    return _motor
+def _start(p, pct):
+    try:
+        pct = max(-100, min(100, float(pct)))
+        m = _ensure_motor(p)
+        if _FW == 'new':
+            _motor_module.run(m, int(round(pct * 7.2)))
+        else:
+            m.start_at_power(int(round(pct)))
+        print('STARTOK', p, pct)
+    except Exception as e:
+        print('STARTERR', repr(e))
+def _stop():
+    try:
+        if _motor is not None:
+            if _FW == 'new':
+                _motor_module.stop(_motor)
+            else:
+                _motor.stop()
+        print('STOPOK')
+    except Exception as e:
+        print('STOPERR', repr(e))
+def _tel(p=None):
+    try:
+        if p is not None:
+            m = _ensure_motor(p)
+        elif _motor is not None:
+            m = _motor
+        else:
+            print('TEL 0 0')
+            return
+        if _FW == 'new':
+            speed = _motor_module.velocity(m)
+            pos = _motor_module.relative_position(m)
+        else:
+            speed = m.get_speed() * 7.2
+            pos = m.get_degrees_counted()
+        print('TEL', speed, pos)
+    except Exception as e:
+        print('TELERR', repr(e))
+print('READY', _FW)
+`;
+
+    const hubState = {
+      port: null,
+      reader: null,
+      writer: null,
+      sessionId: 0,
+      writeChain: Promise.resolve(),
+      connectionState: 'disconnected', // disconnected | choosing | loading | verified | loadError | blocked | error
+      verified: false,
+      firmware: null,
+      motorPort: 'A',
+      loading: false,
+      loadTimer: null,
+      motorCommanded: false,
+      realRideActive: false,
+      motorConfirmed: false,
+      confirmationPending: false,
+      confirmationFailed: false,
+      confirmationStartedAt: 0,
+      targetPercent: 0,
+      lastLine: '—',
+      lastTelemetryText: '—',
+      lastTelemetryAt: 0,
+      lastSpeedDeg: 0,
+      lastPositionDeg: null,
+      smoothedRpm: 0,
+      pollTimer: null,
+      speedSendTimer: null,
+      lastSpeedSentAt: 0,
+      disconnecting: false,
+      sourceIsReal: null
+    };
+
+    const hubDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const hubEl = id => document.getElementById(id);
+
+    function hubSetError(message) {
+      const el = hubEl('hub-error');
+      if (!el) return;
+      if (message) {
+        el.textContent = message;
+        el.classList.remove('hidden');
+      } else {
+        el.textContent = '';
+        el.classList.add('hidden');
+      }
+    }
+
+    function hubSetStatus(message) {
+      const el = hubEl('hub-status');
+      if (el) el.textContent = message;
+    }
+
+    function hubTelemetryFresh(maxAgeMs = 1500) {
+      return hubState.lastTelemetryAt > 0 && (performance.now() - hubState.lastTelemetryAt) <= maxAgeMs;
+    }
+
+    function hubUsingRealData() {
+      return hubState.verified && hubState.realRideActive && hubState.motorConfirmed &&
+        !hubState.confirmationFailed && hubTelemetryFresh() &&
+        ['riding', 'stopping'].includes(state.ridePhase);
+    }
+
+    function hubUpdateDiagnostics() {
+      const stateEl = hubEl('hub-diag-state');
+      const lineEl = hubEl('hub-diag-line');
+      const telEl = hubEl('hub-diag-tel');
+      const motorEl = hubEl('hub-diag-motor');
+      if (stateEl) {
+        stateEl.textContent = hubState.verified
+          ? `verificado (${hubState.firmware === 'new' ? 'SPIKE 3' : 'SPIKE 2'})`
+          : (hubState.loading ? 'cargando…' : (hubState.connectionState === 'loadError' ? 'no respondió (sin READY)' : 'sin cargar'));
+      }
+      if (lineEl) lineEl.textContent = hubState.lastLine || '—';
+      if (telEl) telEl.textContent = hubState.lastTelemetryText || '—';
+      if (motorEl) {
+        const measuredRpm = Math.abs(hubState.lastSpeedDeg) / 6;
+        const order = hubState.motorCommanded
+          ? `orden ${hubState.targetPercent.toFixed(1)} %`
+          : 'sin orden';
+        motorEl.textContent = `puerto ${hubState.motorPort} · ${order} · medido ${hubState.lastSpeedDeg.toFixed(1)}°/s (${measuredRpm.toFixed(1)} RPM)`;
+      }
+    }
+
+    function hubUpdateSourceIndicator() {
+      const real = hubUsingRealData();
+      const pill = hubEl('hub-source-pill');
+      if (pill && hubState.sourceIsReal !== real) {
+        pill.textContent = real ? 'Datos reales del sensor' : 'Simulación (sin telemetría)';
+        pill.style.borderColor = real ? 'rgba(52,211,153,.65)' : 'rgba(100,116,139,.55)';
+        pill.style.color = real ? '#a7f3d0' : '#e2e8f0';
+        hubState.sourceIsReal = real;
+      }
+      hubUpdateDiagnostics();
+    }
+
+    function hubUpdateConnectionUI() {
+      const badge = hubEl('hub-connection-badge');
+      const connectBtn = hubEl('btn-hub-connect');
+      const retryBtn = hubEl('btn-hub-retry');
+      const disconnectBtn = hubEl('btn-hub-disconnect');
+      const labels = {
+        disconnected: 'Sin conectar',
+        choosing: 'Eligiendo hub…',
+        loading: 'Cargando programa…',
+        verified: 'Conectado ✓',
+        loadError: 'Error de carga',
+        blocked: 'USB bloqueado',
+        error: 'Error'
+      };
+      if (badge) {
+        badge.textContent = labels[hubState.connectionState] || hubState.connectionState;
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-md border ' + (
+          hubState.connectionState === 'verified'
+            ? 'text-emerald-100 bg-emerald-500/20 border-emerald-400/50'
+            : (['loadError', 'blocked', 'error'].includes(hubState.connectionState)
+              ? 'text-rose-100 bg-rose-500/20 border-rose-400/50'
+              : 'text-slate-200 bg-slate-500/15 border-slate-400/30')
+        );
+      }
+      if (connectBtn) {
+        connectBtn.disabled = ['choosing', 'loading', 'verified', 'loadError'].includes(hubState.connectionState);
+        connectBtn.textContent = hubState.connectionState === 'verified'
+          ? 'Hub conectado ✓'
+          : (hubState.connectionState === 'loading' ? 'Cargando programa…' : 'Conectar hub por cable');
+      }
+      if (retryBtn) retryBtn.classList.toggle('hidden', hubState.connectionState !== 'loadError');
+      if (disconnectBtn) disconnectBtn.classList.toggle('hidden', !hubState.port);
+      hubUpdateSourceIndicator();
+    }
+
+    function hubPercentForRpm(rpm) {
+      // 100 % = 720°/s = 120 RPM; por tanto 50 % = 360°/s ≈ 60 RPM.
+      return Math.max(0, Math.min(100, rpm / 1.2));
+    }
+
+    function hubWriteRaw(data) {
+      if (!hubState.writer) return Promise.reject(new Error('El puerto serie no está abierto.'));
+      const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+      hubState.writeChain = hubState.writeChain.catch(() => {}).then(async () => {
+        for (let offset = 0; offset < bytes.length; offset += 192) {
+          await hubState.writer.write(bytes.slice(offset, offset + 192));
+          if (bytes.length > 192) await hubDelay(4);
+        }
+      });
+      return hubState.writeChain;
+    }
+
+    function hubSendCommand(command) {
+      return hubWriteRaw(command + '\r\n').catch(error => {
+        hubSetError('No se pudo enviar la orden al hub: ' + (error && error.message ? error.message : error));
+        hubUpdateConnectionUI();
+      });
+    }
+
+    function hubStartPolling() {
+      if (hubState.pollTimer) clearInterval(hubState.pollTimer);
+      hubState.pollTimer = setInterval(() => {
+        hubCheckConfirmationTimeout();
+        hubUpdateSourceIndicator();
+        if (hubState.verified && hubState.writer) {
+          hubSendCommand(`_tel('${hubState.motorPort}')`);
+        }
+      }, 300);
+    }
+
+    function hubStopPolling() {
+      if (hubState.pollTimer) clearInterval(hubState.pollTimer);
+      hubState.pollTimer = null;
+      if (hubState.speedSendTimer) clearTimeout(hubState.speedSendTimer);
+      hubState.speedSendTimer = null;
+    }
+
+    async function hubLoadProgram() {
+      if (!hubState.writer) return;
+      hubState.verified = false;
+      hubState.firmware = null;
+      hubState.loading = true;
+      hubState.connectionState = 'loading';
+      hubState.motorCommanded = false;
+      hubState.realRideActive = false;
+      hubState.motorConfirmed = false;
+      hubState.confirmationPending = false;
+      hubState.confirmationFailed = false;
+      hubSetError(null);
+      hubSetStatus('Cable abierto. Cargando el programa de control en el hub; todavía no se marca como conectado hasta que el hub responda.');
+      hubUpdateConnectionUI();
+
+      if (hubState.loadTimer) clearTimeout(hubState.loadTimer);
+      hubState.loadTimer = setTimeout(() => {
+        if (hubState.loading && !hubState.verified) {
+          hubState.loading = false;
+          hubState.connectionState = 'loadError';
+          hubSetError('El hub no respondió al programa de control en 6 segundos (no llegó READY). Revisa que esté prendido, que la app de SPIKE esté cerrada y que el cable sea de datos; luego pulsa “Reintentar carga del programa”. La escena sigue como simulador.');
+          hubSetStatus('El cable está abierto, pero el programa no quedó verificado. No se enviarán órdenes al motor.');
+          hubUpdateConnectionUI();
+        }
+      }, 6000);
+
+      try {
+        await hubWriteRaw('\x03\x03'); // interrumpir cualquier programa en curso
+        await hubDelay(350);
+        await hubWriteRaw('\x05'); // Ctrl-E: modo paste del REPL
+        await hubDelay(100);
+        await hubWriteRaw(HUB_PROGRAM + '\n');
+        await hubDelay(100);
+        await hubWriteRaw('\x04'); // Ctrl-D: ejecutar lo pegado
+      } catch (error) {
+        if (hubState.loadTimer) clearTimeout(hubState.loadTimer);
+        hubState.loading = false;
+        hubState.connectionState = 'loadError';
+        hubSetError('No se pudo cargar el programa en el hub: ' + (error && error.message ? error.message : error) + '. Cierra la app de SPIKE y pulsa “Reintentar carga del programa”.');
+        hubSetStatus('La carga del programa falló. La escena sigue como simulador.');
+        hubUpdateConnectionUI();
+      }
+    }
+
+    function retryHubProgram() {
+      if (hubState.port && hubState.writer) hubLoadProgram();
+      else connectHub();
+    }
+
+    async function connectHub() {
+      if (['choosing', 'loading', 'verified'].includes(hubState.connectionState)) return;
+      if (!('serial' in navigator) || !navigator.serial || !navigator.serial.requestPort) {
+        hubState.connectionState = 'blocked';
+        hubSetError('⚠️ El navegador bloqueó el acceso al USB en esta vista. Ábrela en Chrome o Edge en la computadora del hub para controlar las sillas reales; aquí sigue como simulador.');
+        hubSetStatus('Web Serial no está disponible en esta vista. La escena sigue como simulador.');
+        hubUpdateConnectionUI();
+        return;
+      }
+
+      try {
+        hubState.connectionState = 'choosing';
+        hubState.disconnecting = false;
+        hubSetError(null);
+        hubSetStatus('Elige el hub SPIKE en la ventanita del navegador…');
+        hubUpdateConnectionUI();
+
+        const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x0694 }] });
+        hubState.port = port;
+        await port.open({ baudRate: 115200 });
+        hubState.writer = port.writable.getWriter();
+        hubState.sessionId += 1;
+        hubStartReadLoop(hubState.sessionId);
+        await hubLoadProgram();
+      } catch (error) {
+        const name = error && error.name ? error.name : '';
+        const detail = error && error.message ? error.message : String(error);
+        if (name === 'SecurityError' || name === 'NotAllowedError') {
+          hubState.connectionState = 'blocked';
+          hubSetError('⚠️ El navegador bloqueó el acceso al USB en esta vista. Ábrela en Chrome o Edge en la computadora del hub para controlar las sillas reales; aquí sigue como simulador.');
+          hubSetStatus('El acceso al USB fue bloqueado. La escena sigue como simulador.');
+        } else if (name === 'NotFoundError') {
+          hubState.connectionState = 'disconnected';
+          hubSetError('No se eligió ningún hub. Revisa que esté prendido y conectado por cable, cierra la app de SPIKE y vuelve a intentar.');
+          hubSetStatus('Hub sin conectar. La escena funciona como simulador.');
+        } else {
+          hubState.connectionState = 'error';
+          hubSetError('No se pudo abrir el cable del hub. Cierra la app de SPIKE (solo un programa puede usar el cable) y vuelve a intentar. Detalle: ' + detail);
+          hubSetStatus('No se pudo conectar el hub. La escena sigue como simulador.');
+        }
+        hubState.disconnecting = true;
+        hubState.sessionId += 1;
+        await hubCleanupPort(true);
+        hubState.disconnecting = false;
+        hubUpdateConnectionUI();
+      }
+    }
+
+    async function hubCleanupPort(closePort = true) {
+      hubStopPolling();
+      if (hubState.loadTimer) clearTimeout(hubState.loadTimer);
+      hubState.loadTimer = null;
+      const reader = hubState.reader;
+      const writer = hubState.writer;
+      const port = hubState.port;
+      hubState.reader = null;
+      hubState.writer = null;
+      hubState.port = null;
+      hubState.verified = false;
+      hubState.firmware = null;
+      hubState.loading = false;
+      hubState.motorCommanded = false;
+      hubState.realRideActive = false;
+      hubState.motorConfirmed = false;
+      hubState.confirmationPending = false;
+      hubState.confirmationFailed = false;
+      hubState.lastTelemetryAt = 0;
+      hubState.smoothedRpm = 0;
+      if (reader) {
+        try { await reader.cancel(); } catch (_) {}
+        try { reader.releaseLock(); } catch (_) {}
+      }
+      if (writer) {
+        try { await writer.close(); } catch (_) {}
+        try { writer.releaseLock(); } catch (_) {}
+      }
+      if (closePort && port) {
+        try { await port.close(); } catch (_) {}
+      }
+    }
+
+    async function disconnectHub() {
+      if (!hubState.port) return;
+      hubState.disconnecting = true;
+      hubState.sessionId += 1;
+      if (hubState.verified && hubState.writer && hubState.motorCommanded) {
+        try { await hubSendCommand('_stop()'); } catch (_) {}
+      }
+      await hubCleanupPort(true);
+      hubState.connectionState = 'disconnected';
+      hubState.disconnecting = false;
+      hubSetError(null);
+      hubSetStatus('Hub desconectado. La escena funciona como simulador.');
+      hubUpdateConnectionUI();
+    }
+
+    function hubHandleUnexpectedDisconnect(message) {
+      if (hubState.disconnecting) return;
+      hubState.disconnecting = true;
+      hubState.sessionId += 1;
+      hubCleanupPort(true).then(() => {
+        hubState.connectionState = 'error';
+        hubState.disconnecting = false;
+        hubSetError(message || 'Se perdió la conexión con el hub. La escena sigue como simulador.');
+        hubSetStatus('Hub desconectado. La escena funciona como simulador.');
+        hubUpdateConnectionUI();
+      });
+    }
+
+    async function hubStartReadLoop(sessionId) {
+      const decoder = new TextDecoder();
+      let buffer = '';
+      try {
+        hubState.reader = hubState.port.readable.getReader();
+        while (sessionId === hubState.sessionId) {
+          const { value, done } = await hubState.reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let newlineIndex;
+          while ((newlineIndex = buffer.indexOf('\n')) >= 0) {
+            const line = buffer.slice(0, newlineIndex).replace(/\r$/, '');
+            buffer = buffer.slice(newlineIndex + 1);
+            hubHandleLine(line);
+          }
+        }
+        if (sessionId === hubState.sessionId && !hubState.disconnecting) {
+          hubHandleUnexpectedDisconnect('Se cerró la conexión serie con el hub. La escena sigue como simulador.');
+        }
+      } catch (error) {
+        if (sessionId === hubState.sessionId && !hubState.disconnecting) {
+          hubHandleUnexpectedDisconnect('Se perdió la conexión con el hub: ' + (error && error.message ? error.message : error) + '. La escena sigue como simulador.');
+        }
+      }
+    }
+
+    function hubConfirmMotor() {
+      if (hubState.motorConfirmed) return;
+      hubState.motorConfirmed = true;
+      hubState.confirmationPending = false;
+      hubState.confirmationFailed = false;
+      hubSetError(null);
+      hubSetStatus(`Motor real confirmado por el sensor en el puerto ${hubState.motorPort}. Los datos de física salen del motor de verdad.`);
+      if (state.ridePhase === 'riding') {
+        setRideStatus('¡Girando! Motor real confirmado por el sensor; los personajes van en las sillas.', 'Girando');
+      }
+      hubUpdateConnectionUI();
+    }
+
+    function hubFailMotorConfirmation(message) {
+      hubState.confirmationPending = false;
+      hubState.confirmationFailed = true;
+      hubState.motorConfirmed = false;
+      hubSetError(message);
+      hubSetStatus('El motor real no respondió. La escena sigue girando como simulación.');
+      if (state.ridePhase === 'riding') {
+        setRideStatus('El motor real no respondió; la escena sigue como simulación. Revisa puerto, cable, batería y que la app de SPIKE esté cerrada.', 'Girando (simulación)');
+      }
+      hubUpdateConnectionUI();
+    }
+
+    function hubCheckConfirmationTimeout() {
+      if (!hubState.confirmationPending || hubState.motorConfirmed) return;
+      if (performance.now() - hubState.confirmationStartedAt >= 4000) {
+        hubFailMotorConfirmation('El motor no respondió en 4 segundos: no llegó telemetría con velocidad mayor a 5°/s. Revisa que el motor esté en el puerto elegido, el cable, la batería y que la app de SPIKE esté cerrada. Los datos quedan como simulación.');
+      }
+    }
+
+    function hubHandleLine(rawLine) {
+      const line = String(rawLine || '').trim();
+      if (!line || line === '>>>' || line === '...' || line.startsWith('===') ||
+          /^_(start|stop|tel)\(/.test(line)) return;
+
+      hubState.lastLine = line.slice(0, 180);
+
+      const readyMatch = line.match(/\bREADY\s+(new|old)\b/);
+      if (readyMatch) {
+        hubState.firmware = readyMatch[1];
+        hubState.verified = true;
+        hubState.loading = false;
+        hubState.connectionState = 'verified';
+        if (hubState.loadTimer) clearTimeout(hubState.loadTimer);
+        hubSetError(null);
+        hubSetStatus(`Hub conectado y programa verificado (${hubState.firmware === 'new' ? 'SPIKE 3' : 'SPIKE 2'}). INICIAR también prenderá el motor real.`);
+        hubStartPolling();
+        hubUpdateConnectionUI();
+        if (state.ridePhase === 'riding' && !state.paused) hubStartMotor();
+        else if (state.ridePhase === 'stopping') hubStopMotor(true);
+        return;
+      }
+
+      const telMatch = line.match(/\bTEL\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/);
+      if (telMatch) {
+        const speedDeg = parseFloat(telMatch[1]);
+        const positionDeg = parseFloat(telMatch[2]);
+        const previousPosition = hubState.lastPositionDeg;
+        const previousTelemetryAt = hubState.lastTelemetryAt;
+        const now = performance.now();
+
+        hubState.lastSpeedDeg = speedDeg;
+        hubState.lastPositionDeg = positionDeg;
+        hubState.lastTelemetryAt = now;
+        const rawRpm = Math.abs(speedDeg) / 6;
+        hubState.smoothedRpm += (rawRpm - hubState.smoothedRpm) * 0.45;
+        hubState.lastTelemetryText = `${speedDeg.toFixed(1)}°/s · ${rawRpm.toFixed(1)} RPM · pos ${positionDeg.toFixed(0)}°`;
+
+        if (state.measure.active && hubState.verified && hubState.realRideActive &&
+            hubState.motorConfirmed && previousPosition !== null &&
+            previousTelemetryAt > 0 && (now - previousTelemetryAt) <= 700) {
+          const deltaDeg = positionDeg - previousPosition;
+          if (Math.abs(deltaDeg) < 720) {
+            state.measure.totalAngle += Math.abs(deltaDeg) * Math.PI / 180;
+          }
+        }
+
+        if (hubState.motorCommanded && state.ridePhase === 'riding' && Math.abs(speedDeg) > 5) {
+          hubConfirmMotor();
+        }
+        hubUpdateSourceIndicator();
+        return;
+      }
+
+      if (line.includes('STARTOK')) {
+        hubSetStatus(`Orden enviada al motor del puerto ${hubState.motorPort}. Esperando confirmación del sensor…`);
+      } else if (line.includes('STARTERR')) {
+        hubFailMotorConfirmation('El hub reportó un error al arrancar el motor: ' + line + '. Revisa que haya un motor en el puerto elegido. Los datos quedan como simulación.');
+      } else if (line.includes('TELERR')) {
+        hubState.lastTelemetryText = 'error de telemetría';
+        if (hubState.confirmationPending) {
+          hubFailMotorConfirmation('El hub reportó un error de telemetría: ' + line + '. Revisa el motor y el puerto elegido. Los datos quedan como simulación.');
+        } else {
+          hubSetError('Error de telemetría del hub: ' + line);
+        }
+      } else if (line.includes('STOPERR')) {
+        hubSetError('El hub reportó un error al detener el motor: ' + line);
+      }
+      hubUpdateSourceIndicator();
+    }
+
+    function hubStartMotor() {
+      if (!hubState.verified || !hubState.writer || state.desiredRpm <= 0 || state.paused) return false;
+      const percent = hubPercentForRpm(state.desiredRpm);
+      hubState.targetPercent = percent;
+      hubState.motorCommanded = true;
+      hubState.realRideActive = true;
+      hubState.motorConfirmed = false;
+      hubState.confirmationPending = true;
+      hubState.confirmationFailed = false;
+      hubState.confirmationStartedAt = performance.now();
+      hubState.lastSpeedSentAt = performance.now();
+      hubState.smoothedRpm = hubTelemetryFresh() ? Math.abs(hubState.lastSpeedDeg) / 6 : 0;
+      hubSetError(null);
+      hubSetStatus(`Orden enviada al motor del puerto ${hubState.motorPort} (${percent.toFixed(1)} %). Esperando confirmación del sensor…`);
+      if (state.ridePhase === 'riding') {
+        setRideStatus('Personajes sentados. Esperando confirmación del motor real…', 'Esperando motor');
+      }
+      hubSendCommand(`_start('${hubState.motorPort}', ${percent.toFixed(2)})`);
+      hubUpdateConnectionUI();
+      return true;
+    }
+
+    function hubSendSpeedForDesiredRpm() {
+      if (!hubState.verified || !hubState.writer || state.ridePhase !== 'riding' ||
+          state.desiredRpm <= 0 || state.paused) return;
+      if (!hubState.motorCommanded || !hubState.realRideActive) {
+        hubStartMotor();
+        return;
+      }
+      const send = () => {
+        hubState.speedSendTimer = null;
+        if (!hubState.verified || state.ridePhase !== 'riding' || state.desiredRpm <= 0) return;
+        const percent = hubPercentForRpm(state.desiredRpm);
+        hubState.targetPercent = percent;
+        hubState.lastSpeedSentAt = performance.now();
+        if (!hubState.motorConfirmed) {
+          hubState.confirmationPending = true;
+          hubState.confirmationFailed = false;
+          hubState.confirmationStartedAt = performance.now();
+          hubSetError(null);
+          hubSetStatus(`Velocidad enviada al motor del puerto ${hubState.motorPort} (${percent.toFixed(1)} %). Esperando confirmación del sensor…`);
+        }
+        hubSendCommand(`_start('${hubState.motorPort}', ${percent.toFixed(2)})`);
+        hubUpdateDiagnostics();
+      };
+      const elapsed = performance.now() - hubState.lastSpeedSentAt;
+      if (elapsed < 180) {
+        if (hubState.speedSendTimer) clearTimeout(hubState.speedSendTimer);
+        hubState.speedSendTimer = setTimeout(send, 180 - elapsed);
+      } else {
+        send();
+      }
+    }
+
+    function hubStopMotor(keepRealDataThroughBraking = false) {
+      if (hubState.speedSendTimer) clearTimeout(hubState.speedSendTimer);
+      hubState.speedSendTimer = null;
+      const shouldSendStop = hubState.verified && hubState.writer &&
+        (hubState.motorCommanded || hubState.realRideActive || hubState.confirmationPending);
+      hubState.motorCommanded = false;
+      hubState.confirmationPending = false;
+      if (!keepRealDataThroughBraking) {
+        hubState.realRideActive = false;
+        hubState.motorConfirmed = false;
+      }
+      if (shouldSendStop) {
+        hubSendCommand('_stop()');
+        hubSetStatus('Orden de detener enviada al motor real.');
+      }
+      hubUpdateConnectionUI();
+    }
+
+    function hubOnRideStarted() {
+      if (hubState.verified) {
+        hubStartMotor();
+      } else if (hubState.port) {
+        hubSetStatus('La escena gira como simulación porque el programa del hub todavía no está verificado.');
+        hubUpdateConnectionUI();
+      } else {
+        hubUpdateSourceIndicator();
+      }
+    }
+
+    function hubEffectiveRpmForPhysics() {
+      if (state.ridePhase === 'riding') {
+        if (hubState.verified && hubState.motorCommanded && hubState.realRideActive &&
+            !hubState.confirmationFailed &&
+            (hubState.confirmationPending || hubTelemetryFresh())) {
+          return hubState.smoothedRpm;
+        }
+        return state.desiredRpm;
+      }
+      if (state.ridePhase === 'stopping' && hubState.verified && hubState.realRideActive &&
+          hubState.motorConfirmed && hubTelemetryFresh()) {
+        return hubState.smoothedRpm;
+      }
+      return 0;
+    }
+
+    function setHubMotorPort(value) {
+      const nextPort = String(value || 'A').toUpperCase();
+      if (!/^[A-F]$/.test(nextPort) || nextPort === hubState.motorPort) return;
+      const wasRidingWithMotor = state.ridePhase === 'riding' && hubState.verified && hubState.motorCommanded;
+      if (wasRidingWithMotor) hubStopMotor(false);
+      hubState.motorPort = nextPort;
+      hubState.lastTelemetryAt = 0;
+      hubState.lastPositionDeg = null;
+      hubState.lastSpeedDeg = 0;
+      hubState.smoothedRpm = 0;
+      hubState.motorConfirmed = false;
+      hubState.confirmationFailed = false;
+      hubSetStatus(`Puerto del motor cambiado a ${nextPort}.`);
+      hubUpdateConnectionUI();
+      if (wasRidingWithMotor) {
+        setTimeout(() => {
+          if (state.ridePhase === 'riding' && !state.paused) hubStartMotor();
+        }, 250);
+      }
+    }
+
+    if ('serial' in navigator && navigator.serial && navigator.serial.addEventListener) {
+      navigator.serial.addEventListener('disconnect', event => {
+        if (event.target === hubState.port) {
+          hubHandleUnexpectedDisconnect('El hub se desconectó del cable USB. La escena sigue como simulador.');
+        }
+      });
+    }
+    window.addEventListener('beforeunload', () => {
+      if (hubState.verified && hubState.writer && hubState.motorCommanded) {
+        hubSendCommand('_stop()');
+      }
+    });
+    if (!('serial' in navigator) || !navigator.serial) {
+      hubState.connectionState = 'blocked';
+      hubSetError('⚠️ El navegador bloqueó el acceso al USB en esta vista. Ábrela en Chrome o Edge en la computadora del hub para controlar las sillas reales; aquí sigue como simulador.');
+      hubSetStatus('Web Serial no está disponible en esta vista. La escena funciona como simulador.');
+    }
+    hubUpdateConnectionUI();
 
     // =========================================================================
     // 2. INICIALIZACIÓN DE THREE.JS, ESCENA, LUCES Y CÁMARA
@@ -2227,6 +2939,13 @@
         state.ridePhaseElapsed = 0;
         setRideStatus(status, badge);
         updateRideButtons();
+        if (phase === 'riding') {
+            hubOnRideStarted();
+        } else if (['dismounting', 'returning', 'idle'].includes(phase)) {
+            hubState.realRideActive = false;
+            hubState.motorConfirmed = false;
+            hubUpdateSourceIndicator();
+        }
     }
 
     function setDesiredRpm(value, updateSlider = true) {
@@ -2235,6 +2954,7 @@
         if (updateSlider) document.getElementById('slider-rpm').value = value;
         const rads = (value * 2 * Math.PI) / 60;
         document.getElementById('val-rpm').textContent = `${value.toFixed(1)} RPM (${rads.toFixed(2)} rad/s)`;
+        if (value > 0 && state.ridePhase === 'riding') hubSendSpeedForDesiredRpm();
     }
 
     function cancelLapMeasurement() {
@@ -2268,6 +2988,9 @@
 
     function stopRide() {
         const p = state.ridePhase;
+        if (hubState.motorCommanded || hubState.confirmationPending) {
+            hubStopMotor(['riding', 'seatedStopped'].includes(p));
+        }
         if (['idle', 'stopping', 'dismounting', 'returning'].includes(p)) return;
         cancelLapMeasurement();
         setDesiredRpm(0);
@@ -2595,7 +3318,8 @@
         document.getElementById('measure-T').textContent = T.toFixed(2) + ' s';
         document.getElementById('measure-v').textContent = v.toFixed(2) + ' m/s';
         document.getElementById('measure-a').textContent = a.toFixed(2) + ' m/s²';
-        document.getElementById('measure-status').textContent = '¡Listo! 3 vueltas en ' + m.elapsed.toFixed(2) + ' s (radio ' + r.toFixed(2) + ' m, asiento #' + (state.selectedSeat + 1) + ').';
+        const measureSource = hubUsingRealData() ? 'datos reales del sensor' : 'simulación';
+        document.getElementById('measure-status').textContent = '¡Listo! 3 vueltas en ' + m.elapsed.toFixed(2) + ' s (' + measureSource + ', radio ' + r.toFixed(2) + ' m, asiento #' + (state.selectedSeat + 1) + ').';
         document.getElementById('btn-measure').textContent = '▶ Medir 3 vueltas';
     }
 
@@ -3090,6 +3814,8 @@
       state.paused = !state.paused;
       document.getElementById('pause-icon').textContent = state.paused ? '▶' : '⏸';
       document.getElementById('pause-text').textContent = state.paused ? 'Reanudar' : 'Pausar';
+      if (state.paused) hubStopMotor(false);
+      else if (state.ridePhase === 'riding') hubStartMotor();
     }
 
     function togglePanels() {
@@ -3192,7 +3918,7 @@
       // 1. Aceleración/frenado suave del motor. La velocidad deseada solo se
       // aplica cuando los personajes ya están sentados y la fase es de giro;
       // caminando/subiendo/bajando/regresando la corona permanece parada.
-      const effectiveRpm = state.ridePhase === 'riding' ? state.desiredRpm : 0;
+      const effectiveRpm = hubEffectiveRpmForPhysics();
       const targetOmega = (effectiveRpm * 2 * Math.PI) / 60;
       const motorResponse = 1.6; // inercia rotacional del motor
       state.currentOmega += (targetOmega - state.currentOmega) * Math.min(1, motorResponse * dt);
@@ -3201,7 +3927,9 @@
       // Medición de 3 vueltas: acumular ángulo real y tiempo
       if (state.measure.active) {
         state.measure.elapsed += dt;
-        state.measure.totalAngle += state.currentOmega * dt;
+        if (!hubUsingRealData()) {
+          state.measure.totalAngle += state.currentOmega * dt;
+        }
         const laps = state.measure.totalAngle / (Math.PI * 2);
         const statusEl = document.getElementById('measure-status');
         if (statusEl) statusEl.textContent = 'Midiendo… vuelta ' + Math.min(3, laps).toFixed(2) + ' de 3 (' + state.measure.elapsed.toFixed(1) + ' s)';
@@ -3526,4 +4254,5 @@
   </script>
 </body>
 </html>
+
 
