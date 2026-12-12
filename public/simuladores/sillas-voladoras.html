@@ -214,6 +214,16 @@
             </select>
           </label>
         </div>
+        <div class="space-y-1.5">
+          <label class="text-[11px] font-semibold text-slate-100 block" for="hub-gear-ratio">Vueltas del motor por vuelta de las sillas</label>
+          <div class="grid grid-cols-[auto_1fr_auto] gap-2 items-center">
+            <button type="button" onclick="stepHubGearRatio(-0.1)" aria-label="Bajar la relación de engranes" class="w-10 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-base font-black text-amber-200 transition">−</button>
+            <input id="hub-gear-ratio" type="number" min="0.1" max="30" step="0.1" value="1" onchange="setHubGearRatio(this.value)" class="w-full bg-slate-800 border border-slate-700 text-center text-sm font-bold text-amber-200 rounded-lg px-2 py-2 focus:outline-none focus:border-amber-400">
+            <button type="button" onclick="stepHubGearRatio(0.1)" aria-label="Subir la relación de engranes" class="w-10 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-base font-black text-amber-200 transition">+</button>
+          </div>
+          <p class="text-[11px] leading-snug font-semibold text-slate-100">Si las sillas reales van más lentas que la escena, sube este número; si van más rápidas, bájalo, hasta que vayan iguales.</p>
+          <p id="hub-gear-warning" class="hidden text-[11px] leading-snug font-bold text-amber-100 bg-amber-950/90 border border-amber-400/60 rounded-xl px-3 py-2"></p>
+        </div>
         <div class="grid grid-cols-2 gap-2">
           <button id="btn-hub-retry" onclick="retryHubProgram()" class="hidden py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black transition shadow">Reintentar carga del programa</button>
           <button id="btn-hub-disconnect" onclick="disconnectHub()" class="hidden py-2 rounded-xl bg-slate-800 hover:bg-rose-500/25 hover:text-rose-200 border border-slate-700 text-xs font-bold transition">Desconectar hub</button>
@@ -704,6 +714,19 @@ def _tel(p=None):
 print('READY', _FW)
 `;
 
+    // Relación de engranes: vueltas del eje del motor por cada vuelta de la
+    // corona de las sillas. La estructura real tiene reducción, así que la
+    // corona gira más lenta que el eje; este número lo compensa y se guarda
+    // en el navegador para no perderlo al recargar.
+    const HUB_GEAR_RATIO_KEY = 'campusleaf-sillas-relacion-engranes';
+    function hubLoadGearRatio() {
+      try {
+        const saved = parseFloat(localStorage.getItem(HUB_GEAR_RATIO_KEY));
+        if (isFinite(saved) && saved >= 0.1 && saved <= 30) return Math.round(saved * 10) / 10;
+      } catch (_) {}
+      return 1;
+    }
+
     const hubState = {
       port: null,
       reader: null,
@@ -723,6 +746,8 @@ print('READY', _FW)
       confirmationFailed: false,
       confirmationStartedAt: 0,
       targetPercent: 0,
+      gearRatio: hubLoadGearRatio(),
+      boostTimer: null,
       lastLine: '—',
       lastTelemetryText: '—',
       lastTelemetryAt: 0,
@@ -761,9 +786,14 @@ print('READY', _FW)
     }
 
     function hubUsingRealData() {
-      return hubState.verified && hubState.realRideActive && hubState.motorConfirmed &&
-        !hubState.confirmationFailed && hubTelemetryFresh() &&
-        ['riding', 'stopping'].includes(state.ridePhase);
+      // Datos reales si la telemetría está fresca y el motor está confirmado
+      // o de plano se le ve girando en el sensor. Así, si la confirmación de
+      // 4 s falló mientras el motor zumbaba pero después sí arrancó, el
+      // indicador y la escena pasan solos a datos reales sin quedarse
+      // trabados en simulación.
+      return hubState.verified && hubState.realRideActive && hubTelemetryFresh() &&
+        ['riding', 'stopping'].includes(state.ridePhase) &&
+        (hubState.motorConfirmed || Math.abs(hubState.lastSpeedDeg) > 5);
     }
 
     function hubUpdateDiagnostics() {
@@ -779,11 +809,12 @@ print('READY', _FW)
       if (lineEl) lineEl.textContent = hubState.lastLine || '—';
       if (telEl) telEl.textContent = hubState.lastTelemetryText || '—';
       if (motorEl) {
-        const measuredRpm = Math.abs(hubState.lastSpeedDeg) / 6;
+        const shaftRpm = Math.abs(hubState.lastSpeedDeg) / 6;
+        const crownRpm = shaftRpm / hubState.gearRatio;
         const order = hubState.motorCommanded
           ? `orden ${hubState.targetPercent.toFixed(1)} %`
           : 'sin orden';
-        motorEl.textContent = `puerto ${hubState.motorPort} · ${order} · medido ${hubState.lastSpeedDeg.toFixed(1)}°/s (${measuredRpm.toFixed(1)} RPM)`;
+        motorEl.textContent = `puerto ${hubState.motorPort} · ${order} · eje ${hubState.lastSpeedDeg.toFixed(1)}°/s (${shaftRpm.toFixed(1)} RPM) · sillas ${crownRpm.toFixed(1)} RPM`;
       }
     }
 
@@ -834,9 +865,49 @@ print('READY', _FW)
       hubUpdateSourceIndicator();
     }
 
-    function hubPercentForRpm(rpm) {
-      // 100 % = 720°/s = 120 RPM; por tanto 50 % = 360°/s ≈ 60 RPM.
-      return Math.max(0, Math.min(100, rpm / 1.2));
+    function hubPercentForRpm(crownRpm) {
+      // 100 % = 720°/s = 120 RPM del eje; por tanto 50 % = 360°/s ≈ 60 RPM
+      // del eje. La corona gira "gearRatio" veces más lenta que el eje, así
+      // que para lograr crownRpm en las sillas el eje debe girar
+      // crownRpm * gearRatio. Tope: 100 %.
+      return Math.max(0, Math.min(100, crownRpm * hubState.gearRatio / 1.2));
+    }
+
+    function hubUpdateGearWarning() {
+      const warn = hubEl('hub-gear-warning');
+      if (!warn) return;
+      const needed = state.desiredRpm * hubState.gearRatio / 1.2;
+      if (state.desiredRpm > 0 && needed > 100) {
+        const maxCrownRpm = 120 / hubState.gearRatio;
+        warn.textContent = `⚠️ Con esta relación, ${state.desiredRpm.toFixed(1)} RPM en la escena pedirían ${needed.toFixed(0)} % al motor y el tope es 100 %. Las sillas reales llegarán máximo a unas ${maxCrownRpm.toFixed(1)} RPM: baja la velocidad de la escena o baja la relación.`;
+        warn.classList.remove('hidden');
+      } else {
+        warn.textContent = '';
+        warn.classList.add('hidden');
+      }
+    }
+
+    function hubSyncGearRatioUI() {
+      const input = hubEl('hub-gear-ratio');
+      if (input) input.value = hubState.gearRatio.toFixed(1);
+      hubUpdateGearWarning();
+    }
+
+    function setHubGearRatio(value) {
+      let ratio = parseFloat(value);
+      if (!isFinite(ratio)) ratio = hubState.gearRatio;
+      ratio = Math.max(0.1, Math.min(30, Math.round(ratio * 10) / 10));
+      hubState.gearRatio = ratio;
+      try { localStorage.setItem(HUB_GEAR_RATIO_KEY, String(ratio)); } catch (_) {}
+      hubSyncGearRatioUI();
+      // Si el motor ya está girando, reenviar la velocidad con la nueva
+      // relación para que el ajuste se note de inmediato al cuadrar.
+      if (state.ridePhase === 'riding' && hubState.motorCommanded) hubSendSpeedForDesiredRpm();
+      hubUpdateDiagnostics();
+    }
+
+    function stepHubGearRatio(delta) {
+      setHubGearRatio(hubState.gearRatio + delta);
     }
 
     function hubWriteRaw(data) {
@@ -878,6 +949,8 @@ print('READY', _FW)
 
     async function hubLoadProgram() {
       if (!hubState.writer) return;
+      if (hubState.boostTimer) clearTimeout(hubState.boostTimer);
+      hubState.boostTimer = null;
       hubState.verified = false;
       hubState.firmware = null;
       hubState.loading = true;
@@ -975,6 +1048,8 @@ print('READY', _FW)
 
     async function hubCleanupPort(closePort = true) {
       hubStopPolling();
+      if (hubState.boostTimer) clearTimeout(hubState.boostTimer);
+      hubState.boostTimer = null;
       if (hubState.loadTimer) clearTimeout(hubState.loadTimer);
       hubState.loadTimer = null;
       const reader = hubState.reader;
@@ -1078,9 +1153,9 @@ print('READY', _FW)
       hubState.confirmationFailed = true;
       hubState.motorConfirmed = false;
       hubSetError(message);
-      hubSetStatus('El motor real no respondió. La escena sigue girando como simulación.');
+      hubSetStatus('El motor real no respondió todavía. La escena sigue como simulación; si el motor arranca después, pasará sola a datos reales.');
       if (state.ridePhase === 'riding') {
-        setRideStatus('El motor real no respondió; la escena sigue como simulación. Revisa puerto, cable, batería y que la app de SPIKE esté cerrada.', 'Girando (simulación)');
+        setRideStatus('El motor real no respondió todavía; la escena sigue como simulación. Revisa puerto, cable, batería y que la app de SPIKE esté cerrada.', 'Girando (simulación)');
       }
       hubUpdateConnectionUI();
     }
@@ -1088,7 +1163,7 @@ print('READY', _FW)
     function hubCheckConfirmationTimeout() {
       if (!hubState.confirmationPending || hubState.motorConfirmed) return;
       if (performance.now() - hubState.confirmationStartedAt >= 4000) {
-        hubFailMotorConfirmation('El motor no respondió en 4 segundos: no llegó telemetría con velocidad mayor a 5°/s. Revisa que el motor esté en el puerto elegido, el cable, la batería y que la app de SPIKE esté cerrada. Los datos quedan como simulación.');
+        hubFailMotorConfirmation('El motor no respondió en 4 segundos: no llegó telemetría con velocidad mayor a 5°/s. Revisa que el motor esté en el puerto elegido, el cable, la batería y que la app de SPIKE esté cerrada. Mientras tanto los datos quedan como simulación; si el motor arranca después, se cambiarán solos a reales.');
       }
     }
 
@@ -1130,12 +1205,13 @@ print('READY', _FW)
         hubState.smoothedRpm += (rawRpm - hubState.smoothedRpm) * 0.45;
         hubState.lastTelemetryText = `${speedDeg.toFixed(1)}°/s · ${rawRpm.toFixed(1)} RPM · pos ${positionDeg.toFixed(0)}°`;
 
-        if (state.measure.active && hubState.verified && hubState.realRideActive &&
-            hubState.motorConfirmed && previousPosition !== null &&
+        if (state.measure.active && hubUsingRealData() &&
+            previousPosition !== null &&
             previousTelemetryAt > 0 && (now - previousTelemetryAt) <= 700) {
           const deltaDeg = positionDeg - previousPosition;
           if (Math.abs(deltaDeg) < 720) {
-            state.measure.totalAngle += Math.abs(deltaDeg) * Math.PI / 180;
+            // Vueltas de la corona: grados del eje entre la relación.
+            state.measure.totalAngle += Math.abs(deltaDeg) / hubState.gearRatio * Math.PI / 180;
           }
         }
 
@@ -1149,11 +1225,11 @@ print('READY', _FW)
       if (line.includes('STARTOK')) {
         hubSetStatus(`Orden enviada al motor del puerto ${hubState.motorPort}. Esperando confirmación del sensor…`);
       } else if (line.includes('STARTERR')) {
-        hubFailMotorConfirmation('El hub reportó un error al arrancar el motor: ' + line + '. Revisa que haya un motor en el puerto elegido. Los datos quedan como simulación.');
+        hubFailMotorConfirmation('El hub reportó un error al arrancar el motor: ' + line + '. Revisa que haya un motor en el puerto elegido. Mientras tanto los datos quedan como simulación; si el motor arranca después, se cambiarán solos a reales.');
       } else if (line.includes('TELERR')) {
         hubState.lastTelemetryText = 'error de telemetría';
         if (hubState.confirmationPending) {
-          hubFailMotorConfirmation('El hub reportó un error de telemetría: ' + line + '. Revisa el motor y el puerto elegido. Los datos quedan como simulación.');
+          hubFailMotorConfirmation('El hub reportó un error de telemetría: ' + line + '. Revisa el motor y el puerto elegido. Mientras tanto los datos quedan como simulación; si el motor arranca después, se cambiarán solos a reales.');
         } else {
           hubSetError('Error de telemetría del hub: ' + line);
         }
@@ -1166,6 +1242,10 @@ print('READY', _FW)
     function hubStartMotor() {
       if (!hubState.verified || !hubState.writer || state.desiredRpm <= 0 || state.paused) return false;
       const percent = hubPercentForRpm(state.desiredRpm);
+      // Empuje de arranque: a porcentaje bajo el motor zumba y no vence la
+      // fricción/carga de la estructura. Se arranca breve a mayor porcentaje
+      // y luego se asienta en el porcentaje ordenado.
+      const boostPercent = Math.min(100, Math.max(percent, 25));
       hubState.targetPercent = percent;
       hubState.motorCommanded = true;
       hubState.realRideActive = true;
@@ -1175,12 +1255,28 @@ print('READY', _FW)
       hubState.confirmationStartedAt = performance.now();
       hubState.lastSpeedSentAt = performance.now();
       hubState.smoothedRpm = hubTelemetryFresh() ? Math.abs(hubState.lastSpeedDeg) / 6 : 0;
+      if (hubState.boostTimer) clearTimeout(hubState.boostTimer);
+      hubState.boostTimer = null;
       hubSetError(null);
-      hubSetStatus(`Orden enviada al motor del puerto ${hubState.motorPort} (${percent.toFixed(1)} %). Esperando confirmación del sensor…`);
+      hubSetStatus(boostPercent > percent
+        ? `Empuje de arranque al motor del puerto ${hubState.motorPort} (${boostPercent.toFixed(0)} % por un momento, luego ${percent.toFixed(1)} %). Esperando confirmación del sensor…`
+        : `Orden enviada al motor del puerto ${hubState.motorPort} (${percent.toFixed(1)} %). Esperando confirmación del sensor…`);
       if (state.ridePhase === 'riding') {
         setRideStatus('Personajes sentados. Esperando confirmación del motor real…', 'Esperando motor');
       }
-      hubSendCommand(`_start('${hubState.motorPort}', ${percent.toFixed(2)})`);
+      hubSendCommand(`_start('${hubState.motorPort}', ${boostPercent.toFixed(2)})`);
+      if (boostPercent > percent) {
+        hubState.boostTimer = setTimeout(() => {
+          hubState.boostTimer = null;
+          if (!hubState.verified || !hubState.writer || !hubState.motorCommanded ||
+              state.ridePhase !== 'riding' || state.desiredRpm <= 0 || state.paused) return;
+          const settlePercent = hubPercentForRpm(state.desiredRpm);
+          hubState.targetPercent = settlePercent;
+          hubState.lastSpeedSentAt = performance.now();
+          hubSendCommand(`_start('${hubState.motorPort}', ${settlePercent.toFixed(2)})`);
+          hubUpdateDiagnostics();
+        }, 1500);
+      }
       hubUpdateConnectionUI();
       return true;
     }
@@ -1195,6 +1291,10 @@ print('READY', _FW)
       const send = () => {
         hubState.speedSendTimer = null;
         if (!hubState.verified || state.ridePhase !== 'riding' || state.desiredRpm <= 0) return;
+        // Un cambio de velocidad en vivo manda sobre el asentado del empuje
+        // de arranque, y no re-dispara empuje.
+        if (hubState.boostTimer) clearTimeout(hubState.boostTimer);
+        hubState.boostTimer = null;
         const percent = hubPercentForRpm(state.desiredRpm);
         hubState.targetPercent = percent;
         hubState.lastSpeedSentAt = performance.now();
@@ -1220,6 +1320,8 @@ print('READY', _FW)
     function hubStopMotor(keepRealDataThroughBraking = false) {
       if (hubState.speedSendTimer) clearTimeout(hubState.speedSendTimer);
       hubState.speedSendTimer = null;
+      if (hubState.boostTimer) clearTimeout(hubState.boostTimer);
+      hubState.boostTimer = null;
       const shouldSendStop = hubState.verified && hubState.writer &&
         (hubState.motorCommanded || hubState.realRideActive || hubState.confirmationPending);
       hubState.motorCommanded = false;
@@ -1247,17 +1349,18 @@ print('READY', _FW)
     }
 
     function hubEffectiveRpmForPhysics() {
+      // smoothedRpm es la velocidad del EJE; la escena y la física usan la
+      // velocidad de la CORONA (eje entre la relación de engranes).
+      const crownRpm = hubState.smoothedRpm / hubState.gearRatio;
       if (state.ridePhase === 'riding') {
         if (hubState.verified && hubState.motorCommanded && hubState.realRideActive &&
-            !hubState.confirmationFailed &&
-            (hubState.confirmationPending || hubTelemetryFresh())) {
-          return hubState.smoothedRpm;
+            (hubState.confirmationPending || hubUsingRealData())) {
+          return crownRpm;
         }
         return state.desiredRpm;
       }
-      if (state.ridePhase === 'stopping' && hubState.verified && hubState.realRideActive &&
-          hubState.motorConfirmed && hubTelemetryFresh()) {
-        return hubState.smoothedRpm;
+      if (state.ridePhase === 'stopping' && hubUsingRealData()) {
+        return crownRpm;
       }
       return 0;
     }
@@ -1301,6 +1404,7 @@ print('READY', _FW)
       hubSetStatus('Web Serial no está disponible en esta vista. La escena funciona como simulador.');
     }
     hubUpdateConnectionUI();
+    hubSyncGearRatioUI();
 
     // =========================================================================
     // 2. INICIALIZACIÓN DE THREE.JS, ESCENA, LUCES Y CÁMARA
@@ -2995,6 +3099,7 @@ print('READY', _FW)
         if (updateSlider) document.getElementById('slider-rpm').value = value;
         const rads = (value * 2 * Math.PI) / 60;
         document.getElementById('val-rpm').textContent = `${value.toFixed(1)} RPM (${rads.toFixed(2)} rad/s)`;
+        hubUpdateGearWarning();
         if (value > 0 && state.ridePhase === 'riding') hubSendSpeedForDesiredRpm();
     }
 
@@ -4295,6 +4400,7 @@ print('READY', _FW)
   </script>
 </body>
 </html>
+
 
 
 
