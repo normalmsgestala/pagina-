@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b141a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Videollamadas · Campus LEAF</title>
+<meta property="og:title" content="Videollamada con James Prescott Joule · Campus LEAF">
+<meta property="og:description" content="Llama a los científicos de El Parque. Hoy contesta Joule, el de la Montaña Rusa.">
+<meta property="og:image" content="joule.jpg">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="joule.jpg">
+<style>
+:root{--bg:#0b141a;--panel:#111b21;--line:#222d34;--txt:#e9edef;--sub:#8696a0;--verde:#00a884;--rojo:#f15c6d;--naranja:#f28c28}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:var(--txt);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;overflow:hidden}
+.app{position:relative;max-width:480px;height:100%;margin:0 auto;background:var(--bg);overflow:hidden}
+.pantalla{position:absolute;inset:0;display:flex;flex-direction:column;transition:transform .3s ease,opacity .3s}
+.oculta{transform:translateX(100%);opacity:0;pointer-events:none}
+/* ---------- Agenda ---------- */
+header{padding:calc(14px + env(safe-area-inset-top)) 16px 10px;background:var(--panel)}
+header h1{font-size:22px;font-weight:700}
+header p{color:var(--sub);font-size:13px;margin-top:2px}
+.buscar{margin-top:10px;background:#202c33;border-radius:20px;padding:9px 14px;color:var(--sub);font-size:14px;border:0;width:100%;outline:none;color:var(--txt)}
+.lista{flex:1;overflow-y:auto}
+.letra{padding:12px 16px 4px;color:var(--verde);font-size:13px;font-weight:600}
+.contacto{display:flex;align-items:center;gap:14px;padding:10px 16px;cursor:pointer}
+.contacto:active{background:#1c272e}
+.contacto img,.avatar-ph{width:50px;height:50px;border-radius:50%;object-fit:cover;flex:none}
+.avatar-ph{display:grid;place-items:center;background:#33424b;color:#cfd8dc;font-weight:700;font-size:18px}
+.contacto .info{flex:1;min-width:0;border-bottom:1px solid var(--line);padding-bottom:10px}
+.contacto b{display:block;font-weight:600}
+.contacto small{color:var(--sub);font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.contacto .btnv{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:transparent;border:0;color:var(--verde)}
+.contacto.inactivo{opacity:.45}
+.enlinea{color:var(--verde)!important}
+.pie{padding:12px 16px calc(12px + env(safe-area-inset-bottom));color:var(--sub);font-size:12px;text-align:center;border-top:1px solid var(--line)}
+/* ---------- Ficha ---------- */
+.ficha{overflow-y:auto}
+.ficha .top{display:flex;align-items:center;gap:8px;padding:calc(12px + env(safe-area-inset-top)) 8px 8px}
+.atras{background:none;border:0;color:var(--txt);font-size:26px;width:44px;height:44px}
+.ficha .foto{width:140px;height:140px;border-radius:50%;object-fit:cover;display:block;margin:6px auto 12px}
+.ficha h2{text-align:center;font-size:24px}
+.ficha .rol{text-align:center;color:var(--sub);margin-top:4px}
+.acciones{display:flex;justify-content:center;gap:14px;margin:20px 0}
+.accion{background:#1f2c33;border:0;border-radius:14px;color:var(--verde);width:96px;padding:12px 0;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer}
+.bloque{background:var(--panel);margin:8px 12px;border-radius:12px;padding:14px 16px}
+.bloque h3{font-size:13px;color:var(--sub);font-weight:500;margin-bottom:6px}
+.bloque p{font-size:15px}
+/* ---------- Llamada ---------- */
+.llamada{background:#000}
+.escena{position:absolute;inset:0;overflow:hidden;background:#120d08}
+#vJoule{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:50% 40%}
+.respira{animation:respira 4.5s ease-in-out infinite}
+@keyframes respira{0%,100%{transform:scale(1.02) translateY(0)}50%{transform:scale(1.035) translateY(-4px)}}
+.vineta{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,transparent 55%,rgba(0,0,0,.55));}
+.velo{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .6s;pointer-events:none}
+.estado{position:absolute;top:0;left:0;right:0;padding:calc(14px + env(safe-area-inset-top)) 16px 30px;text-align:center;background:linear-gradient(#000a,transparent);z-index:3}
+.estado b{font-size:20px;display:block}
+.estado small{color:#d1d7db;font-size:13px}
+.cifrado{font-size:11px;color:#c5ccd0;margin-top:4px}
+#miCam{position:absolute;right:12px;top:calc(92px + env(safe-area-inset-top));width:96px;height:132px;border-radius:12px;object-fit:cover;transform:scaleX(-1);background:#222;border:1px solid #fff3;z-index:4;display:none}
+.subt{position:absolute;left:12px;right:12px;bottom:calc(214px + env(safe-area-inset-bottom));z-index:4;text-align:center}
+.subt span{display:inline;background:rgba(0,0,0,.62);padding:4px 8px;border-radius:6px;font-size:16px;line-height:1.7;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.oye{position:absolute;left:12px;right:12px;bottom:calc(186px + env(safe-area-inset-bottom));z-index:4;text-align:center;color:#9fe8d4;font-size:13px;min-height:18px}
+.chips{position:absolute;left:0;right:0;bottom:calc(112px + env(safe-area-inset-bottom));z-index:4;display:flex;gap:8px;overflow-x:auto;padding:0 12px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;background:rgba(32,44,51,.85);border:1px solid #ffffff22;color:#fff;border-radius:18px;padding:8px 13px;font-size:14px;cursor:pointer;backdrop-filter:blur(6px)}
+.chip.nar{border-color:var(--naranja);color:#ffd2a6}
+.controles{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:space-around;align-items:center;padding:14px 18px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#000c)}
+.ctl{width:58px;height:58px;border-radius:50%;border:0;background:#ffffff26;color:#fff;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(8px)}
+.ctl.on{background:#fff;color:#111}
+.ctl.colgar{background:var(--rojo)}
+.ctl.mic.escuchando{background:var(--verde);animation:pulso 1.2s infinite}
+@keyframes pulso{0%{box-shadow:0 0 0 0 #00a88499}100%{box-shadow:0 0 0 18px #00a88400}}
+.escribir{position:absolute;left:12px;right:12px;bottom:calc(112px + env(safe-area-inset-bottom));z-index:6;display:none;gap:8px}
+.escribir input{flex:1;border:0;border-radius:22px;padding:12px 16px;background:#202c33;color:#fff;font-size:16px;outline:none}
+.escribir button{border:0;border-radius:50%;width:46px;background:var(--verde);color:#fff}
+.conectando{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(#1b2a31,#0b141a);transition:opacity .5s}
+.conectando img{width:120px;height:120px;border-radius:50%;object-fit:cover;animation:pulso 1.6s infinite}
+.conectando b{font-size:22px}
+.conectando small{color:var(--sub)}
+.aviso{position:absolute;left:16px;right:16px;top:40%;z-index:9;background:#202c33;border-radius:14px;padding:18px;text-align:center;display:none}
+.aviso button{margin-top:14px;background:var(--verde);border:0;color:#fff;border-radius:20px;padding:10px 22px;font-size:15px}
+svg{width:24px;height:24px;fill:currentColor}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ================= AGENDA ================= -->
+<section class="pantalla" id="agenda">
+  <header>
+    <h1>Contactos</h1>
+    <p>Campus LEAF · El Parque · Videollamadas</p>
+    <input class="buscar" id="buscar" placeholder="Buscar científico…" autocomplete="off">
+  </header>
+  <div class="lista" id="lista"></div>
+  <div class="pie">Toca a un científico para llamarle. Necesita permiso de micrófono para platicar.</div>
+</section>
+
+<!-- ================= FICHA ================= -->
+<section class="pantalla ficha oculta" id="ficha">
+  <div class="top"><button class="atras" onclick="ir('agenda')">‹</button></div>
+  <img class="foto" id="fFoto" alt="">
+  <h2 id="fNombre"></h2>
+  <div class="rol" id="fRol"></div>
+  <div class="acciones">
+    <button class="accion" onclick="llamar()"><svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>Videollamada</button>
+    <button class="accion" onclick="llamar(true)"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8z"/></svg>Sin cámara</button>
+  </div>
+  <div class="bloque"><h3>Atracción</h3><p id="fAtr"></p></div>
+  <div class="bloque"><h3>Info.</h3><p id="fInfo"></p></div>
+  <div class="bloque"><h3>Frase</h3><p id="fFrase"></p></div>
+</section>
+
+<!-- ================= LLAMADA ================= -->
+<section class="pantalla llamada oculta" id="llamada">
+  <div class="escena">
+    <video id="vJoule" src="joule.mp4" poster="joule-poster.jpg" muted playsinline loop preload="auto" class="respira"></video>
+    <div class="vineta"></div>
+    <div class="velo" id="velo"></div>
+  </div>
+  <div class="estado"><b id="lNombre">James P. Joule</b><small id="lTiempo">00:00</small><div class="cifrado">🔒 Desde Salford, Inglaterra · 1850</div></div>
+  <video id="miCam" muted playsinline autoplay></video>
+  <div class="subt" id="subt"></div>
+  <div class="oye" id="oye"></div>
+  <div class="chips" id="chips"></div>
+  <div class="escribir" id="escribir"><input id="txt" placeholder="Escríbele a Joule…" enterkeyhint="send"><button onclick="enviarTexto()">➤</button></div>
+  <div class="controles">
+    <button class="ctl" id="bCam" onclick="toggleCam()" title="Cámara"><svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg></button>
+    <button class="ctl" id="bTec" onclick="toggleTeclado()" title="Escribir"><svg viewBox="0 0 24 24"><path d="M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/></svg></button>
+    <button class="ctl mic" id="bMic" onclick="toggleMic()" title="Hablar"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
+    <button class="ctl colgar" onclick="colgar()" title="Colgar"><svg viewBox="0 0 24 24" style="transform:rotate(135deg)"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8z"/></svg></button>
+  </div>
+  <div class="conectando" id="conectando"><img src="joule.jpg" alt=""><b>James Prescott Joule</b><small id="cTexto">Llamando…</small></div>
+  <div class="aviso" id="aviso"><div id="avisoTxt"></div><button onclick="this.parentNode.style.display='none'">Entendido</button></div>
+</section>
+
+</div>
+<script>
+/* =====================================================================
+   CONTACTOS DE LA AGENDA
+   Para agregar otro científico: copia el bloque de Joule, cambia los datos
+   y ponle activo:true cuando tenga su video y su "cerebro".
+   ===================================================================== */
+const CONTACTOS = [
+  {id:'joule', nombre:'James Prescott Joule', foto:'joule.jpg', activo:true,
+   estado:'En línea · Montaña Rusa',
+   atraccion:'La Montaña Rusa · cinemática y conservación de la energía',
+   info:'Físico inglés (Salford, 1818 – Sale, 1889). Midió el equivalente mecánico del calor con su rueda de paletas.',
+   frase:'“La energía no se pierde, solo se transforma.”'},
+  {id:'galileo', nombre:'Galileo Galilei', estado:'Próximamente', atraccion:'Por anunciar', activo:false},
+  {id:'huygens', nombre:'Christiaan Huygens', estado:'Próximamente · El Barco de Vaivén', atraccion:'El Barco de Vaivén · el péndulo', activo:false},
+  {id:'newton', nombre:'Isaac Newton', estado:'Próximamente · Carritos Chocones', atraccion:'Carritos Chocones · leyes de Newton', activo:false},
+];
+
+/* =====================================================================
+   CEREBRO DE JOULE (funciona sin internet y sin costo)
+   Cada tema tiene palabras clave y una o varias respuestas habladas.
+   ===================================================================== */
+const TEMAS = [
+ {id:'saludo', k:['hola','buenos dias','buenas tardes','buenas noches','que tal','saludos','buen dia','hey'],
+  r:['¡Buenas, mis jóvenes amigos! Aquí James Joule, desde mi estudio en Salford. ¿Qué atracción del parque les toca hoy?',
+     '¡Hola, querido colega! Qué gusto verlos otra vez por este cuadro tan curioso. ¿En qué les puedo ayudar?']},
+ {id:'quien', k:['quien eres','como te llamas','tu nombre','presentate','quien es usted','como se llama'],
+  r:['Soy James Prescott Joule, físico de Salford, Inglaterra. Dediqué mi vida a medir con precisión cómo el trabajo se convierte en calor. ¿Quieren que les cuente mi vida?']},
+ {id:'vida', k:['tu vida','su vida','tu historia','su historia','biografia','cuentanos de ti','cuentame de ti','hablame de ti','quien fuiste'],
+  r:['Con mucho gusto. Nací en mil ochocientos dieciocho en Salford, hijo de un cervecero. Fui un niño enfermizo y estudié en casa. Llevé la cervecería de mi familia, y de noche hacía experimentos. Así descubrí que el calor y el trabajo son la misma cosa: energía. ¿Les cuento de mi maestro Dalton o de mi rueda de paletas?']},
+ {id:'nacimiento', k:['donde naciste','cuando naciste','donde nacio','cuando nacio','nacimiento','salford','tu cumpleanos','infancia','nino','niñez','de chico'],
+  r:['Nací el veinticuatro de diciembre de mil ochocientos dieciocho, en Salford, junto a Manchester. De niño tenía la espalda débil y fui muy tímido, así que estudié en casa con mi hermano Benjamin.']},
+ {id:'familia', k:['tu papa','tu padre','tu madre','tu familia','cerveceria','cerveza','cervecero','hermano','benjamin'],
+  r:['Mi padre, Benjamin Joule, tenía una cervecería próspera en Salford. Yo la administré muchos años. La cervecería me enseñó algo valioso: medir temperaturas con mucho cuidado. En una cervecería, un grado de más arruina la cerveza.']},
+ {id:'dalton', k:['dalton','maestro','profesor','estudiaste','escuela','universidad','quien te enseno'],
+  r:['A los dieciséis años, mi hermano y yo tomamos clases con John Dalton, el de la teoría atómica. Nos enseñó aritmética, geometría y química. De él aprendí a amar la medición precisa. Nunca fui a la universidad: mi laboratorio fue mi casa.']},
+ {id:'leyjoule', k:['ley de joule','corriente','electricidad','resistencia','alambre','efecto joule','calor electrico','foco','resistencia electrica','1840','1841'],
+  r:['Hacia mil ochocientos cuarenta medí que una corriente eléctrica calienta un alambre en proporción a su resistencia y al cuadrado de la corriente. Hoy le dicen la ley de Joule. Por eso se calientan sus aparatos eléctricos, mis jóvenes amigos.']},
+ {id:'motor', k:['motor electrico','electroiman','iman','magnet','magnetostriccion','motores'],
+  r:['De joven soñaba con que los motores eléctricos reemplazaran a las máquinas de vapor. Construí electroimanes y descubrí que el hierro cambia un poquito de tamaño al magnetizarse. Pero mis cuentas mostraron que el carbón aún era más barato que las baterías de zinc.']},
+ {id:'paletas', k:['rueda de paletas','paletas','experimento','experimento famoso','pesas','agua se calienta','como lo mediste','como lo medi','tu descubrimiento','descubrimiento','descubriste'],
+  r:['Mi experimento más famoso es la rueda de paletas. Unas pesas caen y hacen girar unas paletas dentro de un barril de agua. El roce calienta el agua un poquito, apenas una fracción de grado. Así medí que el trabajo y el calor son lo mismo: energía. ¿Quieren saber el número que encontré?']},
+ {id:'equivalente', k:['equivalente mecanico','numero','4.18','4,18','cuatro punto','caloria','cuanto trabajo','que numero','el numero','cifra'],
+  r:['Encontré que hace falta el trabajo de unas setecientas setenta y dos libras cayendo un pie para calentar una libra de agua un grado Fahrenheit. En sus unidades: unos cuatro punto dieciocho joules calientan un gramo de agua un grado Celsius. Lo medí durante años para estar seguro.']},
+ {id:'hallazgos', k:['hallazgos','hallazgo','aportes','aportaciones','logros','que descubriste','todos tus hallazgos','todo lo que descubriste','lista de descubrimientos','que mas descubriste','otros descubrimientos','mas descubrimientos'],
+  r:['Les resumo mis hallazgos. Uno, la ley del calor eléctrico. Dos, el equivalente mecánico del calor con mi rueda de paletas. Tres, que el hierro cambia de tamaño al magnetizarse. Cuatro, con William Thomson, que un gas que se expande libremente se enfría. Y todos dicen lo mismo: la energía no se pierde, se transforma.']},
+ {id:'conservacion', k:['conservacion','se transforma','no se pierde','no se crea ni se destruye','primera ley','termodinamica','energia'],
+  r:['La energía no se pierde, solo se transforma. Se puede convertir de movimiento en calor, de electricidad en calor, de altura en velocidad, pero la cuenta total siempre cuadra. Eso es lo que hoy llaman la primera ley de la termodinámica.']},
+ {id:'cork', k:['cork','1843','asociacion britanica','nadie te creyo','no te creian','royal society','rechazo','te ignoraron','aficionado'],
+  r:['En mil ochocientos cuarenta y tres presenté mis resultados en Cork, en Irlanda, y casi nadie dijo nada. La Royal Society rechazó mis artículos. Me veían como un cervecero aficionado. Pero los números bien medidos tienen paciencia: tarde o temprano convencen.']},
+ {id:'thomson', k:['thomson','kelvin','oxford','1847','amigo','joule thomson','efecto joule-thomson','gas se enfria','refrigerador','gas'],
+  r:['En Oxford, en mil ochocientos cuarenta y siete, me pidieron ser breve. Pero un joven, William Thomson, después Lord Kelvin, se levantó a preguntarme. Nos hicimos grandes amigos. Juntos descubrimos que un gas que se expande sin hacer trabajo se enfría. Hoy sus refrigeradores usan esa idea.']},
+ {id:'boda', k:['esposa','casaste','boda','luna de miel','cascada','alpes','amelia','matrimonio','novia','chamonix'],
+  r:['Me casé con Amelia Grimes en mil ochocientos cuarenta y siete. Les confieso algo: en la luna de miel por los Alpes llevé un termómetro para medir si el agua de una cascada estaba más caliente abajo que arriba. Debía estarlo, por la caída. ¡Amelia tuvo mucha paciencia conmigo!']},
+ {id:'amelia', k:['murio tu esposa','muerte de amelia','que paso con amelia','viudo','hijos','hija','tus hijos'],
+  r:['Amelia murió muy joven, en mil ochocientos cincuenta y cuatro. Me quedaron dos hijos, Benjamin Arthur y Alice Amelia. Fue un tiempo triste. Seguí trabajando, que es lo que mejor sé hacer.']},
+ {id:'honores', k:['premio','premios','medalla','medallas','reconocimiento','fellow','copley','honor','famoso'],
+  r:['En mil ochocientos cincuenta me aceptaron en la Royal Society, la misma que antes me rechazó. Después recibí la Medalla Real y la Medalla Copley. Y fui presidente de la Sociedad Literaria y Filosófica de Manchester, la que fue de mi maestro Dalton.']},
+ {id:'unidad', k:['unidad','joule unidad','julio','joules','por que se llama','llevar tu nombre','nombre de una unidad','kilojoule'],
+  r:['Me contaron que la unidad de energía lleva mi nombre: el joule. Un joule es más o menos el trabajo de subir una manzana un metro. Me llena de orgullo, y de humildad. Yo solo medí con cuidado.']},
+ {id:'muerte', k:['cuando moriste','como moriste','muerte','moriste','fallecio','sale','ultimos anos','vejez','donde estas enterrado'],
+  r:['Mis últimos años los pasé en Sale, cerca de Manchester, ya enfermo y con poco dinero. La Reina me dio una pensión. Morí en octubre de mil ochocientos ochenta y nueve. En mi tumba pusieron el número de mi equivalente mecánico del calor: setecientos setenta y dos punto cincuenta y cinco.']},
+ /* ---- La atracción ---- */
+ {id:'montana', k:['montana rusa','atraccion','el parque','parque','carrito','que tiene que ver','relacion','funcion','juego mecanico','tu atraccion','de que trata'],
+  r:['Soy el invitado de la Montaña Rusa. Arriba, el carrito guarda energía potencial por su altura. Al bajar, esa energía se vuelve energía cinética, velocidad. La altura que le dan al carrito es la velocidad que tendrá abajo. ¡Es mi rueda de paletas, pero con rieles!']},
+ {id:'potencial', k:['potencial','altura','energia potencial','mgh','arriba','cima'],
+  r:['La energía potencial es masa por gravedad por altura. Mientras más alto suban el carrito, más energía guarda. Por eso la primera cima de una montaña rusa es siempre la más alta.']},
+ {id:'cinetica', k:['cinetica','velocidad','rapido','abajo','energia cinetica','movimiento'],
+  r:['La energía cinética es un medio de la masa por la velocidad al cuadrado. Abajo, la altura ya se volvió velocidad. Sin fricción, la suma de potencial más cinética no cambia en todo el recorrido.']},
+ {id:'rizo', k:['rizo','loop','vuelta completa','looping','dos veces y media','radio','circulo'],
+  r:['Para dar la vuelta completa al rizo, sin fricción, el carrito debe salir por lo menos de dos veces y media el radio del rizo. Si sale más bajo, arriba del rizo le falta velocidad y se cae. Eso le pasó a Mika en el episodio.']},
+ {id:'friccion', k:['friccion','frena','se calienta','frenos','calor','rozamiento','se detiene','pierde energia','por que se para'],
+  r:['¡Aquí entra mi rueda de paletas! En una montaña rusa real, la fricción con los rieles y el aire convierte parte del movimiento en calor. La energía no desaparece: calienta las ruedas y el aire. Por eso cada cima debe ser más baja que la anterior.']},
+ {id:'reto', k:['reto','respuesta','12 metros','doce metros','cuantos metros','desde que altura','24','30','36','ejercicio','problema'],
+  r:['¡El reto de la estación! No les daré la respuesta, mis jóvenes amigos. Pista: el rizo mide doce metros de radio, y ya les dije cuántas veces el radio debe medir la altura de salida. Multipliquen y díganme qué opción les sale.']},
+ {id:'treinta', k:['es 30','son 30','treinta metros','sale 30','respuesta es 30','es treinta','son treinta'],
+  r:['¡Exacto! Dos veces y media por doce metros son treinta metros. ¡Bien medido! Así se trabaja en un laboratorio.']},
+ {id:'mal', k:['es 24','son 24','veinticuatro','es 36','son 36','treinta y seis'],
+  r:['Mmm, no del todo. Equivocarse es parte del método; yo repetí mis experimentos durante años. Recuerden: dos veces y media el radio. Vuelvan a multiplicar.']},
+ {id:'equipo', k:['mika','pico','chente','tato','tiko','dr moi','doctor moi','episodio','serie'],
+  r:['¡Ah, mis amigos del equipo! Mika empujó el carrito desde muy abajo y no completó el rizo, Pico se equivocó en sus cuentas, y Chente me llamó con su tablet. Y Tiko siempre dice: bien, pero falta lo demás.']},
+ {id:'otros', k:['newton','galileo','huygens','otros cientificos'],
+  r:['He leído con mucho respeto a Newton, a Galileo y a Huygens. Sin las leyes del movimiento de Newton, yo no habría podido hablar de trabajo ni de energía. Pronto también podrán llamarles a ellos.']},
+ /* ---- Personaje ---- */
+ {id:'ia', k:['eres una ia','eres real','inteligencia artificial','robot','programa','te programo','eres un video','estas vivo','eres de verdad'],
+  r:['¿Programar? Yo solo sé de calibrar termómetros. Soy James Joule, de Salford, y les hablo desde mi estudio a través de este cuadro tan curioso. ¡Aunque tampoco entiendo cómo funciona!']},
+ {id:'cuadro', k:['celular','telefono','videollamada','pantalla','como nos ves','tablet','internet','whatsapp'],
+  r:['La primera vez que este cuadro me habló me asusté muchísimo. Ahora me maravilla. Supongo que funciona con electricidad, como mis telégrafos, pero mucho más fina. ¡Qué tiempos tan asombrosos los suyos!']},
+ {id:'consejo', k:['consejo','que nos recomiendas','como ser cientifico','motivacion','me equivoque','equivocarse'],
+  r:['Mi consejo: midan con cuidado, anoten todo y no se rindan si nadie les cree al principio. A mí me ignoraron años. Un buen número, repetido muchas veces, vale más que mil opiniones.']},
+ {id:'gracias', k:['gracias','muchas gracias','te agradezco','excelente','genial','muy bien'],
+  r:['Al contrario, gracias a ustedes. Me alegra que la física les emocione. ¿Tienen otra pregunta?']},
+ {id:'adios', k:['adios','hasta luego','bye','nos vemos','me voy','chao','hasta pronto'],
+  r:['Hasta pronto, mis jóvenes amigos. Recuerden: la energía no se pierde, solo se transforma. ¡Que les vaya muy bien en el parque!']},
+ {id:'grosero', k:['tonto','idiota','estupido','pendejo','groseria','matar','sexo'],
+  r:['Ese asunto no es de mi laboratorio. Mejor díganme, ¿qué atracción del parque les toca hoy?']},
+];
+const NO_SE = [
+ 'Eso no lo he medido, y no me gusta afirmar lo que no he medido. ¿Me preguntan sobre mi vida, mis experimentos o la Montaña Rusa?',
+ 'Mmm, no estoy seguro de entender, querido colega. Este cuadro a veces no se escucha bien. ¿Me lo repiten?',
+ 'Buena pregunta, pero sale de mi laboratorio. Pregúntenme de energía, de calor o de la Montaña Rusa.'
+];
+const CHIPS = [
+ ['📜 Tu vida','cuéntanos tu vida'],['🔬 Tus hallazgos','todos tus hallazgos'],['🎢 La Montaña Rusa','qué tiene que ver con la montaña rusa'],
+ ['⚙️ Rueda de paletas','rueda de paletas'],['🔁 El rizo','el rizo'],['🔥 Fricción','fricción'],['⚡ Ley de Joule','ley de joule'],
+ ['🤝 Kelvin','thomson'],['💍 Luna de miel','luna de miel'],['🏅 La unidad joule','la unidad'],['🎯 El reto','el reto'],['🤖 ¿Eres real?','eres real'],
+];
+const SALUDO_INICIAL = '¿Eh? ¡El cuadro se encendió otra vez! Buenas, mis jóvenes amigos, soy James Prescott Joule, desde Salford. ¿Desde qué parte del parque me llaman hoy?';
+
+/* ---------- utilidades ---------- */
+const $ = id => document.getElementById(id);
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[¿?¡!.,;:]/g,' ').replace(/\s+/g,' ').trim();
+const usados = {};
+function pensar(texto){
+  const t = ' '+norm(texto)+' ';
+  let mejor=null, pts=0;
+  for(const tema of TEMAS){
+    let p=0;
+    for(const k of tema.k){ const kk=norm(k); if(t.includes(' '+kk+' ')||(kk.length>5&&t.includes(kk))) p+=kk.length; }
+    if(p>pts){pts=p;mejor=tema;}
+  }
+  if(!mejor) return NO_SE[Math.floor(Math.random()*NO_SE.length)];
+  const i = (usados[mejor.id]||0) % mejor.r.length; usados[mejor.id]=i+1;
+  return mejor.r[i];
+}
+
+/* ---------- agenda ---------- */
+let actual = CONTACTOS[0];
+function pintarLista(f=''){
+  const L=$('lista'); L.innerHTML=''; let letra='';
+  CONTACTOS.filter(c=>norm(c.nombre).includes(norm(f))).sort((a,b)=>(b.activo-a.activo)||a.nombre.localeCompare(b.nombre)).forEach(c=>{
+    const l=c.activo?'En línea':'Próximamente';
+    if(l!==letra){letra=l;L.insertAdjacentHTML('beforeend',`<div class="letra">${l}</div>`);}
+    const av=c.foto?`<img src="${c.foto}" alt="">`:`<div class="avatar-ph">${c.nombre.split(' ').map(x=>x[0]).slice(0,2).join('')}</div>`;
+    const d=document.createElement('div'); d.className='contacto'+(c.activo?'':' inactivo');
+    d.innerHTML=`${av}<div class="info"><b>${c.nombre}</b><small class="${c.activo?'enlinea':''}">${c.estado}</small></div>`+
+      (c.activo?`<button class="btnv" aria-label="Videollamada"><svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg></button>`:'');
+    d.onclick=e=>{ if(!c.activo){aviso(`${c.nombre} todavía no contesta videollamadas. ¡Próximamente!`,true);return;}
+      actual=c; if(e.target.closest('.btnv')) return llamar(); abrirFicha(c); };
+    L.appendChild(d);
+  });
+}
+function abrirFicha(c){ $('fFoto').src=c.foto; $('fNombre').textContent=c.nombre; $('fRol').textContent=c.estado;
+  $('fAtr').textContent=c.atraccion; $('fInfo').textContent=c.info; $('fFrase').textContent=c.frase; ir('ficha'); }
+function ir(id){ ['agenda','ficha','llamada'].forEach(s=>$(s).classList.toggle('oculta',s!==id)); }
+$('buscar').oninput=e=>pintarLista(e.target.value);
+function aviso(t,enAgenda){ if(enAgenda){alert(t);return;} $('avisoTxt').textContent=t; $('aviso').style.display='block'; }
+
+/* ---------- voz de Joule ---------- */
+let voz=null;
+function elegirVoz(){
+  const vs=speechSynthesis.getVoices().filter(v=>/^es/i.test(v.lang));
+  const pref=[/jorge/i,/raul|raúl/i,/diego|juan|pablo|carlos|enrique|alvaro|jorge|male|hombre|masculin/i];
+  const mx=vs.filter(v=>/MX|US|419/i.test(v.lang));
+  for(const r of pref){ const v=mx.find(v=>r.test(v.name))||vs.find(v=>r.test(v.name)); if(v){voz=v;return;} }
+  voz=mx[0]||vs[0]||null;
+}
+if('speechSynthesis' in window){ elegirVoz(); speechSynthesis.onvoiceschanged=elegirVoz; }
+
+const vid=$('vJoule'); let hablando=false, enLlamada=false, manosLibres=true, turno=0;
+function animar(on){
+  if(on){ vid.classList.remove('respira'); vid.playbackRate=1; vid.play().catch(()=>{}); }
+  else { vid.pause(); vid.classList.add('respira'); }
+}
+function decir(texto){
+  return new Promise(res=>{
+    const yo=++turno; hablando=true; pararOido(); mostrarSub(texto); animar(true);
+    const fin=()=>{ if(yo!==turno||!hablando) return; hablando=false; animar(false); res(); if(enLlamada&&manosLibres) setTimeout(()=>{ if(enLlamada&&!hablando) escuchar(); },500); };
+    if(!('speechSynthesis' in window)){ setTimeout(fin, Math.max(2500,texto.length*65)); return; }
+    speechSynthesis.cancel();
+    // se divide en frases para que el celular no corte audios largos
+    const frases=texto.match(/[^.!?]+[.!?]*/g)||[texto]; let i=0;
+    const sig=()=>{ if(yo!==turno) return; if(!enLlamada){fin();return;} if(i>=frases.length){fin();return;}
+      const u=new SpeechSynthesisUtterance(frases[i++].trim()); u.lang=voz?voz.lang:'es-MX'; if(voz)u.voice=voz;
+      u.rate=.93; u.pitch=.78; u.onend=sig; u.onerror=sig; speechSynthesis.speak(u); };
+    sig();
+    // red de seguridad por si el navegador no avisa que terminó
+    setTimeout(fin, Math.max(6000, texto.length*110));
+  });
+}
+function mostrarSub(t){ $('subt').innerHTML=t?`<span>${t}</span>`:''; }
+
+/* ---------- oído (reconocimiento de voz) ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition; let rec=null, oyendo=false;
+function escuchar(){
+  if(!SR||hablando||!enLlamada||oyendo) return;
+  rec=new SR(); rec.lang='es-MX'; rec.interimResults=true; rec.maxAlternatives=1; rec.continuous=false;
+  let final='';
+  rec.onresult=e=>{ let t=''; for(const r of e.results){ t+=r[0].transcript; if(r.isFinal) final=t; } $('oye').textContent='🎙️ '+t; };
+  rec.onend=()=>{ oyendo=false; $('bMic').classList.remove('escuchando');
+    if(final.trim()){ responder(final); } else { $('oye').textContent= enLlamada?'Toca el micrófono para hablarle':''; } };
+  rec.onerror=e=>{ if(e.error==='not-allowed'||e.error==='service-not-allowed'){ manosLibres=false; aviso('Para hablar con Joule, permite el micrófono. Mientras, usa los botones o el teclado.'); } };
+  try{ rec.start(); oyendo=true; $('bMic').classList.add('escuchando'); $('oye').textContent='Joule te escucha…'; }catch(e){}
+}
+function pararOido(){ if(rec&&oyendo){ try{rec.abort();}catch(e){} } oyendo=false; $('bMic').classList.remove('escuchando'); }
+function toggleMic(){
+  if(!SR){ aviso('Este navegador no reconoce voz. Usa Chrome en Android o Safari en iPhone, o escríbele con el teclado.'); toggleTeclado(true); return; }
+  if(hablando){ speechSynthesis.cancel(); hablando=false; animar(false); }
+  manosLibres=true; oyendo?pararOido():escuchar();
+}
+function responder(pregunta){
+  $('oye').textContent='Tú: '+pregunta;
+  const r=pensar(pregunta);
+  setTimeout(()=>decir(r), 450);
+}
+
+/* ---------- chips y teclado ---------- */
+CHIPS.forEach(([t,q],i)=>{ const b=document.createElement('button'); b.className='chip'+(i<3?' nar':''); b.textContent=t; b.onclick=()=>{ if(hablando){speechSynthesis.cancel();hablando=false;} pararOido(); responder(q); }; $('chips').appendChild(b); });
+function toggleTeclado(forzar){ const e=$('escribir'); const on=forzar===true||e.style.display!=='flex'; e.style.display=on?'flex':'none'; $('chips').style.display=on?'none':'flex'; $('bTec').classList.toggle('on',on); if(on)$('txt').focus(); }
+function enviarTexto(){ const v=$('txt').value.trim(); if(!v)return; $('txt').value=''; pararOido(); if(hablando){speechSynthesis.cancel();hablando=false;} responder(v); }
+$('txt').addEventListener('keydown',e=>{ if(e.key==='Enter') enviarTexto(); });
+
+/* ---------- cámara propia (tu cuadrito) ---------- */
+let stream=null;
+async function prenderCam(){
+  try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false}); $('miCam').srcObject=stream; $('miCam').style.display='block'; $('bCam').classList.add('on'); }
+  catch(e){ $('miCam').style.display='none'; $('bCam').classList.remove('on'); }
+}
+function apagarCam(){ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;} $('miCam').style.display='none'; $('bCam').classList.remove('on'); }
+function toggleCam(){ stream?apagarCam():prenderCam(); }
+
+/* ---------- timbre ---------- */
+let ac=null;
+function timbre(veces){
+  try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); ac.resume();
+    for(let i=0;i<veces;i++){ [0,.42].forEach(d=>{ const o=ac.createOscillator(), g=ac.createGain(); o.type='sine'; o.frequency.value=440;
+      const t=ac.currentTime+i*1.6+d; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.12,t+.03); g.gain.setValueAtTime(.12,t+.35); g.gain.linearRampToValueAtTime(0,t+.4);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t+.42); }); } }catch(e){}
+}
+
+/* ---------- llamada ---------- */
+let reloj=null, t0=0;
+async function llamar(sinCam){
+  ir('llamada'); enLlamada=true; manosLibres=true;
+  $('conectando').style.display='flex'; $('conectando').style.opacity=1; $('cTexto').textContent='Llamando…';
+  $('lNombre').textContent=actual.nombre; $('lTiempo').textContent='Conectando…'; mostrarSub(''); $('oye').textContent='';
+  // desbloquea voz y video en iPhone (tienen que arrancar con el toque)
+  if('speechSynthesis' in window){ const u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u); }
+  vid.currentTime=0; vid.play().then(()=>vid.pause()).catch(()=>{});
+  timbre(2);
+  if(!sinCam) prenderCam();
+  if(SR){ try{ await navigator.mediaDevices.getUserMedia({audio:true}).then(s=>s.getTracks().forEach(t=>t.stop())); }catch(e){} }
+  setTimeout(()=>{ $('cTexto').textContent='Conectando con 1850…'; }, 1700);
+  setTimeout(()=>{
+    if(!enLlamada) return;
+    $('conectando').style.opacity=0; setTimeout(()=>$('conectando').style.display='none',500);
+    t0=Date.now(); reloj=setInterval(()=>{ const s=Math.floor((Date.now()-t0)/1000); $('lTiempo').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); },1000);
+    decir(SALUDO_INICIAL);
+  }, 3300);
+}
+function colgar(){
+  enLlamada=false; hablando=false; if('speechSynthesis' in window) speechSynthesis.cancel(); pararOido(); apagarCam(); animar(false);
+  clearInterval(reloj); $('escribir').style.display='none'; $('chips').style.display='flex'; $('bTec').classList.remove('on'); ir('agenda');
+}
+
+pintarLista();
+// Enlace directo: .../videollamada/#joule abre la ficha de Joule
+if(location.hash==='#joule'){ abrirFicha(CONTACTOS[0]); }
+</script>
+</body>
+</html>
