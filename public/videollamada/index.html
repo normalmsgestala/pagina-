@@ -293,7 +293,7 @@ function aviso(t,enAgenda){ if(enAgenda){alert(t);return;} $('avisoTxt').textCon
    usa el cerebro local de arriba y la voz del celular.
    ===================================================================== */
 const API='/api/joule/turno';
-const VOZ_IA='nestor';          // voces masculinas: nestor, sirio, alvaro, aquila, javier
+const VOZ_IA=new URLSearchParams(location.search).get('voz')||'nestor';          // voces masculinas: nestor, sirio, alvaro, aquila, javier
 const TONO_ANCIANO=0.88;        // <1 = más grave y pausado (voz de señor mayor)
 let historial=[], hablando=false, enLlamada=false, pensando=false, turno=0, usarLocal=false;
 const vid=$('vJoule');
@@ -305,15 +305,22 @@ function estado(t){ $('oye').textContent=t||''; }
 
 /* ---- video: se mueve solo cuando sale sonido de su voz ---- */
 let animId=0;
+// El video corre continuo mientras habla (sin pausar a cada sílaba, que es lo que lo trababa).
+// Solo cambia suavemente de velocidad con la voz y se detiene en silencios largos.
 function animarConVoz(an){
-  cancelAnimationFrame(animId); const buf=new Uint8Array(an.fftSize); let suave=0;
-  const paso=()=>{ an.getByteTimeDomainData(buf); let s=0; for(let i=0;i<buf.length;i+=4){const v=(buf[i]-128)/128;s+=v*v;}
-    const rms=Math.sqrt(s/(buf.length/4)); suave=suave*.6+rms*.4;
-    if(suave>0.018){ if(vid.paused) vid.play().catch(()=>{}); vid.playbackRate=Math.min(1.15,.85+suave*4); vid.classList.remove('respira'); }
-    else if(!vid.paused) vid.pause();
+  cancelAnimationFrame(animId); const buf=new Uint8Array(an.fftSize); let suave=0, silencio=0, ult=performance.now();
+  vid.classList.remove('respira'); vid.play().catch(()=>{});
+  const paso=(t)=>{ const dt=(t||performance.now())-ult; ult=t||performance.now();
+    an.getByteTimeDomainData(buf); let s=0; for(let i=0;i<buf.length;i+=8){const v=(buf[i]-128)/128;s+=v*v;}
+    const rms=Math.sqrt(s/(buf.length/8)); suave=suave*.85+rms*.15;
+    if(rms>0.012){ silencio=0; if(vid.paused) vid.play().catch(()=>{}); } else silencio+=dt;
+    const objetivo=Math.min(1.08,.92+suave*2); vid.playbackRate=Math.round(objetivo*20)/20;
+    if(silencio>650 && !vid.paused) vid.pause();
     if(hablando) animId=requestAnimationFrame(paso); else { vid.pause(); vid.classList.add('respira'); } };
-  paso();
+  animId=requestAnimationFrame(paso);
 }
+// precarga el video completo en memoria para que no se quede "cargando" en el celular
+fetch('joule.mp4').then(r=>r.blob()).then(b=>{ const t=vid.currentTime; vid.src=URL.createObjectURL(b); vid.currentTime=t; }).catch(()=>{});
 
 /* ---- reproducir la voz de la IA con tono de anciano ---- */
 async function tocarMp3(b64){
@@ -331,9 +338,9 @@ async function tocarMp3(b64){
 /* voz del celular (plan B) */
 let vozLocal=null;
 function elegirVoz(){ const vs=speechSynthesis.getVoices().filter(v=>/^es/i.test(v.lang));
-  vozLocal=vs.find(v=>/jorge|raul|raúl|diego|juan|pablo|carlos|enrique|male|hombre/i.test(v.name))||vs.find(v=>/MX|US|419/.test(v.lang))||vs[0]||null; }
+  vozLocal=vs.find(v=>/jorge|raul|raúl|diego|juan|pablo|carlos|enrique|jose|josé|andres|andrés|alvaro|álvaro|jorge|male|hombre|masculin/i.test(v.name))||null; }
 if('speechSynthesis' in window){ elegirVoz(); speechSynthesis.onvoiceschanged=elegirVoz; }
-function vozCelular(t){ return new Promise(res=>{ if(!('speechSynthesis' in window)) return setTimeout(res,Math.max(2500,t.length*65));
+function vozCelular(t){ return new Promise(res=>{ if(!('speechSynthesis' in window)||!vozLocal){ estado('🔇 (sin voz de hombre disponible: lee el subtítulo)'); vid.classList.remove('respira'); vid.play().catch(()=>{}); return setTimeout(()=>{vid.pause();vid.classList.add('respira');res();},Math.max(3000,t.length*70)); } if(false) return setTimeout(res,Math.max(2500,t.length*65));
   speechSynthesis.cancel(); vid.classList.remove('respira'); vid.play().catch(()=>{});
   const fr=t.match(/[^.!?]+[.!?]*/g)||[t]; let i=0; const yo=turno;
   const sig=()=>{ if(yo!==turno||i>=fr.length||!enLlamada){vid.pause();vid.classList.add('respira');return res();}
@@ -356,7 +363,7 @@ async function preguntarIA(datos){
     const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),25000);
     const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...datos,historial,voz:VOZ_IA}),signal:ctl.signal});
     clearTimeout(to); if(!r.ok) throw new Error(r.status);
-    const d=await r.json(); pensando=false;
+    const d=await r.json(); pensando=false; if(d.motor) console.log('voz:',d.motor,d.error||'');
     if(d.nada){ estado('No te escuché bien, háblale otra vez'); if(enLlamada) escuchar(); return; }
     if(datos.audio) estado('Tú: '+d.pregunta);
     if(!datos.inicio){ historial.push({rol:'tu',texto:d.pregunta},{rol:'joule',texto:d.respuesta}); historial=historial.slice(-12); }
