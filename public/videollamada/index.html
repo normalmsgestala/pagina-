@@ -139,6 +139,7 @@ svg{width:24px;height:24px;fill:currentColor}
   <video id="miCam" muted playsinline autoplay></video>
   <div class="tudijiste" id="tuDijiste"></div>
   <div id="diag"></div>
+  <div id="ultimo" style="position:absolute;left:12px;right:12px;bottom:calc(168px + env(safe-area-inset-bottom));z-index:4;color:#7f8c93;font-size:10px;text-align:center;pointer-events:none"></div>
   <div class="subt" id="subt"></div>
   <div class="nivelbox"><div id="nivel"></div></div>
   <div class="oye" id="oye"></div>
@@ -332,7 +333,7 @@ let historial=[], hablando=false, enLlamada=false, pensando=false, turno=0, usar
 
 /* ---------- diagnóstico ---------- */
 const LOG=[];
-function log(...a){ const t=new Date().toLocaleTimeString('es-MX',{hour12:false}); const l=t+' '+a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' '); LOG.push(l); if(LOG.length>60)LOG.shift(); const d=$('diag'); if(d&&d.style.display==='block') d.textContent=LOG.slice().reverse().join('\n'); console.log(l); }
+function log(...a){ const t=new Date().toLocaleTimeString('es-MX',{hour12:false}); const l=t+' '+a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' '); LOG.push(l); if(LOG.length>60)LOG.shift(); const d=$('diag'); if(d&&d.style.display==='block') d.textContent=LOG.slice().reverse().join('\n'); const u=$('ultimo'); if(u) u.textContent=a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' '); console.log(l); }
 function toggleDiag(on){ const d=$('diag'); d.style.display=(on??d.style.display!=='block')?'block':'none'; d.textContent=LOG.slice().reverse().join('\n'); }
 let toques=0; $('lNombre').addEventListener('click',()=>{ toques++; setTimeout(()=>toques=0,900); if(toques>=3){toques=0;toggleDiag();} });
 window.addEventListener('error',e=>log('ERROR',e.message));
@@ -353,8 +354,12 @@ function modoHabla(on){ if(on){ vH.play().catch(()=>{}); mostrar(vH); } else { v
 /* ---------- voz ---------- */
 const aV=$('aVoz');
 function preparaAudio(){ try{ aV.preservesPitch=false; aV.mozPreservesPitch=false; aV.webkitPreservesPitch=false; }catch(e){} }
-function desbloquear(){ // iPhone: el audio y los videos se "activan" con el toque del usuario
-  preparaAudio(); aV.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; aV.play().catch(()=>{});
+const SILENCIO='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//NwwAAAAAAAAAAAAEluZm8AAAAPAAAADgAABm0ALCwsLCwsLDw8PDw8PDxNTU1NTU1NXV1dXV1dXW1tbW1tbW19fX19fX19jo6Ojo6Ojp6enp6enp6erq6urq6urr6+vr6+vr7Pz8/Pz8/P39/f39/f3+/v7+/v7+//////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQDaQAAAAAAAAZtL+ircQAAAAAAAAAAAAAAAAD/80DEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsRbAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80DEpAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsSjAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80DEpAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsSjAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQ==';
+function contexto(){ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); if(ac.state!=='running') ac.resume().catch(()=>{}); return ac; }
+let audioOk=false;
+function desbloquear(){ // iPhone: audio, micrófono y videos solo se "activan" dentro del toque del usuario
+  contexto(); try{ const b=ac.createBuffer(1,1,22050), s=ac.createBufferSource(); s.buffer=b; s.connect(ac.destination); s.start(0); }catch(e){}
+  preparaAudio(); aV.src=SILENCIO; const p=aV.play(); if(p) p.then(()=>{audioOk=true; log('audio desbloqueado');}).catch(e=>log('audio NO desbloqueado',e.name));
   [vE,vH].forEach(v=>{ v.play().then(()=>{ if(v===vH) v.pause(); }).catch(()=>{}); });
 }
 function tocar(b64){
@@ -362,9 +367,15 @@ function tocar(b64){
     let listo=false; const fin=(m)=>{ if(listo)return; listo=true; log('voz terminó',m); res(); };
     preparaAudio(); aV.onended=()=>fin('ok'); aV.onerror=()=>fin('error de audio');
     aV.src='data:audio/mpeg;base64,'+b64; aV.playbackRate=TONO; preparaAudio();
-    const p=aV.play(); if(p) p.then(()=>{ aV.playbackRate=TONO; log('voz sonando'); }).catch(e=>{ log('no pudo sonar',e.message); fin('bloqueado'); });
+    const p=aV.play(); if(p) p.then(()=>{ aV.playbackRate=TONO; log('voz sonando'); }).catch(e=>{ log('audio bloqueado, uso plan B',e.name); tocarCtx(b64).then(()=>fin('planB')); });
     setTimeout(()=>{ if(!listo&&(aV.paused||aV.ended)) fin('tiempo'); }, 60000);
   });
+}
+async function tocarCtx(b64){
+  try{ const c=contexto(); const bin=atob(b64), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    const buf=await new Promise((ok,no)=>c.decodeAudioData(u.buffer,ok,no)); const s=c.createBufferSource(); s.buffer=buf; s.playbackRate.value=TONO; s.connect(c.destination);
+    log('voz plan B sonando',c.state); await new Promise(r=>{ s.onended=r; s.start(0); setTimeout(r,buf.duration/TONO*1000+500); });
+  }catch(e){ log('plan B falló',e.message||e); }
 }
 function mostrarSub(t){ $('subt').innerHTML=t?`<span>${t}</span>`:''; }
 function estado(t){ $('oye').textContent=t||''; }
@@ -423,15 +434,19 @@ function responder(texto,clip){
 }
 
 /* ---------- oído: mantener presionado ---------- */
-let micStream=null, ac=null, proc=null, fuenteMic=null, trozos=[], grabando=false, tasa=48000, inicioGrab=0, modoToque=false, abriendo=false, picoGrab=0;
+let rec=null, recTrozos=[], micStream=null, ac=null, proc=null, fuenteMic=null, trozos=[], grabando=false, tasa=48000, inicioGrab=0, modoToque=false, abriendo=false, picoGrab=0;
 const textoMic=()=> 'Mantén presionado 🎙️ y habla · suelta para enviar';
 async function empezarGrabar(){
   if(grabando||abriendo||!enLlamada) return;
   if(hablando) callar();
-  abriendo=true; trozos=[]; picoGrab=0;
+  contexto();   // dentro del toque
+  abriendo=true; trozos=[]; picoGrab=0; rec=null; recTrozos=[];
   try{
     micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-    ac=ac||new (window.AudioContext||window.webkitAudioContext)(); if(ac.state!=='running') await ac.resume();
+    if(ac.state!=='running'){ try{ await ac.resume(); }catch(e){} }
+    log('contexto de audio',ac.state);
+    try{ if(window.MediaRecorder){ const tipos=['audio/mp4','audio/webm;codecs=opus','audio/webm']; const t=tipos.find(x=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(x));
+      rec=new MediaRecorder(micStream,t?{mimeType:t}:undefined); rec.ondataavailable=e=>{ if(e.data&&e.data.size) recTrozos.push(e.data); }; rec.start(); } }catch(e){ log('MediaRecorder',e.message); rec=null; }
     tasa=ac.sampleRate; fuenteMic=ac.createMediaStreamSource(micStream); proc=ac.createScriptProcessor(4096,1,1);
     const mudo=ac.createGain(); mudo.gain.value=0; fuenteMic.connect(proc); proc.connect(mudo); mudo.connect(ac.destination);
     proc.onaudioprocess=e=>{ if(!grabando) return; const x=new Float32Array(e.inputBuffer.getChannelData(0)); trozos.push(x); for(let i=0;i<x.length;i+=16) picoGrab=Math.max(picoGrab,Math.abs(x[i])); const n=Math.min(1,picoGrab*3); $('nivel').style.transform='scaleX('+n+')'; };
@@ -444,12 +459,19 @@ function terminarGrabar(){
   if(abriendo){ setTimeout(terminarGrabar,150); return; }
   if(!grabando) return;
   grabando=false; modoToque=false; $('bMic').classList.remove('escuchando'); $('nivel').style.transform='scaleX(0)';
-  const dur=(Date.now()-inicioGrab)/1000; cerrarMic();
-  log('grabación',dur.toFixed(1)+'s','pico',picoGrab.toFixed(3));
-  if(dur<0.6){ estado('Muy corto: mantén presionado mientras hablas'); return; }
-  if(picoGrab<0.004){ estado('No llegó sonido del micrófono. Revisa el permiso o ábrelo en '+(esIOS?'Safari':'Chrome')+'.'); return; }
-  const wav=aWav(trozos,tasa); trozos=[]; log('enviando audio',Math.round(wav.length/1024)+'KB');
-  preguntarIA({audio:aB64(wav),mime:'audio/wav'});
+  const dur=(Date.now()-inicioGrab)/1000;
+  log('grabación',dur.toFixed(1)+'s','pico',picoGrab.toFixed(3),'trozos',trozos.length);
+  const r=rec; rec=null;
+  const listoRec = r && r.state!=='inactive' ? new Promise(ok=>{ r.onstop=ok; try{r.stop();}catch(e){ok();} }) : Promise.resolve();
+  listoRec.then(async()=>{
+    cerrarMic();
+    if(dur<0.6){ estado('Muy corto: mantén presionado mientras hablas'); return; }
+    if(picoGrab>=0.004 && trozos.length){ const wav=aWav(trozos,tasa); trozos=[]; log('enviando WAV',Math.round(wav.length/1024)+'KB'); preguntarIA({audio:aB64(wav),mime:'audio/wav'}); return; }
+    if(recTrozos.length){ const blob=new Blob(recTrozos,{type:recTrozos[0].type||'audio/mp4'}); log('plan B: grabadora',blob.type,Math.round(blob.size/1024)+'KB');
+      const b64=await new Promise(ok=>{ const fr=new FileReader(); fr.onload=()=>ok(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+      preguntarIA({audio:b64,mime:blob.type}); return; }
+    estado('No llegó sonido del micrófono. Revisa el permiso o ábrelo en '+(esIOS?'Safari':'Chrome')+'.');
+  });
 }
 function aWav(tr,origen){
   let n=0; tr.forEach(t=>n+=t.length); const d=new Float32Array(n); let o=0; tr.forEach(t=>{d.set(t,o);o+=t.length;});
