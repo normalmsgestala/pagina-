@@ -428,6 +428,7 @@ async function preguntarIA(datos){
     const d=await r.json(); pensando=false; log('respuesta en',Date.now()-t0,'ms','oyó:',d.pregunta||'(nada)','con',d.oido,'cerebro:',d.cerebro); if(d.fallos&&d.fallos.length) log('IAs que fallaron',d.fallos);
     if(d.nada||!d.pregunta){ estado('No te escuché. Mantén presionado el micrófono mientras hablas, un poco más cerca.'); return; }
     if(datos.audio) $('tuDijiste').textContent='Tú: '+d.pregunta;
+    if(d.sinCerebro){ log('todas las IAs sin cuota: uso la memoria de Joule'); d.respuesta=pensar(d.pregunta); }
     historial.push({rol:'tu',texto:d.pregunta},{rol:'joule',texto:d.respuesta}); historial=historial.slice(-12);
     if(enLlamada) await decir(d.respuesta);
   }catch(e){

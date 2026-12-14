@@ -161,7 +161,7 @@ async function pensar(env: Env, pregunta: string, historial: { rol: string; text
       if (t) return { t, m };
     } catch (e) { fallos.push('cf ' + revisarCuota('cf', e)); if (dormida('cf')) break; }
   }
-  return { t: 'Este cuadro hace ruidos extraños, querido colega. ¿Me repiten la pregunta?', m: 'ninguno' };
+  return { t: '', m: 'ninguno' };
 }
 
 async function aBytes(r: any): Promise<Uint8Array | null> {
@@ -175,50 +175,9 @@ async function aBytes(r: any): Promise<Uint8Array | null> {
   return null;
 }
 
-// ---- Voz 1: Microsoft Edge "Leer en voz alta" (gratis, sin clave): Jorge, hombre de México
-const EDGE_TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
-async function secMsGec() {
-  let t = Math.floor(Date.now() / 1000) + 11644473600; t -= t % 300;
-  const ticks = BigInt(t) * 10000000n;
-  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ticks.toString() + EDGE_TOKEN));
-  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-}
-const escXml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-async function vozEdge(texto: string, voz = 'es-MX-JorgeNeural'): Promise<Uint8Array | null> {
-  const id = crypto.randomUUID().replace(/-/g, '');
-  const url = `https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${EDGE_TOKEN}&Sec-MS-GEC=${await secMsGec()}&Sec-MS-GEC-Version=1-143.0.3650.75&ConnectionId=${id}`;
-  const resp: any = await fetch(url, { headers: { Upgrade: 'websocket', Origin: 'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0', Pragma: 'no-cache', 'Cache-Control': 'no-cache' } });
-  const ws = resp.webSocket; if (!ws) throw new Error('edge sin websocket ' + resp.status);
-  ws.accept();
-  const trozos: Uint8Array[] = [];
-  const fin = new Promise<void>((ok, no) => {
-    const to = setTimeout(() => { try { ws.close(); } catch {} ; no(new Error('edge tiempo')); }, 15000);
-    ws.addEventListener('message', (ev: any) => {
-      const d = ev.data;
-      if (typeof d === 'string') { if (d.includes('Path:turn.end')) { clearTimeout(to); try { ws.close(); } catch {} ; ok(); } return; }
-      const u = new Uint8Array(d); const hl = (u[0] << 8) | u[1]; const cab = new TextDecoder().decode(u.subarray(2, 2 + hl));
-      if (cab.includes('Path:audio')) trozos.push(u.subarray(2 + hl));
-    });
-    ws.addEventListener('close', () => { clearTimeout(to); ok(); });
-    ws.addEventListener('error', () => { clearTimeout(to); no(new Error('edge error')); });
-  });
-  const ts = new Date().toString();
-  ws.send(`X-Timestamp:${ts}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}`);
-  const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='es-MX'><voice name='${voz}'><prosody pitch='-12Hz' rate='-10%' volume='+0%'>${escXml(texto)}</prosody></voice></speak>`;
-  ws.send(`X-RequestId:${id}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${ts}Z\r\nPath:ssml\r\n\r\n${ssml}`);
-  await fin;
-  const n = trozos.reduce((a, b) => a + b.length, 0); if (n < 800) return null;
-  const out = new Uint8Array(n); let o = 0; for (const t of trozos) { out.set(t, o); o += t.length; }
-  return out;
-}
-
-// Solo voces masculinas. Orden: Edge (gratis) -> Cloudflare Aura -> nada (el celular usa su propia voz de hombre).
+// Solo voces masculinas. Orden: Cloudflare Aura -> nada (el celular usa su propia voz de hombre).
 async function hablar(env: Env, texto: string, voz: string): Promise<{ audio: string | null; motor: string; error?: string }> {
   let error = '';
-  if (!dormida('edge')) {
-    try { const b = await vozEdge(texto); if (b) return { audio: bytesAb64(b), motor: 'edge/jorge' }; error = 'edge sin audio'; }
-    catch (e) { error = 'edge ' + String((e as any)?.message || e).slice(0, 120); dormidas['edge'] = Date.now() + 5 * 60 * 1000; }
-  }
   if (env.AI && !dormida('cf')) {
     const orden = [VOCES.includes(voz) ? voz : 'nestor', 'sirio'];
     for (const speaker of orden) {
@@ -247,6 +206,7 @@ export const onRequest = async (ctx: { request: Request; env: Env }) => {
   if (!pregunta) return json({ pregunta: '', respuesta: '', audio: null, nada: true, oido, fallos });
   const p = body.inicio ? { t: String(body.inicio).slice(0, 400), m: 'fijo' } : await pensar(env, pregunta, historial, String(body.modelo || ''));
   const respuesta = p.t;
+  if (!respuesta) return json({ pregunta, respuesta: '', audio: null, sinCerebro: true, oido, fallos: fallos.slice(0, 6) });
   const v = body.sinVoz ? { audio: null, motor: 'sin' } as any : await hablar(env, respuesta, String(body.voz || 'nestor'));
   return json({ pregunta, respuesta, audio: v.audio, motor: v.motor, cerebro: p.m, oido, error: v.error, fallos: fallos.slice(0, 6) });
 };
