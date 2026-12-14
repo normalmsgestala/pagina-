@@ -3,7 +3,7 @@
 // Devuelve: { pregunta, respuesta, audio (base64 mp3) | null }
 // Usa Workers AI (binding AI): Whisper (oído) → Llama (cerebro) → Deepgram Aura-2 español (voz).
 
-interface Env { AI?: any; GEMINI_API_KEY?: string; GROQ_API_KEY?: string; OPENROUTER_API_KEY?: string; CEREBRAS_API_KEY?: string; MISTRAL_API_KEY?: string }
+interface Env { AI?: any; GEMINI_API_KEY?: string; GROQ_API_KEY?: string; OPENROUTER_API_KEY?: string; CEREBRAS_API_KEY?: string; MISTRAL_API_KEY?: string; AZURE_SPEECH_KEY?: string; AZURE_SPEECH_REGION?: string }
 
 // ===================== CASCADA DE IAs GRATUITAS =====================
 // Si una se queda sin cuota gratis (o falla), se pasa sola a la siguiente.
@@ -188,9 +188,24 @@ async function aBytes(r: any): Promise<Uint8Array | null> {
   return null;
 }
 
-// Solo voces masculinas. Orden: Cloudflare Aura -> nada (el celular usa su propia voz de hombre).
+// ---- Voz 1: Microsoft Azure (plan gratis F0: 500,000 letras al mes). Jorge, hombre de México.
+const escXml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+async function vozAzure(env: Env, texto: string): Promise<Uint8Array | null> {
+  const region = (env.AZURE_SPEECH_REGION || 'southcentralus').trim();
+  const ssml = `<speak version='1.0' xml:lang='es-MX' xmlns='http://www.w3.org/2001/10/synthesis' xmlns:mstts='https://www.w3.org/2001/mstts'><voice name='es-MX-JorgeNeural'><prosody pitch='-9%' rate='-4%'>${escXml(texto)}</prosody></voice></speak>`;
+  const r = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, { method: 'POST',
+    headers: { 'Ocp-Apim-Subscription-Key': env.AZURE_SPEECH_KEY!, 'Content-Type': 'application/ssml+xml', 'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3', 'User-Agent': 'campusleaf-joule' }, body: ssml });
+  if (!r.ok) throw new Error('azure ' + r.status + ' ' + (await r.text()).slice(0, 120));
+  const b = new Uint8Array(await r.arrayBuffer()); return b.length > 500 ? b : null;
+}
+
+// Solo voces masculinas. Orden: Azure Jorge -> Cloudflare Aura -> nada (el celular usa su propia voz de hombre).
 async function hablar(env: Env, texto: string, voz: string): Promise<{ audio: string | null; motor: string; error?: string }> {
   let error = '';
+  if (env.AZURE_SPEECH_KEY && !dormida('azure')) {
+    try { const b = await vozAzure(env, texto); if (b) return { audio: bytesAb64(b), motor: 'azure/jorge' }; }
+    catch (e) { error = revisarCuota('azure', e); fallos.push(error); }
+  }
   if (env.AI && !dormida('cf')) {
     const orden = [VOCES.includes(voz) ? voz : 'nestor', 'sirio'];
     for (const speaker of orden) {
@@ -205,7 +220,7 @@ async function hablar(env: Env, texto: string, voz: string): Promise<{ audio: st
 
 export const onRequest = async (ctx: { request: Request; env: Env; waitUntil?: (p: Promise<any>) => void }) => {
   const { request, env } = ctx;
-  if (request.method === 'GET') return json({ ok: true, ia: !!env.AI, claves: { gemini: !!env.GEMINI_API_KEY, groq: !!env.GROQ_API_KEY, cerebras: !!env.CEREBRAS_API_KEY, mistral: !!env.MISTRAL_API_KEY, openrouter: !!env.OPENROUTER_API_KEY }, dormidas });
+  if (request.method === 'GET') return json({ ok: true, ia: !!env.AI, claves: { azure: !!env.AZURE_SPEECH_KEY, gemini: !!env.GEMINI_API_KEY, groq: !!env.GROQ_API_KEY, cerebras: !!env.CEREBRAS_API_KEY, mistral: !!env.MISTRAL_API_KEY, openrouter: !!env.OPENROUTER_API_KEY }, dormidas });
   if (request.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
   fallos.length = 0;
   let body: any;
@@ -232,9 +247,10 @@ export const onRequest = async (ctx: { request: Request; env: Env; waitUntil?: (
   if (body.sinVoz) v = { audio: null, motor: 'sin' };
   else {
     const vz = String(body.voz || 'nestor');
-    const g = await deCache('voz-' + vz, respuesta);
+    const vk = (env.AZURE_SPEECH_KEY ? 'az-' : '') + vz;
+    const g = await deCache('voz-' + vk, respuesta);
     if (g) v = { audio: g, motor: 'memoria' };
-    else { v = await hablar(env, respuesta, vz); if (v.audio) ctx.waitUntil?.(aCache('voz-' + vz, respuesta, v.audio, 60)); }
+    else { v = await hablar(env, respuesta, vz); if (v.audio) ctx.waitUntil?.(aCache('voz-' + vk, respuesta, v.audio, 60)); }
   }
   return json({ pregunta, respuesta, audio: v.audio, motor: v.motor, cerebro: p.m, oido, error: v.error, fallos: fallos.slice(0, 6) });
 };
