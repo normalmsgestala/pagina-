@@ -3,7 +3,20 @@
 // Devuelve: { pregunta, respuesta, audio (base64 mp3) | null }
 // Usa Workers AI (binding AI): Whisper (oído) → Llama (cerebro) → Deepgram Aura-2 español (voz).
 
-interface Env { AI?: any; GEMINI_API_KEY?: string }
+interface Env { AI?: any; GEMINI_API_KEY?: string; GROQ_API_KEY?: string; OPENROUTER_API_KEY?: string; CEREBRAS_API_KEY?: string; MISTRAL_API_KEY?: string }
+
+// ===================== CASCADA DE IAs GRATUITAS =====================
+// Si una se queda sin cuota gratis (o falla), se pasa sola a la siguiente.
+// Las que necesitan clave solo se usan si la clave está en Cloudflare (Variables y secretos).
+// Cuando una avisa que se acabó su cuota, se "duerme" un rato para no perder tiempo.
+const dormidas: Record<string, number> = {};
+const dormida = (k: string) => (dormidas[k] || 0) > Date.now();
+function revisarCuota(k: string, e: any) {
+  const m = String(e?.message || e || '');
+  if (/4006|neurons|quota|rate.?limit|429|exhausted|insufficient|limit/i.test(m)) dormidas[k] = Date.now() + 20 * 60 * 1000;
+  return m.slice(0, 160);
+}
+const fallos: string[] = [];
 
 const CEREBRO = `Eres James Prescott Joule, físico inglés (Salford, 24 de diciembre de 1818 – Sale, 11 de octubre de 1889). Estás en tu estudio victoriano (libreros, lámpara verde, globo terráqueo). Un "cuadro que habla" (una videollamada) te conecta con estudiantes y maestros del Campus LEAF, en Monterrey, México, que te hablan desde El Parque, un parque de diversiones donde cada atracción enseña física. Tú eres el invitado de LA MONTAÑA RUSA.
 
@@ -51,13 +64,28 @@ const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: 
 function b64aBytes(b64: string) { const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 function bytesAb64(u: Uint8Array) { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); }
 
-async function oir(ai: any, b64: string): Promise<string> {
-  try {
-    const r = await ai.run('@cf/openai/whisper-large-v3-turbo', { audio: b64, language: 'es', task: 'transcribe', vad_filter: false, initial_prompt: 'Plática en español de México con James Prescott Joule sobre física, energía, calor, la rueda de paletas, Dalton, Kelvin, la montaña rusa, el rizo, la fricción y El Parque del Campus LEAF.' });
-    if (r?.text) return String(r.text).trim();
-  } catch { /* plan B */ }
-  const r = await ai.run('@cf/openai/whisper', { audio: [...b64aBytes(b64)] });
-  return String(r?.text || '').trim();
+const PISTA = 'Plática en español de México con James Prescott Joule sobre física, energía, calor, la rueda de paletas, Dalton, Kelvin, la montaña rusa, el rizo, la fricción y El Parque del Campus LEAF.';
+async function oir(env: Env, b64: string, mime: string): Promise<{ t: string; m: string }> {
+  // 1) Groq Whisper (gratis con clave)
+  if (env.GROQ_API_KEY && !dormida('groq-oido')) {
+    try {
+      const fd = new FormData();
+      const ext = /wav/.test(mime) ? 'wav' : /mp4|m4a|aac/.test(mime) ? 'm4a' : /webm/.test(mime) ? 'webm' : /mpeg|mp3/.test(mime) ? 'mp3' : 'wav';
+      fd.append('file', new Blob([b64aBytes(b64)], { type: mime || 'audio/wav' }), 'voz.' + ext);
+      fd.append('model', 'whisper-large-v3-turbo'); fd.append('language', 'es'); fd.append('prompt', PISTA);
+      const r = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { authorization: 'Bearer ' + env.GROQ_API_KEY }, body: fd });
+      if (r.ok) { const j: any = await r.json(); if (j?.text) return { t: String(j.text).trim(), m: 'groq-whisper' }; }
+      else fallos.push('groq-oido ' + revisarCuota('groq-oido', r.status + ' ' + (await r.text()).slice(0, 120)));
+    } catch (e) { fallos.push('groq-oido ' + revisarCuota('groq-oido', e)); }
+  }
+  // 2) Cloudflare Whisper
+  if (env.AI && !dormida('cf')) {
+    try {
+      const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', { audio: b64, language: 'es', task: 'transcribe', vad_filter: false, initial_prompt: PISTA });
+      if (r?.text) return { t: String(r.text).trim(), m: 'cf-whisper' };
+    } catch (e) { fallos.push('cf-oido ' + revisarCuota('cf', e)); }
+  }
+  return { t: '', m: 'ninguno' };
 }
 
 const COMO_PIENSAS = `
@@ -98,27 +126,40 @@ async function pensar(env: Env, pregunta: string, historial: { rol: string; text
   const sistema = CEREBRO + COMO_PIENSAS;
   const conv = historial.slice(-12).map(h => ({ role: h.rol === 'joule' ? 'assistant' : 'user', content: String(h.texto).slice(0, 700) }));
   const messages = [{ role: 'system', content: sistema }, ...conv, { role: 'user', content: pregunta.slice(0, 700) }];
-  // 1) Gemini (gratis con una clave de Google AI Studio), si está configurado
-  if (env.GEMINI_API_KEY) {
-    for (const modelo of ['gemini-2.5-flash', 'gemini-2.0-flash']) {
+  const historialMsgs = [...conv, { role: 'user', content: pregunta.slice(0, 700) }];
+  // Proveedores compatibles con OpenAI, en orden. Cada uno con su límite gratis.
+  const nube: { k: string; url: string; key?: string; modelos: string[] }[] = [
+    { k: 'gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: env.GEMINI_API_KEY, modelos: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'] },
+    { k: 'groq', url: 'https://api.groq.com/openai/v1/chat/completions', key: env.GROQ_API_KEY, modelos: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant'] },
+    { k: 'cerebras', url: 'https://api.cerebras.ai/v1/chat/completions', key: env.CEREBRAS_API_KEY, modelos: ['llama-3.3-70b', 'gpt-oss-120b', 'llama3.1-8b'] },
+    { k: 'mistral', url: 'https://api.mistral.ai/v1/chat/completions', key: env.MISTRAL_API_KEY, modelos: ['mistral-small-latest'] },
+    { k: 'openrouter', url: 'https://openrouter.ai/api/v1/chat/completions', key: env.OPENROUTER_API_KEY, modelos: ['meta-llama/llama-3.3-70b-instruct:free', 'google/gemma-3-27b-it:free', 'mistralai/mistral-small-3.2-24b-instruct:free'] },
+  ];
+  const listaPrueba = prueba && PRUEBA.includes(prueba);
+  if (!listaPrueba) for (const p of nube) {
+    if (!p.key || dormida(p.k)) continue;
+    for (const modelo of p.modelos) {
+      if (dormida(p.k + modelo)) continue;
       try {
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
-          method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.GEMINI_API_KEY },
-          body: JSON.stringify({ model: modelo, messages, max_tokens: 400, temperature: 0.7 }) });
-        if (r.ok) { const t = recortar(limpiar(textoDe(await r.json()))); if (t) return { t, m: modelo }; }
-      } catch { /* sigue */ }
+        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 12000);
+        const r = await fetch(p.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + p.key },
+          body: JSON.stringify({ model: modelo, messages, max_tokens: 400, temperature: 0.6 }) });
+        clearTimeout(to);
+        if (r.ok) { const t = recortar(limpiar(textoDe(await r.json()))); if (t) return { t, m: p.k + '/' + modelo }; }
+        else { const err = r.status + ' ' + (await r.text()).slice(0, 140); fallos.push(p.k + ' ' + err); if (r.status === 429) { dormidas[p.k + modelo] = Date.now() + 20 * 60 * 1000; } else if (r.status === 401 || r.status === 403) { dormidas[p.k] = Date.now() + 60 * 60 * 1000; break; } }
+      } catch (e) { fallos.push(p.k + ' ' + revisarCuota(p.k + modelo, e)); }
     }
   }
-  // 2) Workers AI
-  const lista = prueba && PRUEBA.includes(prueba) ? [prueba] : LLMS;
-  for (const m of lista) {
+  // Cloudflare Workers AI (siempre conectado, 10,000 "neuronas" gratis al día)
+  const lista = listaPrueba ? [prueba] : LLMS;
+  if (env.AI && (!dormida('cf') || listaPrueba)) for (const m of lista) {
     try {
       const entrada = m.includes('gpt-oss')
-        ? { instructions: sistema, input: [...conv, { role: 'user', content: pregunta.slice(0, 700) }], reasoning: { effort: 'low' }, max_output_tokens: 900 }
+        ? { instructions: sistema, input: historialMsgs, reasoning: { effort: 'low' }, max_output_tokens: 900 }
         : { messages, max_tokens: 180, temperature: 0.6 };
       const t = recortar(limpiar(textoDe(await env.AI.run(m, entrada))));
       if (t) return { t, m };
-    } catch { /* siguiente modelo */ }
+    } catch (e) { fallos.push('cf ' + revisarCuota('cf', e)); if (dormida('cf')) break; }
   }
   return { t: 'Este cuadro hace ruidos extraños, querido colega. ¿Me repiten la pregunta?', m: 'ninguno' };
 }
@@ -134,36 +175,78 @@ async function aBytes(r: any): Promise<Uint8Array | null> {
   return null;
 }
 
-// Solo voces masculinas. Si ninguna funciona, se manda null y el navegador avisa (nunca voz de mujer).
-async function hablar(ai: any, texto: string, voz: string): Promise<{ audio: string | null; motor: string; error?: string }> {
-  const orden = [VOCES.includes(voz) ? voz : 'nestor', ...VOCES.filter(v => v !== voz)].slice(0, 3);
+// ---- Voz 1: Microsoft Edge "Leer en voz alta" (gratis, sin clave): Jorge, hombre de México
+const EDGE_TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
+async function secMsGec() {
+  let t = Math.floor(Date.now() / 1000) + 11644473600; t -= t % 300;
+  const ticks = BigInt(t) * 10000000n;
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ticks.toString() + EDGE_TOKEN));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+const escXml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+async function vozEdge(texto: string, voz = 'es-MX-JorgeNeural'): Promise<Uint8Array | null> {
+  const id = crypto.randomUUID().replace(/-/g, '');
+  const url = `https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${EDGE_TOKEN}&Sec-MS-GEC=${await secMsGec()}&Sec-MS-GEC-Version=1-143.0.3650.75&ConnectionId=${id}`;
+  const resp: any = await fetch(url, { headers: { Upgrade: 'websocket', Origin: 'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0', Pragma: 'no-cache', 'Cache-Control': 'no-cache' } });
+  const ws = resp.webSocket; if (!ws) throw new Error('edge sin websocket ' + resp.status);
+  ws.accept();
+  const trozos: Uint8Array[] = [];
+  const fin = new Promise<void>((ok, no) => {
+    const to = setTimeout(() => { try { ws.close(); } catch {} ; no(new Error('edge tiempo')); }, 15000);
+    ws.addEventListener('message', (ev: any) => {
+      const d = ev.data;
+      if (typeof d === 'string') { if (d.includes('Path:turn.end')) { clearTimeout(to); try { ws.close(); } catch {} ; ok(); } return; }
+      const u = new Uint8Array(d); const hl = (u[0] << 8) | u[1]; const cab = new TextDecoder().decode(u.subarray(2, 2 + hl));
+      if (cab.includes('Path:audio')) trozos.push(u.subarray(2 + hl));
+    });
+    ws.addEventListener('close', () => { clearTimeout(to); ok(); });
+    ws.addEventListener('error', () => { clearTimeout(to); no(new Error('edge error')); });
+  });
+  const ts = new Date().toString();
+  ws.send(`X-Timestamp:${ts}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}`);
+  const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='es-MX'><voice name='${voz}'><prosody pitch='-12Hz' rate='-10%' volume='+0%'>${escXml(texto)}</prosody></voice></speak>`;
+  ws.send(`X-RequestId:${id}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${ts}Z\r\nPath:ssml\r\n\r\n${ssml}`);
+  await fin;
+  const n = trozos.reduce((a, b) => a + b.length, 0); if (n < 800) return null;
+  const out = new Uint8Array(n); let o = 0; for (const t of trozos) { out.set(t, o); o += t.length; }
+  return out;
+}
+
+// Solo voces masculinas. Orden: Edge (gratis) -> Cloudflare Aura -> nada (el celular usa su propia voz de hombre).
+async function hablar(env: Env, texto: string, voz: string): Promise<{ audio: string | null; motor: string; error?: string }> {
   let error = '';
-  for (const speaker of orden) {
-    try {
-      const bytes = await aBytes(await ai.run('@cf/deepgram/aura-2-es', { text: texto, speaker }));
-      if (bytes && bytes.length > 500) return { audio: bytesAb64(bytes), motor: 'aura-2-es/' + speaker };
-      error = 'sin audio';
-    } catch (e: any) { error = String(e?.message || e).slice(0, 200); }
+  if (!dormida('edge')) {
+    try { const b = await vozEdge(texto); if (b) return { audio: bytesAb64(b), motor: 'edge/jorge' }; error = 'edge sin audio'; }
+    catch (e) { error = 'edge ' + String((e as any)?.message || e).slice(0, 120); dormidas['edge'] = Date.now() + 5 * 60 * 1000; }
+  }
+  if (env.AI && !dormida('cf')) {
+    const orden = [VOCES.includes(voz) ? voz : 'nestor', 'sirio'];
+    for (const speaker of orden) {
+      try {
+        const bytes = await aBytes(await env.AI.run('@cf/deepgram/aura-2-es', { text: texto, speaker }));
+        if (bytes && bytes.length > 500) return { audio: bytesAb64(bytes), motor: 'aura-2-es/' + speaker };
+      } catch (e) { error += ' | cf ' + revisarCuota('cf', e); if (dormida('cf')) break; }
+    }
   }
   return { audio: null, motor: 'ninguno', error };
 }
 
 export const onRequest = async (ctx: { request: Request; env: Env }) => {
   const { request, env } = ctx;
-  if (request.method === 'GET') return json({ ok: true, ia: !!env.AI });
+  if (request.method === 'GET') return json({ ok: true, ia: !!env.AI, claves: { gemini: !!env.GEMINI_API_KEY, groq: !!env.GROQ_API_KEY, cerebras: !!env.CEREBRAS_API_KEY, mistral: !!env.MISTRAL_API_KEY, openrouter: !!env.OPENROUTER_API_KEY }, dormidas });
   if (request.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
-  if (!env.AI) return json({ error: 'La IA de Cloudflare no está conectada (binding AI).' }, 503);
+  fallos.length = 0;
   let body: any;
   try { body = await request.json(); } catch { return json({ error: 'JSON inválido' }, 400); }
   const historial = Array.isArray(body.historial) ? body.historial : [];
-  let pregunta = String(body.texto || '').trim();
+  let pregunta = String(body.texto || '').trim(); let oido = 'texto';
   if (!pregunta && body.audio) {
     if (String(body.audio).length > 4_000_000) return json({ error: 'Audio muy largo' }, 413);
-    try { pregunta = await oir(env.AI, String(body.audio)); } catch { pregunta = ''; }
+    const o = await oir(env, String(body.audio), String(body.mime || 'audio/wav')); pregunta = o.t; oido = o.m;
   }
-  if (!pregunta) return json({ pregunta: '', respuesta: '', audio: null, nada: true });
+  if (!pregunta) return json({ pregunta: '', respuesta: '', audio: null, nada: true, oido, fallos });
   const p = body.inicio ? { t: String(body.inicio).slice(0, 400), m: 'fijo' } : await pensar(env, pregunta, historial, String(body.modelo || ''));
   const respuesta = p.t;
-  const v = body.sinVoz ? { audio: null, motor: 'sin' } as any : await hablar(env.AI, respuesta, String(body.voz || 'nestor'));
-  return json({ pregunta, respuesta, audio: v.audio, motor: v.motor, cerebro: p.m, error: v.error });
+  const v = body.sinVoz ? { audio: null, motor: 'sin' } as any : await hablar(env, respuesta, String(body.voz || 'nestor'));
+  return json({ pregunta, respuesta, audio: v.audio, motor: v.motor, cerebro: p.m, oido, error: v.error, fallos: fallos.slice(0, 6) });
 };

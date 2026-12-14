@@ -377,9 +377,19 @@ async function tocarCtx(b64){
     log('voz plan B sonando',c.state); await new Promise(r=>{ s.onended=r; s.start(0); setTimeout(r,buf.duration/TONO*1000+500); });
   }catch(e){ log('plan B falló',e.message||e); }
 }
+let vozLocal=null;
+function elegirVoz(){ if(!('speechSynthesis' in window)) return; const vs=speechSynthesis.getVoices().filter(v=>/^es/i.test(v.lang));
+  vozLocal=vs.find(v=>/juan|jorge|diego|carlos|enrique|pablo|raul|raúl|jose|josé|andres|andrés|alvaro|álvaro|eddy|grandpa|abuelo|reed|rocko|male|hombre|masculin/i.test(v.name))||null;
+  log('voces del celular',vs.length,'de hombre:',vozLocal?vozLocal.name:'ninguna'); }
+if('speechSynthesis' in window){ elegirVoz(); speechSynthesis.onvoiceschanged=elegirVoz; }
+function vozCelular(t){ return new Promise(res=>{
+  if(!vozLocal){ log('sin voz: solo subtítulos'); return setTimeout(res,Math.max(2500,t.length*65)); }
+  speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t); u.voice=vozLocal; u.lang=vozLocal.lang; u.rate=.88; u.pitch=.7;
+  let ok=false; const fin=()=>{ if(!ok){ok=true;res();} }; u.onend=fin; u.onerror=fin; speechSynthesis.speak(u); log('voz del celular',vozLocal.name);
+  setTimeout(fin, Math.max(8000,t.length*120)); }); }
 function mostrarSub(t){ $('subt').innerHTML=t?`<span>${t}</span>`:''; }
 function estado(t){ $('oye').textContent=t||''; }
-function callar(){ turno++; hablando=false; try{aV.pause();}catch(e){} try{vC.pause();}catch(e){} modoHabla(false); }
+function callar(){ turno++; hablando=false; try{aV.pause();}catch(e){} try{speechSynthesis.cancel();}catch(e){} try{vC.pause();}catch(e){} modoHabla(false); }
 
 function vozDe(frase){ return fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({texto:'x',inicio:frase,voz:VOZ_IA})}).then(r=>r.ok?r.json():null).then(d=>d&&d.audio).catch(()=>null); }
 function partir(texto){ const fr=(texto.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[texto]).map(x=>x.trim()).filter(Boolean); const p=[]; fr.forEach(f=>{ if(p.length&&(f.split(' ').length<6||p[p.length-1].split(' ').length<6)) p[p.length-1]+=' '+f; else p.push(f); }); return p; }
@@ -389,7 +399,7 @@ async function decir(texto, primerAudio){
   modoHabla(true);
   for(let i=0;i<partes.length;i++){
     const a=await audios[i]; if(yo!==turno||!enLlamada) return;
-    if(a) await tocar(a); else { log('sin voz para frase',i); await new Promise(r=>setTimeout(r,Math.max(1800,partes[i].length*60))); }
+    if(a) await tocar(a); else { log('sin voz de la nube, uso la del celular'); await vozCelular(partes[i]); }
     if(yo!==turno) return;
   }
   hablando=false; modoHabla(false); if(enLlamada) estado(textoMic());
@@ -415,7 +425,7 @@ async function preguntarIA(datos){
     const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),30000);
     const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...datos,historial,voz:VOZ_IA,sinVoz:true}),signal:ctl.signal});
     clearTimeout(to); if(!r.ok) throw new Error('servidor '+r.status);
-    const d=await r.json(); pensando=false; log('respuesta en',Date.now()-t0,'ms','oyó:',d.pregunta||'(nada)','cerebro:',d.cerebro);
+    const d=await r.json(); pensando=false; log('respuesta en',Date.now()-t0,'ms','oyó:',d.pregunta||'(nada)','con',d.oido,'cerebro:',d.cerebro); if(d.fallos&&d.fallos.length) log('IAs que fallaron',d.fallos);
     if(d.nada||!d.pregunta){ estado('No te escuché. Mantén presionado el micrófono mientras hablas, un poco más cerca.'); return; }
     if(datos.audio) $('tuDijiste').textContent='Tú: '+d.pregunta;
     historial.push({rol:'tu',texto:d.pregunta},{rol:'joule',texto:d.respuesta}); historial=historial.slice(-12);
@@ -436,8 +446,26 @@ function responder(texto,clip){
 /* ---------- oído: mantener presionado ---------- */
 let rec=null, recTrozos=[], micStream=null, ac=null, proc=null, fuenteMic=null, trozos=[], grabando=false, tasa=48000, inicioGrab=0, modoToque=false, abriendo=false, picoGrab=0;
 const textoMic=()=> 'Mantén presionado 🎙️ y habla · suelta para enviar';
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition; let usarSR=!!SR&&!P.get('sinsr'), sr=null, srTexto='', srActivo=false, srHecho=true;
+function empezarSR(){
+  if(hablando) callar();
+  srTexto=''; srHecho=false; sr=new SR(); sr.lang='es-MX'; sr.interimResults=true; sr.continuous=true; sr.maxAlternatives=1;
+  sr.onresult=e=>{ let t=''; for(const r of e.results) t+=r[0].transcript+' '; srTexto=t.trim(); $('tuDijiste').textContent='Tú: '+srTexto; const n=Math.min(1,.3+srTexto.length/80); $('nivel').style.transform='scaleX('+n+')'; };
+  sr.onerror=e=>{ log('reconocimiento del celular',e.error); if(['not-allowed','service-not-allowed','audio-capture','network'].includes(e.error)){ usarSR=false; estado('Uso el otro oído: presiona y habla otra vez'); } };
+  sr.onend=()=>{ if(!srActivo) return; srActivo=false; finSR(); };
+  try{ sr.start(); srActivo=true; grabando=true; inicioGrab=Date.now(); $('bMic').classList.add('escuchando'); estado(modoToque?'🔴 Te escucho… toca otra vez para enviar':'🔴 Te escucho… suelta para enviar'); log('oído del celular'); }
+  catch(e){ log('no arrancó el oído del celular',e.message); usarSR=false; grabando=false; }
+}
+function finSR(){
+  if(srHecho) return; srHecho=true;
+  grabando=false; modoToque=false; $('bMic').classList.remove('escuchando'); $('nivel').style.transform='scaleX(0)';
+  const t=srTexto.trim(); log('oí con el celular:',t||'(nada)');
+  if(t){ preguntarIA({texto:t}); } else if(usarSR){ estado('No te escuché. Presiona, habla y suelta cuando termines.'); }
+}
+function terminarSR(){ if(!srActivo){ finSR(); return; } srActivo=false; try{ sr.stop(); }catch(e){} setTimeout(finSR,700); }
 async function empezarGrabar(){
   if(grabando||abriendo||!enLlamada) return;
+  if(usarSR){ empezarSR(); if(usarSR) return; }
   if(hablando) callar();
   contexto();   // dentro del toque
   abriendo=true; trozos=[]; picoGrab=0; rec=null; recTrozos=[];
@@ -456,6 +484,7 @@ async function empezarGrabar(){
 }
 function cerrarMic(){ try{proc&&proc.disconnect(); fuenteMic&&fuenteMic.disconnect();}catch(e){} proc=null; if(micStream){micStream.getTracks().forEach(t=>t.stop()); micStream=null;} }
 function terminarGrabar(){
+  if(sr&&(srActivo||(grabando&&!micStream))){ terminarSR(); return; }
   if(abriendo){ setTimeout(terminarGrabar,150); return; }
   if(!grabando) return;
   grabando=false; modoToque=false; $('bMic').classList.remove('escuchando'); $('nivel').style.transform='scaleX(0)';
