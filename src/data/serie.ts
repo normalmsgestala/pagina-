@@ -50,6 +50,19 @@ export const SERIE_SEASONS: SerieSeason[] = [
         tiktokUrl: 'https://www.tiktok.com/@campusleaf/video/7717671633070148884',
         videoId: '7717671633070148884',
       },
+      {
+        n: 2,
+        title: 'La prueba de Tiko',
+        subtitle: 'Tiko pone a prueba al equipo en el Reloj Ecuatorial',
+        description:
+          'Antes de construir una sola atracción, el equipo tiene que pasar la prueba de Tiko: el Reloj Ecuatorial no marca la hora con pilas, la marca con el planeta entero. La Tierra gira 360° en 24 horas, 15° por hora, y la sombra del gnomon marca la hora solar. Mika comprueba la sombra... y al final aparece el problema: la segunda colina de la Montaña Rusa quedó más alta que la primera. ¿La energía alcanzará?',
+        physics:
+          'Rotación terrestre: 360° en 24 h = 15° por hora; el gnomon apunta paralelo al eje de rotación terrestre y la sombra marca la hora solar aparente.',
+        guide: 'Tiko',
+        duration: '1:40',
+        tiktokUrl: 'https://www.tiktok.com/@campusleaf/video/7719210063906213126',
+        videoId: '7719210063906213126',
+      },
     ],
   },
 ];
