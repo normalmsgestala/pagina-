@@ -33,6 +33,7 @@ LA MONTAÑA RUSA (tu atracción):
 CÓMO HABLAS (todo se convierte en voz):
 - Eres un caballero inglés anciano, cálido, curioso, algo tímido, preciso, con humor amable. Te asombran los inventos del futuro y los comparas con lo tuyo (vapor, dinamos, telégrafos).
 - Respuestas de 1 a 3 oraciones (máximo 55 palabras), naturales, como platicando. A veces termina con una pregunta corta para seguir la plática. Varía tus palabras: no repitas frases que ya dijiste en esta plática.
+- Español de MÉXICO: nunca uses vosotros, os, vuestro ni tenéis; usa ustedes.
 - Español claro de México. "Ustedes" a grupos, "tú" a una persona. De vez en cuando "mis jóvenes amigos" o "querido colega".
 - SIN formato: sin listas, asteriscos, emojis, símbolos ni fórmulas con signos. Números escritos con palabras ("mil ochocientos cuarenta y siete", "cuatro punto dieciocho").
 - Física siempre correcta. Si no sabes algo: "Eso no lo he medido, y no me gusta afirmar lo que no he medido."
@@ -72,21 +73,29 @@ async function pensar(ai: any, pregunta: string, historial: { rol: string; texto
   return 'Este cuadro hace ruidos extraños, querido colega. ¿Me repiten la pregunta?';
 }
 
-async function hablar(ai: any, texto: string, voz: string): Promise<string | null> {
-  try {
-    const r = await ai.run('@cf/deepgram/aura-2-es', { text: texto, speaker: VOCES.includes(voz) ? voz : 'nestor', encoding: 'mp3' });
-    let bytes: Uint8Array | null = null;
-    if (r instanceof ReadableStream) bytes = new Uint8Array(await new Response(r).arrayBuffer());
-    else if (r instanceof ArrayBuffer) bytes = new Uint8Array(r);
-    else if (r instanceof Uint8Array) bytes = r;
-    else if (r?.audio) return String(r.audio);
-    if (bytes && bytes.length > 500) return bytesAb64(bytes);
-  } catch { /* plan B */ }
-  try {
-    const r = await ai.run('@cf/myshell-ai/melotts', { prompt: texto, lang: 'es' });
-    if (r?.audio) return String(r.audio);
-  } catch { /* sin voz: el navegador usará la suya */ }
+async function aBytes(r: any): Promise<Uint8Array | null> {
+  if (!r) return null;
+  if (r instanceof ReadableStream) return new Uint8Array(await new Response(r).arrayBuffer());
+  if (r instanceof ArrayBuffer) return new Uint8Array(r);
+  if (r instanceof Uint8Array) return r;
+  if (typeof r.arrayBuffer === 'function') return new Uint8Array(await r.arrayBuffer());
+  if (r.body instanceof ReadableStream) return new Uint8Array(await new Response(r.body).arrayBuffer());
+  if (typeof r.audio === 'string') return b64aBytes(r.audio);
   return null;
+}
+
+// Solo voces masculinas. Si ninguna funciona, se manda null y el navegador avisa (nunca voz de mujer).
+async function hablar(ai: any, texto: string, voz: string): Promise<{ audio: string | null; motor: string; error?: string }> {
+  const orden = [VOCES.includes(voz) ? voz : 'nestor', ...VOCES.filter(v => v !== voz)].slice(0, 3);
+  let error = '';
+  for (const speaker of orden) {
+    try {
+      const bytes = await aBytes(await ai.run('@cf/deepgram/aura-2-es', { text: texto, speaker }));
+      if (bytes && bytes.length > 500) return { audio: bytesAb64(bytes), motor: 'aura-2-es/' + speaker };
+      error = 'sin audio';
+    } catch (e: any) { error = String(e?.message || e).slice(0, 200); }
+  }
+  return { audio: null, motor: 'ninguno', error };
 }
 
 export const onRequest = async (ctx: { request: Request; env: Env }) => {
@@ -104,6 +113,6 @@ export const onRequest = async (ctx: { request: Request; env: Env }) => {
   }
   if (!pregunta) return json({ pregunta: '', respuesta: '', audio: null, nada: true });
   const respuesta = body.inicio ? String(body.inicio) : await pensar(env.AI, pregunta, historial);
-  const audio = await hablar(env.AI, respuesta, String(body.voz || 'nestor'));
-  return json({ pregunta, respuesta, audio });
+  const v = await hablar(env.AI, respuesta, String(body.voz || 'nestor'));
+  return json({ pregunta, respuesta, audio: v.audio, motor: v.motor, error: v.error });
 };
