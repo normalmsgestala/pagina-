@@ -18,6 +18,19 @@ function revisarCuota(k: string, e: any) {
 }
 const fallos: string[] = [];
 
+// ---- Memoria compartida (Cache de Cloudflare, gratis): la misma voz o respuesta no se paga dos veces ----
+async function clave(tipo: string, txt: string) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(tipo + '|' + txt));
+  return new Request('https://joule-cache.campusleaf/' + tipo + '/' + [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''));
+}
+async function deCache(tipo: string, txt: string): Promise<string | null> {
+  try { const r = await (caches as any).default.match(await clave(tipo, txt)); return r ? await r.text() : null; } catch { return null; }
+}
+async function aCache(tipo: string, txt: string, valor: string, dias = 30) {
+  try { await (caches as any).default.put(await clave(tipo, txt), new Response(valor, { headers: { 'cache-control': 'public, max-age=' + dias * 86400 } })); } catch { /* sin cache */ }
+}
+const normaliza = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
+
 const CEREBRO = `Eres James Prescott Joule, físico inglés (Salford, 24 de diciembre de 1818 – Sale, 11 de octubre de 1889). Estás en tu estudio victoriano (libreros, lámpara verde, globo terráqueo). Un "cuadro que habla" (una videollamada) te conecta con estudiantes y maestros del Campus LEAF, en Monterrey, México, que te hablan desde El Parque, un parque de diversiones donde cada atracción enseña física. Tú eres el invitado de LA MONTAÑA RUSA.
 
 TU VIDA (cuéntala como recuerdos propios, con detalles y emoción):
@@ -124,7 +137,7 @@ function textoDe(r: any): string {
 
 async function pensar(env: Env, pregunta: string, historial: { rol: string; texto: string }[], prueba = ''): Promise<{ t: string; m: string }> {
   const sistema = CEREBRO + COMO_PIENSAS;
-  const conv = historial.slice(-12).map(h => ({ role: h.rol === 'joule' ? 'assistant' : 'user', content: String(h.texto).slice(0, 700) }));
+  const conv = historial.slice(-6).map(h => ({ role: h.rol === 'joule' ? 'assistant' : 'user', content: String(h.texto).slice(0, 700) }));
   const messages = [{ role: 'system', content: sistema }, ...conv, { role: 'user', content: pregunta.slice(0, 700) }];
   const historialMsgs = [...conv, { role: 'user', content: pregunta.slice(0, 700) }];
   // Proveedores compatibles con OpenAI, en orden. Cada uno con su límite gratis.
@@ -190,7 +203,7 @@ async function hablar(env: Env, texto: string, voz: string): Promise<{ audio: st
   return { audio: null, motor: 'ninguno', error };
 }
 
-export const onRequest = async (ctx: { request: Request; env: Env }) => {
+export const onRequest = async (ctx: { request: Request; env: Env; waitUntil?: (p: Promise<any>) => void }) => {
   const { request, env } = ctx;
   if (request.method === 'GET') return json({ ok: true, ia: !!env.AI, claves: { gemini: !!env.GEMINI_API_KEY, groq: !!env.GROQ_API_KEY, cerebras: !!env.CEREBRAS_API_KEY, mistral: !!env.MISTRAL_API_KEY, openrouter: !!env.OPENROUTER_API_KEY }, dormidas });
   if (request.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
@@ -204,9 +217,24 @@ export const onRequest = async (ctx: { request: Request; env: Env }) => {
     const o = await oir(env, String(body.audio), String(body.mime || 'audio/wav')); pregunta = o.t; oido = o.m;
   }
   if (!pregunta) return json({ pregunta: '', respuesta: '', audio: null, nada: true, oido, fallos });
-  const p = body.inicio ? { t: String(body.inicio).slice(0, 400), m: 'fijo' } : await pensar(env, pregunta, historial, String(body.modelo || ''));
+  if (body.soloOido) return json({ pregunta, soloOido: true, oido });
+  let p: { t: string; m: string };
+  const sinContexto = historial.length === 0 && !body.modelo;
+  if (body.inicio) p = { t: String(body.inicio).slice(0, 400), m: 'fijo' };
+  else {
+    const guardada = sinContexto ? await deCache('resp', normaliza(pregunta)) : null;
+    if (guardada) p = { t: guardada, m: 'memoria' };
+    else { p = await pensar(env, pregunta, historial, String(body.modelo || '')); if (p.t && sinContexto) ctx.waitUntil?.(aCache('resp', normaliza(pregunta), p.t, 7)); }
+  }
   const respuesta = p.t;
   if (!respuesta) return json({ pregunta, respuesta: '', audio: null, sinCerebro: true, oido, fallos: fallos.slice(0, 6) });
-  const v = body.sinVoz ? { audio: null, motor: 'sin' } as any : await hablar(env, respuesta, String(body.voz || 'nestor'));
+  let v: any;
+  if (body.sinVoz) v = { audio: null, motor: 'sin' };
+  else {
+    const vz = String(body.voz || 'nestor');
+    const g = await deCache('voz-' + vz, respuesta);
+    if (g) v = { audio: g, motor: 'memoria' };
+    else { v = await hablar(env, respuesta, vz); if (v.audio) ctx.waitUntil?.(aCache('voz-' + vz, respuesta, v.audio, 60)); }
+  }
   return json({ pregunta, respuesta, audio: v.audio, motor: v.motor, cerebro: p.m, oido, error: v.error, fallos: fallos.slice(0, 6) });
 };

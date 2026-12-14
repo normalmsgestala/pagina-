@@ -156,6 +156,7 @@ svg{width:24px;height:24px;fill:currentColor}
 </section>
 
 </div>
+<script src="conocimiento.js"></script>
 <script>
 /* =====================================================================
    CONTACTOS DE LA AGENDA
@@ -177,81 +178,6 @@ const CONTACTOS = [
    CEREBRO DE JOULE (funciona sin internet y sin costo)
    Cada tema tiene palabras clave y una o varias respuestas habladas.
    ===================================================================== */
-const TEMAS = [
- {id:'saludo', k:['hola','buenos dias','buenas tardes','buenas noches','que tal','saludos','buen dia','hey'],
-  r:['¡Buenas, mis jóvenes amigos! Aquí James Joule, desde mi estudio en Salford. ¿Qué atracción del parque les toca hoy?',
-     '¡Hola, querido colega! Qué gusto verlos otra vez por este cuadro tan curioso. ¿En qué les puedo ayudar?']},
- {id:'quien', k:['quien eres','como te llamas','tu nombre','presentate','quien es usted','como se llama'],
-  r:['Soy James Prescott Joule, físico de Salford, Inglaterra. Dediqué mi vida a medir con precisión cómo el trabajo se convierte en calor. ¿Quieren que les cuente mi vida?']},
- {id:'vida', k:['tu vida','su vida','tu historia','su historia','biografia','cuentanos de ti','cuentame de ti','hablame de ti','quien fuiste'],
-  r:['Con mucho gusto. Nací en mil ochocientos dieciocho en Salford, hijo de un cervecero. Fui un niño enfermizo y estudié en casa. Llevé la cervecería de mi familia, y de noche hacía experimentos. Así descubrí que el calor y el trabajo son la misma cosa: energía. ¿Les cuento de mi maestro Dalton o de mi rueda de paletas?']},
- {id:'nacimiento', k:['donde naciste','cuando naciste','donde nacio','cuando nacio','nacimiento','salford','tu cumpleanos','infancia','nino','niñez','de chico'],
-  r:['Nací el veinticuatro de diciembre de mil ochocientos dieciocho, en Salford, junto a Manchester. De niño tenía la espalda débil y fui muy tímido, así que estudié en casa con mi hermano Benjamin.']},
- {id:'familia', k:['tu papa','tu padre','tu madre','tu familia','cerveceria','cerveza','cervecero','hermano','benjamin'],
-  r:['Mi padre, Benjamin Joule, tenía una cervecería próspera en Salford. Yo la administré muchos años. La cervecería me enseñó algo valioso: medir temperaturas con mucho cuidado. En una cervecería, un grado de más arruina la cerveza.']},
- {id:'dalton', k:['dalton','maestro','profesor','estudiaste','escuela','universidad','quien te enseno'],
-  r:['A los dieciséis años, mi hermano y yo tomamos clases con John Dalton, el de la teoría atómica. Nos enseñó aritmética, geometría y química. De él aprendí a amar la medición precisa. Nunca fui a la universidad: mi laboratorio fue mi casa.']},
- {id:'leyjoule', k:['ley de joule','corriente','electricidad','resistencia','alambre','efecto joule','calor electrico','foco','resistencia electrica','1840','1841'],
-  r:['Hacia mil ochocientos cuarenta medí que una corriente eléctrica calienta un alambre en proporción a su resistencia y al cuadrado de la corriente. Hoy le dicen la ley de Joule. Por eso se calientan sus aparatos eléctricos, mis jóvenes amigos.']},
- {id:'motor', k:['motor electrico','electroiman','iman','magnet','magnetostriccion','motores'],
-  r:['De joven soñaba con que los motores eléctricos reemplazaran a las máquinas de vapor. Construí electroimanes y descubrí que el hierro cambia un poquito de tamaño al magnetizarse. Pero mis cuentas mostraron que el carbón aún era más barato que las baterías de zinc.']},
- {id:'paletas', k:['rueda de paletas','paletas','experimento','experimento famoso','pesas','agua se calienta','como lo mediste','como lo medi','tu descubrimiento','descubrimiento','descubriste'],
-  r:['Mi experimento más famoso es la rueda de paletas. Unas pesas caen y hacen girar unas paletas dentro de un barril de agua. El roce calienta el agua un poquito, apenas una fracción de grado. Así medí que el trabajo y el calor son lo mismo: energía. ¿Quieren saber el número que encontré?']},
- {id:'equivalente', k:['equivalente mecanico','numero','4.18','4,18','cuatro punto','caloria','cuanto trabajo','que numero','el numero','cifra'],
-  r:['Encontré que hace falta el trabajo de unas setecientas setenta y dos libras cayendo un pie para calentar una libra de agua un grado Fahrenheit. En sus unidades: unos cuatro punto dieciocho joules calientan un gramo de agua un grado Celsius. Lo medí durante años para estar seguro.']},
- {id:'hallazgos', k:['hallazgos','hallazgo','aportes','aportaciones','logros','que descubriste','todos tus hallazgos','todo lo que descubriste','lista de descubrimientos','que mas descubriste','otros descubrimientos','mas descubrimientos'],
-  r:['Les resumo mis hallazgos. Uno, la ley del calor eléctrico. Dos, el equivalente mecánico del calor con mi rueda de paletas. Tres, que el hierro cambia de tamaño al magnetizarse. Cuatro, con William Thomson, que un gas que se expande libremente se enfría. Y todos dicen lo mismo: la energía no se pierde, se transforma.']},
- {id:'conservacion', k:['conservacion','se transforma','no se pierde','no se crea ni se destruye','primera ley','termodinamica','energia'],
-  r:['La energía no se pierde, solo se transforma. Se puede convertir de movimiento en calor, de electricidad en calor, de altura en velocidad, pero la cuenta total siempre cuadra. Eso es lo que hoy llaman la primera ley de la termodinámica.']},
- {id:'cork', k:['cork','1843','asociacion britanica','nadie te creyo','no te creian','royal society','rechazo','te ignoraron','aficionado'],
-  r:['En mil ochocientos cuarenta y tres presenté mis resultados en Cork, en Irlanda, y casi nadie dijo nada. La Royal Society rechazó mis artículos. Me veían como un cervecero aficionado. Pero los números bien medidos tienen paciencia: tarde o temprano convencen.']},
- {id:'thomson', k:['thomson','kelvin','oxford','1847','amigo','joule thomson','efecto joule-thomson','gas se enfria','refrigerador','gas'],
-  r:['En Oxford, en mil ochocientos cuarenta y siete, me pidieron ser breve. Pero un joven, William Thomson, después Lord Kelvin, se levantó a preguntarme. Nos hicimos grandes amigos. Juntos descubrimos que un gas que se expande sin hacer trabajo se enfría. Hoy sus refrigeradores usan esa idea.']},
- {id:'boda', k:['esposa','casaste','boda','luna de miel','cascada','alpes','amelia','matrimonio','novia','chamonix'],
-  r:['Me casé con Amelia Grimes en mil ochocientos cuarenta y siete. Les confieso algo: en la luna de miel por los Alpes llevé un termómetro para medir si el agua de una cascada estaba más caliente abajo que arriba. Debía estarlo, por la caída. ¡Amelia tuvo mucha paciencia conmigo!']},
- {id:'amelia', k:['murio tu esposa','muerte de amelia','que paso con amelia','viudo','hijos','hija','tus hijos'],
-  r:['Amelia murió muy joven, en mil ochocientos cincuenta y cuatro. Me quedaron dos hijos, Benjamin Arthur y Alice Amelia. Fue un tiempo triste. Seguí trabajando, que es lo que mejor sé hacer.']},
- {id:'honores', k:['premio','premios','medalla','medallas','reconocimiento','fellow','copley','honor','famoso'],
-  r:['En mil ochocientos cincuenta me aceptaron en la Royal Society, la misma que antes me rechazó. Después recibí la Medalla Real y la Medalla Copley. Y fui presidente de la Sociedad Literaria y Filosófica de Manchester, la que fue de mi maestro Dalton.']},
- {id:'unidad', k:['unidad','joule unidad','julio','joules','por que se llama','llevar tu nombre','nombre de una unidad','kilojoule'],
-  r:['Me contaron que la unidad de energía lleva mi nombre: el joule. Un joule es más o menos el trabajo de subir una manzana un metro. Me llena de orgullo, y de humildad. Yo solo medí con cuidado.']},
- {id:'muerte', k:['cuando moriste','como moriste','muerte','moriste','fallecio','sale','ultimos anos','vejez','donde estas enterrado'],
-  r:['Mis últimos años los pasé en Sale, cerca de Manchester, ya enfermo y con poco dinero. La Reina me dio una pensión. Morí en octubre de mil ochocientos ochenta y nueve. En mi tumba pusieron el número de mi equivalente mecánico del calor: setecientos setenta y dos punto cincuenta y cinco.']},
- /* ---- La atracción ---- */
- {id:'montana', k:['montana rusa','atraccion','el parque','parque','carrito','que tiene que ver','relacion','funcion','juego mecanico','tu atraccion','de que trata'],
-  r:['Soy el invitado de la Montaña Rusa. Arriba, el carrito guarda energía potencial por su altura. Al bajar, esa energía se vuelve energía cinética, velocidad. La altura que le dan al carrito es la velocidad que tendrá abajo. ¡Es mi rueda de paletas, pero con rieles!']},
- {id:'potencial', k:['potencial','altura','energia potencial','mgh','arriba','cima'],
-  r:['La energía potencial es masa por gravedad por altura. Mientras más alto suban el carrito, más energía guarda. Por eso la primera cima de una montaña rusa es siempre la más alta.']},
- {id:'cinetica', k:['cinetica','velocidad','rapido','abajo','energia cinetica','movimiento'],
-  r:['La energía cinética es un medio de la masa por la velocidad al cuadrado. Abajo, la altura ya se volvió velocidad. Sin fricción, la suma de potencial más cinética no cambia en todo el recorrido.']},
- {id:'rizo', k:['rizo','loop','vuelta completa','looping','dos veces y media','radio','circulo'],
-  r:['Para dar la vuelta completa al rizo, sin fricción, el carrito debe salir por lo menos de dos veces y media el radio del rizo. Si sale más bajo, arriba del rizo le falta velocidad y se cae. Eso le pasó a Mika en el episodio.']},
- {id:'friccion', k:['friccion','frena','se calienta','frenos','calor','rozamiento','se detiene','pierde energia','por que se para'],
-  r:['¡Aquí entra mi rueda de paletas! En una montaña rusa real, la fricción con los rieles y el aire convierte parte del movimiento en calor. La energía no desaparece: calienta las ruedas y el aire. Por eso cada cima debe ser más baja que la anterior.']},
- {id:'reto', k:['reto','respuesta','12 metros','doce metros','cuantos metros','desde que altura','24','30','36','ejercicio','problema'],
-  r:['¡El reto de la estación! No les daré la respuesta, mis jóvenes amigos. Pista: el rizo mide doce metros de radio, y ya les dije cuántas veces el radio debe medir la altura de salida. Multipliquen y díganme qué opción les sale.']},
- {id:'treinta', k:['es 30','son 30','treinta metros','sale 30','respuesta es 30','es treinta','son treinta'],
-  r:['¡Exacto! Dos veces y media por doce metros son treinta metros. ¡Bien medido! Así se trabaja en un laboratorio.']},
- {id:'mal', k:['es 24','son 24','veinticuatro','es 36','son 36','treinta y seis'],
-  r:['Mmm, no del todo. Equivocarse es parte del método; yo repetí mis experimentos durante años. Recuerden: dos veces y media el radio. Vuelvan a multiplicar.']},
- {id:'equipo', k:['mika','pico','chente','tato','tiko','dr moi','doctor moi','episodio','serie'],
-  r:['¡Ah, mis amigos del equipo! Mika empujó el carrito desde muy abajo y no completó el rizo, Pico se equivocó en sus cuentas, y Chente me llamó con su tablet. Y Tiko siempre dice: bien, pero falta lo demás.']},
- {id:'otros', k:['newton','galileo','huygens','otros cientificos'],
-  r:['He leído con mucho respeto a Newton, a Galileo y a Huygens. Sin las leyes del movimiento de Newton, yo no habría podido hablar de trabajo ni de energía. Pronto también podrán llamarles a ellos.']},
- /* ---- Personaje ---- */
- {id:'ia', k:['eres una ia','eres real','inteligencia artificial','robot','programa','te programo','eres un video','estas vivo','eres de verdad'],
-  r:['¿Programar? Yo solo sé de calibrar termómetros. Soy James Joule, de Salford, y les hablo desde mi estudio a través de este cuadro tan curioso. ¡Aunque tampoco entiendo cómo funciona!']},
- {id:'cuadro', k:['celular','telefono','videollamada','pantalla','como nos ves','tablet','internet','whatsapp'],
-  r:['La primera vez que este cuadro me habló me asusté muchísimo. Ahora me maravilla. Supongo que funciona con electricidad, como mis telégrafos, pero mucho más fina. ¡Qué tiempos tan asombrosos los suyos!']},
- {id:'consejo', k:['consejo','que nos recomiendas','como ser cientifico','motivacion','me equivoque','equivocarse'],
-  r:['Mi consejo: midan con cuidado, anoten todo y no se rindan si nadie les cree al principio. A mí me ignoraron años. Un buen número, repetido muchas veces, vale más que mil opiniones.']},
- {id:'gracias', k:['gracias','muchas gracias','te agradezco','excelente','genial','muy bien'],
-  r:['Al contrario, gracias a ustedes. Me alegra que la física les emocione. ¿Tienen otra pregunta?']},
- {id:'adios', k:['adios','hasta luego','bye','nos vemos','me voy','chao','hasta pronto'],
-  r:['Hasta pronto, mis jóvenes amigos. Recuerden: la energía no se pierde, solo se transforma. ¡Que les vaya muy bien en el parque!']},
- {id:'grosero', k:['tonto','idiota','estupido','pendejo','groseria','matar','sexo'],
-  r:['Ese asunto no es de mi laboratorio. Mejor díganme, ¿qué atracción del parque les toca hoy?']},
-];
 const NO_SE = [
  'Eso no lo he medido, y no me gusta afirmar lo que no he medido. ¿Me preguntan sobre mi vida, mis experimentos o la Montaña Rusa?',
  'Mmm, no estoy seguro de entender, querido colega. Este cuadro a veces no se escucha bien. ¿Me lo repiten?',
@@ -274,19 +200,28 @@ const CHIPS = [
 /* ---------- utilidades ---------- */
 const $ = id => document.getElementById(id);
 const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[¿?¡!.,;:]/g,' ').replace(/\s+/g,' ').trim();
-const usados = {};
-function pensar(texto){
-  const t = ' '+norm(texto)+' ';
-  let mejor=null, pts=0;
-  for(const tema of TEMAS){
-    let p=0;
-    for(const k of tema.k){ const kk=norm(k); if(t.includes(' '+kk+' ')||(kk.length>5&&t.includes(kk))) p+=kk.length; }
-    if(p>pts){pts=p;mejor=tema;}
+const VACIAS=new Set('el la los las un una unos unas de del al a y o que en por para con como me te se le lo su sus tu tus mi mis es son fue era ser hay muy mas pero si no ya yo usted ustedes nos oye oiga señor senor profe dime dinos cuentame cuentanos podrias puedes sabes quiero queremos saber explica explicame este esta esto eso esa ese'.split(' '));
+const raiz=w=>w.length>4?w.replace(/(es|s)$/,''):w;
+const fichas=t=>norm(t).split(' ').filter(w=>w&&!VACIAS.has(w)).map(raiz);
+let IDX=null;
+function indexar(){ const df={}; const items=[]; (window.BASE_JOULE||[]).forEach(it=>it.p.forEach(f=>{ const tk=[...new Set(fichas(f))]; items.push({it,f:norm(f),tk}); tk.forEach(w=>df[w]=(df[w]||0)+1); }));
+  const N=items.length; const idf=w=>Math.log(1+N/((df[w]||0)+1)); IDX={items,idf}; }
+const usados={};
+function buscar(texto){
+  if(!IDX) indexar(); const q=norm(texto), qt=new Set(fichas(texto)); let mejor=null, pts=0;
+  let qTot=0; qt.forEach(w=>qTot+=IDX.idf(w));
+  for(const x of IDX.items){
+    let comun=0,total=0; x.tk.forEach(w=>{ const v=IDX.idf(w); total+=v; if(qt.has(w)) comun+=v; });
+    if(!comun) continue;
+    const cubreFrase=total?comun/total:0, cubrePregunta=qTot?comun/qTot:0;
+    let sc=cubreFrase*(0.35+0.65*cubrePregunta);
+    if(x.f.length>3&&(' '+q+' ').includes(' '+x.f+' ')) sc=Math.max(sc,0.55+0.45*cubrePregunta);
+    if(sc>pts){pts=sc;mejor=x.it;}
   }
-  if(!mejor) return NO_SE[Math.floor(Math.random()*NO_SE.length)];
-  const i = (usados[mejor.id]||0) % mejor.r.length; usados[mejor.id]=i+1;
-  return mejor.r[i];
+  return {it:mejor,sc:pts};
 }
+function respuestaDe(it){ const i=(usados[it.id]||0)%it.r.length; usados[it.id]=i+1; return it.r[i]; }
+function pensar(texto){ const b=buscar(texto); return b.it&&b.sc>=.3?respuestaDe(b.it):NO_SE[Math.floor(Math.random()*NO_SE.length)]; }
 
 /* ---------- agenda ---------- */
 let actual = CONTACTOS[0];
@@ -391,7 +326,8 @@ function mostrarSub(t){ $('subt').innerHTML=t?`<span>${t}</span>`:''; }
 function estado(t){ $('oye').textContent=t||''; }
 function callar(){ turno++; hablando=false; try{aV.pause();}catch(e){} try{speechSynthesis.cancel();}catch(e){} try{vC.pause();}catch(e){} modoHabla(false); }
 
-function vozDe(frase){ return fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({texto:'x',inicio:frase,voz:VOZ_IA})}).then(r=>r.ok?r.json():null).then(d=>d&&d.audio).catch(()=>null); }
+const CACHE_VOZ=new Map();
+function vozDe(frase){ if(CACHE_VOZ.has(frase)) return CACHE_VOZ.get(frase); const pr=fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({texto:'x',inicio:frase,voz:VOZ_IA})}).then(r=>r.ok?r.json():null).then(d=>{ const a=d&&d.audio; if(!a) CACHE_VOZ.delete(frase); return a; }).catch(()=>{ CACHE_VOZ.delete(frase); return null; }); CACHE_VOZ.set(frase,pr); return pr; }
 function partir(texto){ const fr=(texto.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[texto]).map(x=>x.trim()).filter(Boolean); const p=[]; fr.forEach(f=>{ if(p.length&&(f.split(' ').length<6||p[p.length-1].split(' ').length<6)) p[p.length-1]+=' '+f; else p.push(f); }); return p; }
 async function decir(texto, primerAudio){
   const yo=++turno; hablando=true; mostrarSub(texto); estado('');
@@ -419,15 +355,19 @@ function decirClip(id,texto){
 
 /* ---------- cerebro ---------- */
 async function preguntarIA(datos){
+  // 1) ¿Está en la base de Joule? Entonces contesta gratis, sin IA.
+  if(datos.texto){ const b=buscar(datos.texto); log('base local',b.it?b.it.id:'-',b.sc.toFixed(2));
+    if(b.it&&b.sc>=.62){ const r=respuestaDe(b.it); historial.push({rol:'tu',texto:datos.texto},{rol:'joule',texto:r}); historial=historial.slice(-8); estado(''); return decir(r); } }
   pensando=true; estado('Joule está pensando…'); const t0=Date.now();
   try{
     if(usarLocal) throw new Error('modo local');
     const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),30000);
-    const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...datos,historial,voz:VOZ_IA,sinVoz:true}),signal:ctl.signal});
+    const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...datos,historial:historial.slice(-6),voz:VOZ_IA,sinVoz:true,soloOido:!!datos.audio}),signal:ctl.signal});
     clearTimeout(to); if(!r.ok) throw new Error('servidor '+r.status);
     const d=await r.json(); pensando=false; log('respuesta en',Date.now()-t0,'ms','oyó:',d.pregunta||'(nada)','con',d.oido,'cerebro:',d.cerebro); if(d.fallos&&d.fallos.length) log('IAs que fallaron',d.fallos);
     if(d.nada||!d.pregunta){ estado('No te escuché. Mantén presionado el micrófono mientras hablas, un poco más cerca.'); return; }
     if(datos.audio) $('tuDijiste').textContent='Tú: '+d.pregunta;
+    if(d.soloOido){ pensando=false; return preguntarIA({texto:d.pregunta}); }
     if(d.sinCerebro){ log('todas las IAs sin cuota: uso la memoria de Joule'); d.respuesta=pensar(d.pregunta); }
     historial.push({rol:'tu',texto:d.pregunta},{rol:'joule',texto:d.respuesta}); historial=historial.slice(-12);
     if(enLlamada) await decir(d.respuesta);
