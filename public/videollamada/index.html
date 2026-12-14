@@ -338,6 +338,21 @@ async function decir(texto, audioB64){
   if(yo!==turno) return; hablando=false; vid.pause(); vid.classList.add('respira');
   if(enLlamada){ setTimeout(()=>{ if(enLlamada&&!hablando&&!pensando) escuchar(); },350); }
 }
+/* Pide la voz frase por frase (en paralelo) y empieza a hablar en cuanto llega la primera */
+function vozDe(frase){ return fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({texto:'x',inicio:frase,voz:VOZ_IA})}).then(r=>r.ok?r.json():null).then(d=>d&&d.audio).catch(()=>null); }
+async function decirPorPartes(texto){
+  const fr=(texto.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[texto]).map(x=>x.trim()).filter(Boolean);
+  const partes=[]; for(let i=0;i<fr.length;i++){ if(i&&fr[i].split(' ').length<5&&partes.length){partes[partes.length-1]+=' '+fr[i];} else partes.push(fr[i]); }
+  const audios=partes.map(vozDe);
+  const yo=++turno; hablando=true; pararGrabacion(); mostrarSub(texto); estado('');
+  for(let i=0;i<partes.length;i++){
+    const a=await audios[i]; if(yo!==turno||!enLlamada) return;
+    try{ if(a) await tocarMp3(a); else await vozCelular(partes[i]); }catch(e){}
+    if(yo!==turno) return;
+  }
+  hablando=false; Rostro.callar();
+  if(enLlamada) setTimeout(()=>{ if(enLlamada&&!hablando&&!pensando) escuchar(); },350);
+}
 function callar(){ turno++; hablando=false; if(fuenteVoz){try{fuenteVoz.stop();}catch(e){}} if('speechSynthesis' in window) speechSynthesis.cancel(); Rostro.callar(); vid.pause(); vid.classList.add('respira'); }
 
 /* ---- cerebro: IA en Cloudflare (o local si no hay) ---- */
@@ -346,13 +361,13 @@ async function preguntarIA(datos){
   try{
     if(usarLocal) throw 0;
     const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),25000);
-    const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...datos,historial,voz:VOZ_IA}),signal:ctl.signal});
+    const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...datos,historial,voz:VOZ_IA,sinVoz:!datos.inicio}),signal:ctl.signal});
     clearTimeout(to); if(!r.ok) throw new Error(r.status);
     const d=await r.json(); pensando=false; if(d.motor) console.log('voz:',d.motor,d.error||'');
     if(d.nada){ estado('No te escuché bien, háblale otra vez un poco más fuerte'); if(enLlamada) escuchar(); return; }
     if(datos.audio) estado('Tú: '+d.pregunta);
     if(!datos.inicio){ historial.push({rol:'tu',texto:d.pregunta},{rol:'joule',texto:d.respuesta}); historial=historial.slice(-12); }
-    if(enLlamada) await decir(d.respuesta,d.audio);
+    if(enLlamada) await (d.audio? decir(d.respuesta,d.audio) : decirPorPartes(d.respuesta));
   }catch(e){
     pensando=false;
     if(datos.audio){ usarLocal=true; aviso('No pude conectar con la mente de Joule (¿sin internet?). Mientras, contesta con lo que sabe de memoria: usa el teclado o los botones.'); return; }
