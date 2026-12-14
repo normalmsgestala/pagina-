@@ -11,7 +11,7 @@
 <meta property="og:image" content="joule.jpg">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="joule.jpg">
-<link rel="preload" href="joule-cara.jpg" as="image">
+<link rel="preload" href="joule-escucha.mp4" as="video">
 <style>
 :root{--bg:#0b141a;--panel:#111b21;--line:#222d34;--txt:#e9edef;--sub:#8696a0;--verde:#00a884;--rojo:#f15c6d;--naranja:#f28c28}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -52,7 +52,15 @@ header p{color:var(--sub);font-size:13px;margin-top:2px}
 /* ---------- Llamada ---------- */
 .llamada{background:#000}
 .escena{position:absolute;inset:0;overflow:hidden;background:#120d08}
-#cJoule{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0%}
+.vj{position:absolute;left:0;right:0;top:0;width:100%;height:66%;object-fit:cover;object-position:50% 15%;-webkit-mask-image:linear-gradient(#000 85%,transparent);mask-image:linear-gradient(#000 85%,transparent);opacity:0;transition:opacity .25s}
+.vj.visible{opacity:1}
+#diag{position:absolute;left:8px;right:8px;top:calc(70px + env(safe-area-inset-top));max-height:40%;overflow:auto;z-index:20;background:rgba(0,0,0,.82);color:#9fe8d4;font:11px/1.35 ui-monospace,monospace;padding:8px;border-radius:8px;white-space:pre-wrap;display:none}
+.tudijiste{position:absolute;left:12px;right:118px;top:calc(96px + env(safe-area-inset-top));z-index:4;color:#d1d7db;font-size:13px;text-align:left;text-shadow:0 1px 3px #000}
+.nivelbox{position:absolute;left:30%;right:30%;bottom:calc(92px + env(safe-area-inset-bottom));height:4px;z-index:6;border-radius:2px;overflow:hidden}
+#nivel{height:100%;background:#00a884;transform:scaleX(0);transform-origin:left;transition:transform .08s}
+.ctl.mic{width:74px;height:74px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.banner{display:none;margin:8px 16px 0;background:#3b2a12;border:1px solid #f28c28;color:#ffd2a6;border-radius:10px;padding:10px 12px;font-size:13px}
+.banner button{margin-top:8px;background:#f28c28;border:0;color:#111;border-radius:16px;padding:7px 14px;font-weight:600}
 .respira{animation:respira 4.5s ease-in-out infinite}
 @keyframes respira{0%,100%{transform:scale(1.02) translateY(0)}50%{transform:scale(1.035) translateY(-4px)}}
 .vineta{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,transparent 55%,rgba(0,0,0,.55));}
@@ -97,8 +105,9 @@ svg{width:24px;height:24px;fill:currentColor}
     <p>Campus LEAF · El Parque · Videollamadas</p>
     <input class="buscar" id="buscar" placeholder="Buscar científico…" autocomplete="off">
   </header>
+  <div class="banner" id="bannerApp">Estás abriendo esto dentro de otra app, y ahí el micrófono suele fallar. Para que Joule te escuche, ábrelo en <b>Safari</b> (iPhone) o <b>Chrome</b> (Android).<br><button onclick="copiarEnlace()">Copiar enlace</button></div>
   <div class="lista" id="lista"></div>
-  <div class="pie">Toca a un científico para llamarle. Necesita permiso de micrófono para platicar.</div>
+  <div class="pie">Toca a un científico para llamarle. Para hablarle, mantén presionado el micrófono.</div>
 </section>
 
 <!-- ================= FICHA ================= -->
@@ -119,20 +128,26 @@ svg{width:24px;height:24px;fill:currentColor}
 <!-- ================= LLAMADA ================= -->
 <section class="pantalla llamada oculta" id="llamada">
   <div class="escena">
-    <canvas id="cJoule"></canvas>
+    <video id="vEscucha" class="vj visible" src="joule-escucha.mp4" poster="joule-poster.jpg" muted playsinline loop preload="auto"></video>
+    <video id="vHabla" class="vj" src="joule-habla.mp4" muted playsinline loop preload="auto"></video>
+    <video id="vClip" class="vj" playsinline preload="none"></video>
+    <audio id="aVoz" preload="auto"></audio>
     <div class="vineta"></div>
     <div class="velo" id="velo"></div>
   </div>
   <div class="estado"><b id="lNombre">James P. Joule</b><small id="lTiempo">00:00</small><div class="cifrado">🔒 Desde Salford, Inglaterra · 1850</div></div>
   <video id="miCam" muted playsinline autoplay></video>
+  <div class="tudijiste" id="tuDijiste"></div>
+  <div id="diag"></div>
   <div class="subt" id="subt"></div>
+  <div class="nivelbox"><div id="nivel"></div></div>
   <div class="oye" id="oye"></div>
   <div class="chips" id="chips"></div>
   <div class="escribir" id="escribir"><input id="txt" placeholder="Escríbele a Joule…" enterkeyhint="send"><button onclick="enviarTexto()">➤</button></div>
   <div class="controles">
     <button class="ctl" id="bCam" onclick="toggleCam()" title="Cámara"><svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg></button>
     <button class="ctl" id="bTec" onclick="toggleTeclado()" title="Escribir"><svg viewBox="0 0 24 24"><path d="M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/></svg></button>
-    <button class="ctl mic" id="bMic" onclick="toggleMic()" title="Hablar"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
+    <button class="ctl mic" id="bMic" title="Mantén presionado para hablar"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
     <button class="ctl colgar" onclick="colgar()" title="Colgar"><svg viewBox="0 0 24 24" style="transform:rotate(135deg)"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8z"/></svg></button>
   </div>
   <div class="conectando" id="conectando"><img src="joule.jpg" alt=""><b>James Prescott Joule</b><small id="cTexto">Llamando…</small></div>
@@ -140,7 +155,6 @@ svg{width:24px;height:24px;fill:currentColor}
 </section>
 
 </div>
-<script src="rostro.js"></script>
 <script>
 /* =====================================================================
    CONTACTOS DE LA AGENDA
@@ -242,12 +256,19 @@ const NO_SE = [
  'Mmm, no estoy seguro de entender, querido colega. Este cuadro a veces no se escucha bien. ¿Me lo repiten?',
  'Buena pregunta, pero sale de mi laboratorio. Pregúntenme de energía, de calor o de la Montaña Rusa.'
 ];
+// Botones con respuesta fija. Si existe clips/<id>.mp4 (labios perfectos, hecho en Colab), se usa ese video.
 const CHIPS = [
- ['📜 Tu vida','Cuéntanos tu vida, desde que eras niño'],['🔬 Tus hallazgos','¿Qué descubriste en tu vida como científico?'],['🎢 La Montaña Rusa','¿Qué tiene que ver tu trabajo con la montaña rusa del parque?'],
- ['⚙️ Rueda de paletas','¿Cómo fue tu experimento de la rueda de paletas?'],['🔁 El rizo','¿Desde qué altura debe salir el carrito para completar el rizo?'],['🔥 Fricción','¿Qué pasa con la energía cuando hay fricción en la montaña rusa?'],
- ['🤝 Kelvin','¿Cómo conociste a William Thomson?'],['💍 Luna de miel','¿Es cierto lo del termómetro en tu luna de miel?'],['🎯 El reto','Ayúdanos con el reto de la estación'],['🤖 ¿Eres real?','¿Eres real o eres una inteligencia artificial?'],
+ ['📜 Tu vida','Cuéntanos tu vida',{id:'vida',t:'Nací en Salford, Inglaterra, en mil ochocientos dieciocho, hijo de un cervecero. Fui un niño enfermizo y estudié en casa; a los dieciséis años tuve como maestro a John Dalton. De día llevaba la cervecería y de noche hacía experimentos. Así descubrí que el calor y el trabajo son la misma cosa: energía.'}],
+ ['🔬 Tus hallazgos','¿Qué descubriste?',{id:'hallazgos',t:'Descubrí que una corriente eléctrica calienta un alambre según su resistencia y el cuadrado de la corriente; hoy le llaman la ley de Joule. Con mi rueda de paletas medí el equivalente mecánico del calor. Y con mi amigo William Thomson encontré que un gas que se expande libremente se enfría.'}],
+ ['🎢 La Montaña Rusa','¿Qué tiene que ver tu trabajo con la montaña rusa?',{id:'montana',t:'Todo, mis jóvenes amigos. Arriba, el carrito guarda energía potencial por su altura. Al bajar, esa energía se vuelve velocidad. La energía no se pierde, solo se transforma: la altura que le dan al carrito es la velocidad que tendrá abajo. Es mi rueda de paletas, pero con rieles.'}],
+ ['⚙️ Rueda de paletas','¿Cómo fue tu experimento de la rueda de paletas?',{id:'paletas',t:'Puse unas paletas dentro de un barril con agua. Unas pesas, al caer, las hacían girar, y el roce calentaba el agua apenas una fracción de grado. Medí con mucho cuidado y encontré que hacen falta unos cuatro punto dieciocho joules para calentar un gramo de agua un grado.'}],
+ ['🔁 El rizo','¿Desde qué altura debe salir el carrito para completar el rizo?',{id:'rizo',t:'Para dar la vuelta completa al rizo, sin fricción, el carrito debe salir por lo menos de dos veces y media el radio del rizo. Si sale más bajo, arriba le falta velocidad y se despega del riel. Eso le pasó a Mika en el episodio.'}],
+ ['🔥 Fricción','¿Qué pasa con la energía cuando hay fricción?',{id:'friccion',t:'La fricción con los rieles y con el aire convierte parte del movimiento en calor. La energía no desaparece: calienta las ruedas, los frenos y el aire. Por eso cada cima de la montaña rusa debe ser más baja que la anterior.'}],
+ ['🤝 Kelvin','¿Cómo conociste a William Thomson?',{id:'kelvin',t:'En Oxford, en mil ochocientos cuarenta y siete, me pidieron ser breve porque casi nadie me hacía caso. Pero un joven, William Thomson, se levantó a hacerme preguntas. Desde entonces fuimos amigos, y juntos descubrimos que un gas que se expande sin hacer trabajo se enfría.'}],
+ ['💍 Luna de miel','¿Es cierto lo del termómetro en tu luna de miel?',{id:'lunademiel',t:'Ja, sí, es cierto. Me casé con Amelia en mil ochocientos cuarenta y siete, y en los Alpes llevé un termómetro para medir si el agua de una cascada estaba más caliente abajo que arriba. Debía estarlo, por la caída. Amelia tuvo muchísima paciencia conmigo.'}],
+ ['🎯 El reto','Ayúdanos con el reto de la estación',{id:'reto',t:'No les daré la respuesta, mis jóvenes amigos, pero sí una pista. El rizo mide doce metros de radio, y ya les dije cuántas veces el radio debe medir la altura de salida. Multipliquen y díganme qué opción les sale: veinticuatro, treinta o treinta y seis metros.'}],
+ ['🤖 ¿Eres real?','¿Eres real o eres una inteligencia artificial?',{id:'real',t:'¿Inteligencia artificial? Yo solo sé de calibrar termómetros. Soy James Joule, de Salford, y les hablo desde mi estudio a través de este cuadro tan curioso. Aunque, la verdad, tampoco entiendo cómo funciona.'}],
 ];
-const SALUDO_VIEJO = '¿Eh? ¡El cuadro se encendió otra vez! Buenas, mis jóvenes amigos, soy James Prescott Joule, desde Salford. ¿Desde qué parte del parque me llaman hoy?';
 
 /* ---------- utilidades ---------- */
 const $ = id => document.getElementById(id);
@@ -294,192 +315,196 @@ function aviso(t,enAgenda){ if(enAgenda){alert(t);return;} $('avisoTxt').textCon
    Cerebro + voz: /api/joule/turno (Workers AI). Si no hay internet o IA,
    usa el cerebro local de arriba y la voz del celular.
    ===================================================================== */
+/* =====================================================================
+   VIDEOLLAMADA (versión 3)
+   - Oído: mantén presionado el micrófono para hablar (o tócalo una vez para
+     empezar y otra para enviar). También sirve el dictado del teclado.
+   - Voz: un solo <audio> (lo que mejor funciona en iPhone), grave y pausada.
+   - Imagen: video real de Joule (habla / escucha). Si existen videos con
+     labios perfectos en clips/, los usa para las preguntas de los botones.
+   - Diagnóstico: agrega ?diag=1 al enlace o toca 3 veces el nombre de arriba.
+   ===================================================================== */
 const API='/api/joule/turno';
-const VOZ_IA=new URLSearchParams(location.search).get('voz')||'nestor';          // voces masculinas: nestor, sirio, alvaro, aquila, javier
-const TONO_ANCIANO=0.88;        // <1 = más grave y pausado (voz de señor mayor)
+const P=new URLSearchParams(location.search);
+const VOZ_IA=P.get('voz')||'nestor';
+const TONO=0.9;                       // < 1 = voz más grave y pausada
 let historial=[], hablando=false, enLlamada=false, pensando=false, turno=0, usarLocal=false;
-const vid={play(){return Promise.resolve()},pause(){},classList:{add(){},remove(){}},playbackRate:1,paused:true,currentTime:0};
-let ac=null, micStream=null, micSrc=null, micAn=null, vadTimer=null, grabador=null, trozos=[], grabando=false, ultimaVoz=0, inicioGrab=0, oidoActivo=false, fuenteVoz=null;
 
-function audioCtx(){ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); if(ac.state==='suspended') ac.resume(); return ac; }
-function mostrarSub(t){ $('subt').innerHTML=t?`<span>${t}</span>`:''; }
-function estado(t){ $('oye').textContent=t||''; }
+/* ---------- diagnóstico ---------- */
+const LOG=[];
+function log(...a){ const t=new Date().toLocaleTimeString('es-MX',{hour12:false}); const l=t+' '+a.map(x=>typeof x==='string'?x:JSON.stringify(x)).join(' '); LOG.push(l); if(LOG.length>60)LOG.shift(); const d=$('diag'); if(d&&d.style.display==='block') d.textContent=LOG.slice().reverse().join('\n'); console.log(l); }
+function toggleDiag(on){ const d=$('diag'); d.style.display=(on??d.style.display!=='block')?'block':'none'; d.textContent=LOG.slice().reverse().join('\n'); }
+let toques=0; $('lNombre').addEventListener('click',()=>{ toques++; setTimeout(()=>toques=0,900); if(toques>=3){toques=0;toggleDiag();} });
+window.addEventListener('error',e=>log('ERROR',e.message));
+log('navegador',navigator.userAgent.slice(0,120));
 
-/* ---- video: se mueve solo cuando sale sonido de su voz ---- */
-function animarConVoz(an){ Rostro.conAudio(an); }
-/* ---- reproducir la voz de la IA con tono de anciano ---- */
-async function tocarMp3(b64){
-  const c=audioCtx(); const bin=atob(b64); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
-  const buf=await c.decodeAudioData(u.buffer);
+/* ---------- navegador dentro de otra app ---------- */
+const UA=navigator.userAgent;
+const esIOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const enOtraApp=/FBAN|FBAV|Instagram|Line\/|WhatsApp|GSA\/|; wv\)|Claude/i.test(UA)||(esIOS&&!/Safari\//.test(UA));
+if(enOtraApp){ $('bannerApp').style.display='block'; log('abierto dentro de otra app'); }
+function copiarEnlace(){ const u=location.origin+location.pathname; (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>$('bannerApp').innerHTML='✅ Enlace copiado. Ábrelo en <b>'+(esIOS?'Safari':'Chrome')+'</b> y pégalo.').catch(()=>prompt('Copia este enlace y ábrelo en '+(esIOS?'Safari':'Chrome')+':',u)); }
+
+/* ---------- imagen: videos reales ---------- */
+const vE=$('vEscucha'), vH=$('vHabla'), vC=$('vClip');
+function mostrar(v){ [vE,vH,vC].forEach(x=>x.classList.toggle('visible',x===v)); }
+function modoHabla(on){ if(on){ vH.play().catch(()=>{}); mostrar(vH); } else { vE.play().catch(()=>{}); mostrar(vE); setTimeout(()=>{ if(!hablando) vH.pause(); },400); } }
+
+/* ---------- voz ---------- */
+const aV=$('aVoz');
+function preparaAudio(){ try{ aV.preservesPitch=false; aV.mozPreservesPitch=false; aV.webkitPreservesPitch=false; }catch(e){} }
+function desbloquear(){ // iPhone: el audio y los videos se "activan" con el toque del usuario
+  preparaAudio(); aV.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; aV.play().catch(()=>{});
+  [vE,vH].forEach(v=>{ v.play().then(()=>{ if(v===vH) v.pause(); }).catch(()=>{}); });
+}
+function tocar(b64){
   return new Promise(res=>{
-    const src=c.createBufferSource(); src.buffer=buf; src.playbackRate.value=TONO_ANCIANO;
-    const lp=c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=4200;        // le quita lo "digital"
-    const cal=c.createBiquadFilter(); cal.type='peaking'; cal.frequency.value=180; cal.gain.value=4; cal.Q.value=.8; // cuerpo de voz grave
-    const an=c.createAnalyser(); an.fftSize=1024;
-    src.connect(cal).connect(lp).connect(c.destination); lp.connect(an);
-    fuenteVoz=src; src.onended=()=>{ fuenteVoz=null; Rostro.callar(); res(); }; src.start(); animarConVoz(an);
+    let listo=false; const fin=(m)=>{ if(listo)return; listo=true; log('voz terminó',m); res(); };
+    preparaAudio(); aV.onended=()=>fin('ok'); aV.onerror=()=>fin('error de audio');
+    aV.src='data:audio/mpeg;base64,'+b64; aV.playbackRate=TONO; preparaAudio();
+    const p=aV.play(); if(p) p.then(()=>{ aV.playbackRate=TONO; log('voz sonando'); }).catch(e=>{ log('no pudo sonar',e.message); fin('bloqueado'); });
+    setTimeout(()=>{ if(!listo&&(aV.paused||aV.ended)) fin('tiempo'); }, 60000);
   });
 }
-/* voz del celular (plan B) */
-let vozLocal=null;
-function elegirVoz(){ const vs=speechSynthesis.getVoices().filter(v=>/^es/i.test(v.lang));
-  vozLocal=vs.find(v=>/jorge|raul|raúl|diego|juan|pablo|carlos|enrique|jose|josé|andres|andrés|alvaro|álvaro|jorge|male|hombre|masculin/i.test(v.name))||null; }
-if('speechSynthesis' in window){ elegirVoz(); speechSynthesis.onvoiceschanged=elegirVoz; }
-function vozCelular(t){ return new Promise(res=>{ if(!('speechSynthesis' in window)||!vozLocal){ estado('🔇 (sin voz de hombre disponible: lee el subtítulo)'); Rostro.simular(true); return setTimeout(()=>{Rostro.callar();res();},Math.max(3000,t.length*70)); } if(false) return setTimeout(res,Math.max(2500,t.length*65));
-  speechSynthesis.cancel(); Rostro.simular(true);
-  const fr=t.match(/[^.!?]+[.!?]*/g)||[t]; let i=0; const yo=turno;
-  const sig=()=>{ if(yo!==turno||i>=fr.length||!enLlamada){Rostro.callar();return res();}
-    const u=new SpeechSynthesisUtterance(fr[i++].trim()); u.lang='es-MX'; if(vozLocal)u.voice=vozLocal; u.rate=.88; u.pitch=.6; u.onend=sig; u.onerror=sig; speechSynthesis.speak(u); };
-  sig(); }); }
+function mostrarSub(t){ $('subt').innerHTML=t?`<span>${t}</span>`:''; }
+function estado(t){ $('oye').textContent=t||''; }
+function callar(){ turno++; hablando=false; try{aV.pause();}catch(e){} try{vC.pause();}catch(e){} modoHabla(false); }
 
-async function decir(texto, audioB64){
-  const yo=++turno; hablando=true; pararGrabacion(true); mostrarSub(texto); estado('');
-  try{ if(audioB64) await tocarMp3(audioB64); else await vozCelular(texto); }catch(e){ await vozCelular(texto); }
-  if(yo!==turno) return; hablando=false; vid.pause(); vid.classList.add('respira');
-  if(enLlamada){ setTimeout(()=>{ if(enLlamada&&!hablando&&!pensando) escuchar(); },350); }
-}
-/* Pide la voz frase por frase (en paralelo) y empieza a hablar en cuanto llega la primera */
 function vozDe(frase){ return fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({texto:'x',inicio:frase,voz:VOZ_IA})}).then(r=>r.ok?r.json():null).then(d=>d&&d.audio).catch(()=>null); }
-async function decirPorPartes(texto){
-  const fr=(texto.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[texto]).map(x=>x.trim()).filter(Boolean);
-  const partes=[]; for(let i=0;i<fr.length;i++){ if(i&&fr[i].split(' ').length<5&&partes.length){partes[partes.length-1]+=' '+fr[i];} else partes.push(fr[i]); }
-  const audios=partes.map(vozDe);
-  const yo=++turno; hablando=true; pararGrabacion(); mostrarSub(texto); estado('');
+function partir(texto){ const fr=(texto.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[texto]).map(x=>x.trim()).filter(Boolean); const p=[]; fr.forEach(f=>{ if(p.length&&(f.split(' ').length<6||p[p.length-1].split(' ').length<6)) p[p.length-1]+=' '+f; else p.push(f); }); return p; }
+async function decir(texto, primerAudio){
+  const yo=++turno; hablando=true; mostrarSub(texto); estado('');
+  const partes=primerAudio?[texto]:partir(texto); const audios=primerAudio?[Promise.resolve(primerAudio)]:partes.map(vozDe);
+  modoHabla(true);
   for(let i=0;i<partes.length;i++){
     const a=await audios[i]; if(yo!==turno||!enLlamada) return;
-    try{ if(a) await tocarMp3(a); else await vozCelular(partes[i]); }catch(e){}
+    if(a) await tocar(a); else { log('sin voz para frase',i); await new Promise(r=>setTimeout(r,Math.max(1800,partes[i].length*60))); }
     if(yo!==turno) return;
   }
-  hablando=false; Rostro.callar();
-  if(enLlamada) setTimeout(()=>{ if(enLlamada&&!hablando&&!pensando) escuchar(); },350);
+  hablando=false; modoHabla(false); if(enLlamada) estado(textoMic());
 }
-function callar(){ turno++; hablando=false; if(fuenteVoz){try{fuenteVoz.stop();}catch(e){}} if('speechSynthesis' in window) speechSynthesis.cancel(); Rostro.callar(); vid.pause(); vid.classList.add('respira'); }
+/* video con labios perfectos (si ya se generó en Colab) */
+let CLIPS={};
+fetch('clips/lista.json').then(r=>r.ok?r.json():{}).then(j=>{ CLIPS=j||{}; log('clips disponibles',Object.keys(CLIPS).length); }).catch(()=>{});
+function decirClip(id,texto){
+  return new Promise(res=>{
+    const yo=++turno; hablando=true; mostrarSub(texto); estado('');
+    vC.src='clips/'+CLIPS[id]; vC.muted=false; preparaAudio(); vC.playbackRate=1;
+    vC.onended=()=>{ if(yo===turno){ hablando=false; modoHabla(false); estado(textoMic()); } res(); };
+    vC.onerror=()=>{ log('clip falló',id); hablando=false; decir(texto).then(res); };
+    vC.play().then(()=>mostrar(vC)).catch(e=>{ log('clip bloqueado',e.message); hablando=false; decir(texto).then(res); });
+  });
+}
 
-/* ---- cerebro: IA en Cloudflare (o local si no hay) ---- */
+/* ---------- cerebro ---------- */
 async function preguntarIA(datos){
-  pensando=true; estado('Joule está pensando…'); vid.classList.add('respira');
+  pensando=true; estado('Joule está pensando…'); const t0=Date.now();
   try{
-    if(usarLocal) throw 0;
-    const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),25000);
-    const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...datos,historial,voz:VOZ_IA,sinVoz:!datos.inicio}),signal:ctl.signal});
-    clearTimeout(to); if(!r.ok) throw new Error(r.status);
-    const d=await r.json(); pensando=false; if(d.motor) console.log('voz:',d.motor,d.error||'');
-    if(d.nada){ estado('No te escuché bien, háblale otra vez un poco más fuerte'); if(enLlamada) escuchar(); return; }
-    if(datos.audio) estado('Tú: '+d.pregunta);
-    if(!datos.inicio){ historial.push({rol:'tu',texto:d.pregunta},{rol:'joule',texto:d.respuesta}); historial=historial.slice(-12); }
-    if(enLlamada) await (d.audio? decir(d.respuesta,d.audio) : decirPorPartes(d.respuesta));
+    if(usarLocal) throw new Error('modo local');
+    const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),30000);
+    const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...datos,historial,voz:VOZ_IA,sinVoz:true}),signal:ctl.signal});
+    clearTimeout(to); if(!r.ok) throw new Error('servidor '+r.status);
+    const d=await r.json(); pensando=false; log('respuesta en',Date.now()-t0,'ms','oyó:',d.pregunta||'(nada)','cerebro:',d.cerebro);
+    if(d.nada||!d.pregunta){ estado('No te escuché. Mantén presionado el micrófono mientras hablas, un poco más cerca.'); return; }
+    if(datos.audio) $('tuDijiste').textContent='Tú: '+d.pregunta;
+    historial.push({rol:'tu',texto:d.pregunta},{rol:'joule',texto:d.respuesta}); historial=historial.slice(-12);
+    if(enLlamada) await decir(d.respuesta);
   }catch(e){
-    pensando=false;
-    if(datos.audio){ usarLocal=true; aviso('No pude conectar con la mente de Joule (¿sin internet?). Mientras, contesta con lo que sabe de memoria: usa el teclado o los botones.'); return; }
-    const t=datos.inicio||pensar(datos.texto||''); if(enLlamada) await decir(t,null);
+    pensando=false; log('falló la IA',e.message||e);
+    if(datos.audio){ estado('No pude conectar con Joule. Revisa tu internet e inténtalo otra vez.'); return; }
+    if(enLlamada) await decir(pensar(datos.texto||''));
   }
 }
-function responder(texto){ callar(); pararGrabacion(true); estado('Tú: '+texto); preguntarIA({texto}); }
+function responder(texto,clip){
+  callar(); $('tuDijiste').textContent='Tú: '+texto;
+  if(clip&&CLIPS[clip.id]){ historial.push({rol:'tu',texto},{rol:'joule',texto:clip.t}); return decirClip(clip.id,clip.t); }
+  if(clip&&clip.t){ historial.push({rol:'tu',texto},{rol:'joule',texto:clip.t}); return decir(clip.t); }
+  preguntarIA({texto});
+}
 
-/* ---- oído: graba tu voz directo (WAV), con medio segundo de "pre-grabación"
-   para no cortar la primera palabra. Funciona igual en iPhone y Android. ---- */
-let proc=null, pre=[], voz=[], escuchandoVoz=false, fondo=0.006, calibra=0, tasa=48000;
-async function abrirMic(){
-  if(micStream) return true;
+/* ---------- oído: mantener presionado ---------- */
+let micStream=null, ac=null, proc=null, fuenteMic=null, trozos=[], grabando=false, tasa=48000, inicioGrab=0, modoToque=false, abriendo=false, picoGrab=0;
+const textoMic=()=> 'Mantén presionado 🎙️ y habla · suelta para enviar';
+async function empezarGrabar(){
+  if(grabando||abriendo||!enLlamada) return;
+  if(hablando) callar();
+  abriendo=true; trozos=[]; picoGrab=0;
   try{
-    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
-    const c=audioCtx(); tasa=c.sampleRate; micSrc=c.createMediaStreamSource(micStream);
-    proc=c.createScriptProcessor(2048,1,1); const mudo=c.createGain(); mudo.gain.value=0;
-    micSrc.connect(proc); proc.connect(mudo); mudo.connect(c.destination);
-    proc.onaudioprocess=e=>alOir(new Float32Array(e.inputBuffer.getChannelData(0)));
-    return true;
-  }catch(e){ aviso('Para platicar con Joule permite el micrófono. Mientras, usa el teclado o los botones.'); return false; }
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)(); if(ac.state!=='running') await ac.resume();
+    tasa=ac.sampleRate; fuenteMic=ac.createMediaStreamSource(micStream); proc=ac.createScriptProcessor(4096,1,1);
+    const mudo=ac.createGain(); mudo.gain.value=0; fuenteMic.connect(proc); proc.connect(mudo); mudo.connect(ac.destination);
+    proc.onaudioprocess=e=>{ if(!grabando) return; const x=new Float32Array(e.inputBuffer.getChannelData(0)); trozos.push(x); for(let i=0;i<x.length;i+=16) picoGrab=Math.max(picoGrab,Math.abs(x[i])); const n=Math.min(1,picoGrab*3); $('nivel').style.transform='scaleX('+n+')'; };
+    grabando=true; inicioGrab=Date.now(); abriendo=false;
+    $('bMic').classList.add('escuchando'); estado(modoToque?'🔴 Te escucho… toca otra vez para enviar':'🔴 Te escucho… suelta para enviar'); log('micrófono abierto',tasa+'Hz');
+  }catch(e){ abriendo=false; log('micrófono negado',e.name||e.message); aviso('No pude usar el micrófono ('+(e.name||'error')+'). '+(enOtraApp?'Ábrelo en '+(esIOS?'Safari':'Chrome')+' con el botón de arriba de la agenda.':'Permite el micrófono en la configuración del navegador.')+' Mientras, usa el teclado: el micrófono del teclado también sirve para dictar.'); }
 }
-function cerrarMic(){ pararGrabacion(true); if(proc){proc.disconnect();proc=null;} if(micStream){micStream.getTracks().forEach(t=>t.stop()); micStream=null;} }
-function alOir(x){
-  let s=0; for(let i=0;i<x.length;i++) s+=x[i]*x[i]; const rms=Math.sqrt(s/x.length);
-  if(!oidoActivo){ pre=[]; return; }
-  if(calibra<8){ fondo=fondo*.7+rms*.3; calibra++; pre.push(x); if(pre.length>12)pre.shift(); return; }
-  const umbral=Math.max(0.01, fondo*2.5), ahora=Date.now();
-  if(rms>umbral){ ultimaVoz=ahora; if(!grabando){ grabando=true; inicioGrab=ahora; voz=pre.slice(-12); estado('🎙️ Te escucho…'); } }
-  else if(!grabando){ fondo=fondo*.97+rms*.03; }
-  if(grabando){ voz.push(x); if(ahora-ultimaVoz>1300 || ahora-inicioGrab>20000) terminarGrabacion(); }
-  else { pre.push(x); if(pre.length>12) pre.shift(); }
+function cerrarMic(){ try{proc&&proc.disconnect(); fuenteMic&&fuenteMic.disconnect();}catch(e){} proc=null; if(micStream){micStream.getTracks().forEach(t=>t.stop()); micStream=null;} }
+function terminarGrabar(){
+  if(abriendo){ setTimeout(terminarGrabar,150); return; }
+  if(!grabando) return;
+  grabando=false; modoToque=false; $('bMic').classList.remove('escuchando'); $('nivel').style.transform='scaleX(0)';
+  const dur=(Date.now()-inicioGrab)/1000; cerrarMic();
+  log('grabación',dur.toFixed(1)+'s','pico',picoGrab.toFixed(3));
+  if(dur<0.6){ estado('Muy corto: mantén presionado mientras hablas'); return; }
+  if(picoGrab<0.004){ estado('No llegó sonido del micrófono. Revisa el permiso o ábrelo en '+(esIOS?'Safari':'Chrome')+'.'); return; }
+  const wav=aWav(trozos,tasa); trozos=[]; log('enviando audio',Math.round(wav.length/1024)+'KB');
+  preguntarIA({audio:aB64(wav),mime:'audio/wav'});
 }
-function escuchar(){
-  if(!micStream||hablando||pensando||!enLlamada||usarLocal){ if(usarLocal) estado('Escríbele o usa los botones'); return; }
-  audioCtx(); oidoActivo=true; grabando=false; calibra=0; pre=[]; voz=[];
-  $('bMic').classList.add('escuchando'); estado('Joule te escucha… habla cuando quieras');
-}
-function aWav(trozos,origen){
-  let n=0; trozos.forEach(t=>n+=t.length); const datos=new Float32Array(n); let o=0; trozos.forEach(t=>{datos.set(t,o);o+=t.length;});
-  const destino=16000, k=origen/destino, m=Math.floor(n/k), pcm=new Int16Array(m);
-  let pico=0; for(let i=0;i<n;i++) pico=Math.max(pico,Math.abs(datos[i])); const gan=pico>0?Math.min(8,.9/pico):1;   // sube el volumen si hablaron bajito
-  for(let i=0;i<m;i++){ const a=Math.floor(i*k), b=Math.min(n,Math.floor((i+1)*k)); let s=0; for(let j=a;j<b;j++)s+=datos[j]; const v=Math.max(-1,Math.min(1,s/Math.max(1,b-a)*gan)); pcm[i]=v*32767; }
-  const buf=new ArrayBuffer(44+pcm.length*2), dv=new DataView(buf), w=(p,t)=>{for(let i=0;i<t.length;i++)dv.setUint8(p+i,t.charCodeAt(i));};
-  w(0,'RIFF'); dv.setUint32(4,36+pcm.length*2,true); w(8,'WAVE'); w(12,'fmt '); dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
-  dv.setUint32(24,destino,true); dv.setUint32(28,destino*2,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true); w(36,'data'); dv.setUint32(40,pcm.length*2,true);
+function aWav(tr,origen){
+  let n=0; tr.forEach(t=>n+=t.length); const d=new Float32Array(n); let o=0; tr.forEach(t=>{d.set(t,o);o+=t.length;});
+  const dest=16000, k=origen/dest, m=Math.floor(n/k), pcm=new Int16Array(m); let pico=0; for(let i=0;i<n;i++) pico=Math.max(pico,Math.abs(d[i]));
+  const gan=pico>0?Math.min(10,.9/pico):1;
+  for(let i=0;i<m;i++){ const a=Math.floor(i*k), b=Math.min(n,Math.floor((i+1)*k)); let s=0; for(let j=a;j<b;j++)s+=d[j]; pcm[i]=Math.max(-1,Math.min(1,s/Math.max(1,b-a)*gan))*32767; }
+  const buf=new ArrayBuffer(44+m*2), dv=new DataView(buf), w=(p,t)=>{for(let i=0;i<t.length;i++)dv.setUint8(p+i,t.charCodeAt(i));};
+  w(0,'RIFF');dv.setUint32(4,36+m*2,true);w(8,'WAVE');w(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);dv.setUint32(24,dest,true);dv.setUint32(28,dest*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);w(36,'data');dv.setUint32(40,m*2,true);
   new Uint8Array(buf,44).set(new Uint8Array(pcm.buffer)); return new Uint8Array(buf);
 }
 function aB64(u){ let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s); }
-function terminarGrabacion(){
-  oidoActivo=false; grabando=false; $('bMic').classList.remove('escuchando');
-  const dur=(Date.now()-inicioGrab)/1000;
-  if(dur<0.7){ escuchar(); return; }      // fue un ruido corto
-  estado('Joule está pensando…');
-  const wav=aWav(voz,tasa); voz=[]; preguntarIA({audio:aB64(wav),mime:'audio/wav'});
-}
-function pararGrabacion(){ oidoActivo=false; grabando=false; voz=[]; $('bMic').classList.remove('escuchando'); }
-async function toggleMic(){
-  if(hablando){ callar(); }                    // tocar el micro mientras habla = interrumpirlo
-  if(oidoActivo){ if(grabando) terminarGrabacion(); else { pararGrabacion(); estado('Micrófono en pausa. Tócalo para hablar.'); } return; }
-  if(await abrirMic()){ usarLocal=false; escuchar(); }
-}
+// presionar y mantener; un toque rápido = modo "toca para empezar / toca para enviar"
+(function(){ const b=$('bMic'); let t0=0;
+  b.addEventListener('pointerdown',e=>{ e.preventDefault(); if(grabando&&modoToque){ terminarGrabar(); return; } t0=Date.now(); empezarGrabar(); });
+  const soltar=e=>{ e.preventDefault(); if(!grabando&&!abriendo) return; if(modoToque) return; if(Date.now()-t0<350){ modoToque=true; estado('🔴 Te escucho… toca otra vez para enviar'); return; } terminarGrabar(); };
+  b.addEventListener('pointerup',soltar); b.addEventListener('pointercancel',soltar); b.addEventListener('contextmenu',e=>e.preventDefault());
+})();
 
-/* ---------- chips y teclado ---------- */
-CHIPS.forEach(([t,q],i)=>{ const b=document.createElement('button'); b.className='chip'+(i<3?' nar':''); b.textContent=t; b.onclick=()=>responder(q); $('chips').appendChild(b); });
+/* ---------- botones y teclado ---------- */
+CHIPS.forEach(([t,q,clip],i)=>{ const b=document.createElement('button'); b.className='chip'+(i<3?' nar':''); b.textContent=t; b.onclick=()=>responder(q,clip); $('chips').appendChild(b); });
 function toggleTeclado(forzar){ const e=$('escribir'); const on=forzar===true||e.style.display!=='flex'; e.style.display=on?'flex':'none'; $('chips').style.display=on?'none':'flex'; $('bTec').classList.toggle('on',on); if(on)$('txt').focus(); }
-function enviarTexto(){ const v=$('txt').value.trim(); if(!v)return; $('txt').value=''; responder(v); }
+function enviarTexto(){ const v=$('txt').value.trim(); if(!v)return; $('txt').value=''; $('txt').blur(); responder(v); }
 $('txt').addEventListener('keydown',e=>{ if(e.key==='Enter') enviarTexto(); });
 
-/* ---------- cámara propia (tu cuadrito) ---------- */
+/* ---------- cámara propia ---------- */
 let stream=null;
-async function prenderCam(){
-  try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false}); $('miCam').srcObject=stream; $('miCam').style.display='block'; $('bCam').classList.add('on'); }
-  catch(e){ $('miCam').style.display='none'; $('bCam').classList.remove('on'); }
-}
+async function prenderCam(){ try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false}); $('miCam').srcObject=stream; $('miCam').style.display='block'; $('bCam').classList.add('on'); }catch(e){ log('cámara',e.name); $('miCam').style.display='none'; $('bCam').classList.remove('on'); } }
 function apagarCam(){ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;} $('miCam').style.display='none'; $('bCam').classList.remove('on'); }
 function toggleCam(){ stream?apagarCam():prenderCam(); }
 
 /* ---------- timbre ---------- */
-function timbre(veces){
-  try{ audioCtx();
-    for(let i=0;i<veces;i++){ [0,.42].forEach(d=>{ const o=ac.createOscillator(), g=ac.createGain(); o.type='sine'; o.frequency.value=440;
-      const t=ac.currentTime+i*1.6+d; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.12,t+.03); g.gain.setValueAtTime(.12,t+.35); g.gain.linearRampToValueAtTime(0,t+.4);
-      o.connect(g).connect(ac.destination); o.start(t); o.stop(t+.42); }); } }catch(e){}
-}
+function timbre(veces){ try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); ac.resume();
+  for(let i=0;i<veces;i++){ [0,.42].forEach(d=>{ const o=ac.createOscillator(), g=ac.createGain(); o.frequency.value=440; const t=ac.currentTime+i*1.6+d; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.12,t+.03); g.gain.setValueAtTime(.12,t+.35); g.gain.linearRampToValueAtTime(0,t+.4); o.connect(g).connect(ac.destination); o.start(t); o.stop(t+.42); }); } }catch(e){} }
 
 /* ---------- llamada ---------- */
 let reloj=null, t0=0;
 const SALUDO_INICIAL='¿Eh? ¡El cuadro se encendió otra vez! Buenas, mis jóvenes amigos, soy James Prescott Joule, desde mi estudio en Salford. ¿Desde qué parte del parque me llaman hoy?';
 async function llamar(sinCam){
-  ir('llamada'); enLlamada=true; historial=[]; usarLocal=false;
+  ir('llamada'); enLlamada=true; historial=[]; desbloquear(); mostrar(vE);
   $('conectando').style.display='flex'; $('conectando').style.opacity=1; $('cTexto').textContent='Llamando…';
-  $('lNombre').textContent=actual.nombre; $('lTiempo').textContent='Conectando…'; mostrarSub(''); estado('');
-  audioCtx(); vid.play().then(()=>vid.pause()).catch(()=>{});   // desbloqueo en iPhone (requiere el toque)
-  if('speechSynthesis' in window){ const u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u); }
-  timbre(2);
-  const micOk=abrirMic();
-  if(!sinCam) prenderCam();
-  // mientras suena, ya se prepara el saludo con la voz de la IA
-  let saludo=null; const prep=fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({texto:'(saludo)',inicio:SALUDO_INICIAL,voz:VOZ_IA})}).then(r=>r.ok?r.json():null).then(d=>saludo=d).catch(()=>{});
+  $('lNombre').textContent=actual.nombre; $('lTiempo').textContent='Conectando…'; mostrarSub(''); estado(''); $('tuDijiste').textContent='';
+  timbre(2); if(!sinCam) prenderCam();
+  if(P.get('diag')) toggleDiag(true);
+  const saludo=vozDe(SALUDO_INICIAL);
   setTimeout(()=>{ $('cTexto').textContent='Conectando con 1850…'; },1700);
-  await Promise.all([micOk, new Promise(r=>setTimeout(r,3300)), Promise.race([prep,new Promise(r=>setTimeout(r,9000))])]);
+  const a=await Promise.race([saludo,new Promise(r=>setTimeout(()=>r(null),9000))]);
+  await new Promise(r=>setTimeout(r,500));
   if(!enLlamada) return;
   $('conectando').style.opacity=0; setTimeout(()=>$('conectando').style.display='none',500);
   t0=Date.now(); reloj=setInterval(()=>{ const s=Math.floor((Date.now()-t0)/1000); $('lTiempo').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); },1000);
-  if(!saludo) usarLocal=false;
-  decir(SALUDO_INICIAL, saludo&&saludo.audio);
+  log('saludo con voz',!!a);
+  if(CLIPS.saludo) decirClip('saludo',SALUDO_INICIAL); else decir(SALUDO_INICIAL,a);
 }
-function colgar(){
-  enLlamada=false; callar(); cerrarMic(); apagarCam(); pensando=false;
-  clearInterval(reloj); $('escribir').style.display='none'; $('chips').style.display='flex'; $('bTec').classList.remove('on'); ir('agenda');
-}
+function colgar(){ enLlamada=false; callar(); if(grabando){grabando=false;} cerrarMic(); apagarCam(); pensando=false; clearInterval(reloj);
+  $('escribir').style.display='none'; $('chips').style.display='flex'; $('bTec').classList.remove('on'); vE.pause(); vH.pause(); ir('agenda'); }
 
 pintarLista();
 // Enlace directo: .../videollamada/#joule abre la ficha de Joule
