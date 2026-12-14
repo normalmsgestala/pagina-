@@ -329,7 +329,14 @@ function callar(){ turno++; hablando=false; try{aV.pause();}catch(e){} try{speec
 const CACHE_VOZ=new Map();
 function vozDe(frase){ if(CACHE_VOZ.has(frase)) return CACHE_VOZ.get(frase); const pr=fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({texto:'x',inicio:frase,voz:VOZ_IA})}).then(r=>r.ok?r.json():null).then(d=>{ const a=d&&d.audio; if(!a) CACHE_VOZ.delete(frase); return a; }).catch(()=>{ CACHE_VOZ.delete(frase); return null; }); CACHE_VOZ.set(frase,pr); return pr; }
 function partir(texto){ const fr=(texto.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[texto]).map(x=>x.trim()).filter(Boolean); const p=[]; fr.forEach(f=>{ if(p.length&&(f.split(' ').length<6||p[p.length-1].split(' ').length<6)) p[p.length-1]+=' '+f; else p.push(f); }); return p; }
+// Voces grabadas de antemano (gratis): voces/<código>.mp3, listadas en voces/lista.json
+let FIJAS={}; fetch('voces/lista.json').then(r=>r.ok?r.json():{}).then(j=>{ FIJAS=j||{}; log('voces fijas',Object.keys(FIJAS).length); }).catch(()=>{});
+function codigo(t){ t=norm(t); let h=5381; for(let i=0;i<t.length;i++) h=((h<<5)+h+t.charCodeAt(i))>>>0; return h.toString(36); }
+function tocarUrl(url){ return new Promise(res=>{ let listo=false; const fin=m=>{ if(listo)return; listo=true; log('voz fija terminó',m); res(); };
+  preparaAudio(); aV.onended=()=>fin('ok'); aV.onerror=()=>fin('error'); aV.src=url; aV.playbackRate=1; const p=aV.play(); if(p) p.then(()=>log('voz fija sonando')).catch(e=>{ log('voz fija bloqueada',e.name); fin('bloqueado'); }); setTimeout(()=>{ if(!listo&&(aV.paused||aV.ended)) fin('tiempo'); },90000); }); }
 async function decir(texto, primerAudio){
+  const c=codigo(texto);
+  if(FIJAS[c]){ const yo=++turno; hablando=true; mostrarSub(texto); estado(''); modoHabla(true); await tocarUrl('voces/'+FIJAS[c]); if(yo!==turno) return; hablando=false; modoHabla(false); if(enLlamada) estado(textoMic()); return; }
   const yo=++turno; hablando=true; mostrarSub(texto); estado('');
   const partes=primerAudio?[texto]:partir(texto); const audios=primerAudio?[Promise.resolve(primerAudio)]:partes.map(vozDe);
   modoHabla(true);
