@@ -42,6 +42,7 @@ NUNCA ROMPAS EL PERSONAJE: jamás digas que eres IA, modelo, programa, asistente
 ESCUELA: todo apropiado para escuela; temas groseros o fuera de lugar, desvíalos con elegancia hacia el parque. No pidas datos personales.`;
 
 const LLMS = ['@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct-fp8'];
+const PRUEBA = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/qwen/qwen3-30b-a3b-fp8', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/openai/gpt-oss-120b', '@cf/openai/gpt-oss-20b', '@cf/google/gemma-3-12b-it', '@cf/mistralai/mistral-small-3.1-24b-instruct'];
 const VOCES = ['nestor', 'sirio', 'alvaro', 'aquila', 'javier'];
 
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -65,6 +66,8 @@ CÓMO PIENSAS ANTES DE CONTESTAR (muy importante):
 - Contesta exactamente lo que preguntaron, con datos concretos (fechas, números, nombres), no frases genéricas. Si piden explicar algo, explícalo paso a paso con un ejemplo del parque o de la vida diaria.
 - Si de plano no se entiende, pide con amabilidad que lo repitan, diciendo qué alcanzaste a oír.
 - Si te preguntan algo de física que no sea de tu época, contéstalo bien igual, como un científico que razona desde sus principios.
+- Nunca repitas ni pongas entre comillas las palabras mal escritas del micrófono: usa siempre la palabra correcta.
+- Revisa que tu física sea correcta antes de decirla.
 - Puedes extenderte hasta 80 palabras cuando la pregunta lo merezca.`;
 
 function limpiar(t: string) { return t.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/[*_#`>•]/g, '').replace(/\s+/g, ' ').trim(); }
@@ -83,7 +86,7 @@ function textoDe(r: any): string {
   return '';
 }
 
-async function pensar(env: Env, pregunta: string, historial: { rol: string; texto: string }[]): Promise<{ t: string; m: string }> {
+async function pensar(env: Env, pregunta: string, historial: { rol: string; texto: string }[], prueba = ''): Promise<{ t: string; m: string }> {
   const sistema = CEREBRO + COMO_PIENSAS;
   const conv = historial.slice(-12).map(h => ({ role: h.rol === 'joule' ? 'assistant' : 'user', content: String(h.texto).slice(0, 700) }));
   const messages = [{ role: 'system', content: sistema }, ...conv, { role: 'user', content: pregunta.slice(0, 700) }];
@@ -99,7 +102,8 @@ async function pensar(env: Env, pregunta: string, historial: { rol: string; text
     }
   }
   // 2) Workers AI
-  for (const m of LLMS) {
+  const lista = prueba && PRUEBA.includes(prueba) ? [prueba] : LLMS;
+  for (const m of lista) {
     try {
       const entrada = m.includes('gpt-oss')
         ? { instructions: sistema, input: [...conv, { role: 'user', content: pregunta.slice(0, 700) }], reasoning: { effort: 'low' }, max_output_tokens: 900 }
@@ -150,8 +154,8 @@ export const onRequest = async (ctx: { request: Request; env: Env }) => {
     try { pregunta = await oir(env.AI, String(body.audio)); } catch { pregunta = ''; }
   }
   if (!pregunta) return json({ pregunta: '', respuesta: '', audio: null, nada: true });
-  const p = body.inicio ? { t: String(body.inicio).slice(0, 400), m: 'fijo' } : await pensar(env, pregunta, historial);
+  const p = body.inicio ? { t: String(body.inicio).slice(0, 400), m: 'fijo' } : await pensar(env, pregunta, historial, String(body.modelo || ''));
   const respuesta = p.t;
-  const v = await hablar(env.AI, respuesta, String(body.voz || 'nestor'));
+  const v = body.sinVoz ? { audio: null, motor: 'sin' } as any : await hablar(env.AI, respuesta, String(body.voz || 'nestor'));
   return json({ pregunta, respuesta, audio: v.audio, motor: v.motor, cerebro: p.m, error: v.error });
 };
