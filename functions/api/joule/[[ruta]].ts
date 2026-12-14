@@ -69,9 +69,16 @@ CÓMO PIENSAS ANTES DE CONTESTAR (muy importante):
 - Si te preguntan algo de física que no sea de tu época, contéstalo bien igual, como un científico que razona desde sus principios.
 - Nunca repitas ni pongas entre comillas las palabras mal escritas del micrófono: usa siempre la palabra correcta y no aclares que te equivocaste al oír: contesta directo.
 - Revisa que tu física sea correcta antes de decirla.
-- Puedes extenderte hasta 80 palabras cuando la pregunta lo merezca.`;
+- Máximo 70 palabras SIEMPRE (es una llamada, no una conferencia). Si el tema es largo, cuenta lo más importante y ofrece seguir.`;
 
 function limpiar(t: string) { return t.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/[*_#`>•]/g, '').replace(/\s+/g, ' ').trim(); }
+
+// Corta a oraciones completas (~75 palabras) para que la voz salga rápido
+function recortar(t: string, max = 75) {
+  const fr = t.match(/[^.!?¿¡]*[¿¡]?[^.!?]*[.!?]+/g) || [t]; let out = '', n = 0;
+  for (const f of fr) { const w = f.trim().split(/\s+/).length; if (n && n + w > max) break; out += f; n += w; }
+  return (out || t).trim();
+}
 
 function textoDe(r: any): string {
   if (!r) return '';
@@ -98,7 +105,7 @@ async function pensar(env: Env, pregunta: string, historial: { rol: string; text
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
           method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.GEMINI_API_KEY },
           body: JSON.stringify({ model: modelo, messages, max_tokens: 400, temperature: 0.7 }) });
-        if (r.ok) { const t = limpiar(textoDe(await r.json())); if (t) return { t, m: modelo }; }
+        if (r.ok) { const t = recortar(limpiar(textoDe(await r.json()))); if (t) return { t, m: modelo }; }
       } catch { /* sigue */ }
     }
   }
@@ -108,8 +115,8 @@ async function pensar(env: Env, pregunta: string, historial: { rol: string; text
     try {
       const entrada = m.includes('gpt-oss')
         ? { instructions: sistema, input: [...conv, { role: 'user', content: pregunta.slice(0, 700) }], reasoning: { effort: 'low' }, max_output_tokens: 900 }
-        : { messages, max_tokens: 260, temperature: 0.6 };
-      const t = limpiar(textoDe(await env.AI.run(m, entrada)));
+        : { messages, max_tokens: 180, temperature: 0.6 };
+      const t = recortar(limpiar(textoDe(await env.AI.run(m, entrada))));
       if (t) return { t, m };
     } catch { /* siguiente modelo */ }
   }
