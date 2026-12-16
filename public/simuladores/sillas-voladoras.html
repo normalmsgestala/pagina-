@@ -224,6 +224,34 @@
           <p class="text-[11px] leading-snug font-semibold text-slate-100">Si las sillas reales van más lentas que la escena, sube este número; si van más rápidas, bájalo, hasta que vayan iguales.</p>
           <p id="hub-gear-warning" class="hidden text-[11px] leading-snug font-bold text-amber-100 bg-amber-950/90 border border-amber-400/60 rounded-xl px-3 py-2"></p>
         </div>
+        <div class="space-y-1.5">
+          <label class="text-[11px] font-semibold text-slate-100 block">Matriz de luces 3×3 de colores</label>
+          <div class="flex items-center gap-3">
+            <label class="text-[11px] font-semibold text-slate-100">Puerto
+              <select id="hub-light-port" onchange="setHubLightPort(this.value)" class="mt-1 block bg-slate-800 border border-slate-700 text-sm font-bold text-amber-200 rounded-lg px-2 py-2 focus:outline-none focus:border-amber-400">
+                <option value="A">A</option>
+                <option value="B" selected>B</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+                <option value="E">E</option>
+                <option value="F">F</option>
+              </select>
+            </label>
+            <div id="hub-light-preview" class="grid grid-cols-3 gap-1" aria-label="Vista previa de la matriz de luces">
+              <span class="w-4 h-4 rounded-sm border border-slate-500" style="background-color:#1e293b"></span>
+              <span class="w-4 h-4 rounded-sm border border-slate-500" style="background-color:#1e293b"></span>
+              <span class="w-4 h-4 rounded-sm border border-slate-500" style="background-color:#1e293b"></span>
+              <span class="w-4 h-4 rounded-sm border border-slate-500" style="background-color:#1e293b"></span>
+              <span class="w-4 h-4 rounded-sm border border-slate-500" style="background-color:#1e293b"></span>
+              <span class="w-4 h-4 rounded-sm border border-slate-500" style="background-color:#1e293b"></span>
+              <span class="w-4 h-4 rounded-sm border border-slate-500" style="background-color:#1e293b"></span>
+              <span class="w-4 h-4 rounded-sm border border-slate-500" style="background-color:#1e293b"></span>
+              <span class="w-4 h-4 rounded-sm border border-slate-500" style="background-color:#1e293b"></span>
+            </div>
+            <span id="hub-light-label" class="text-[11px] font-bold text-slate-100">Apagada</span>
+          </div>
+          <p class="text-[11px] leading-snug font-semibold text-slate-100">Rojo al iniciar, verde al girar, amarillo al parar, apagada en el parque.</p>
+        </div>
         <div class="grid grid-cols-2 gap-2">
           <button id="btn-hub-retry" onclick="retryHubProgram()" class="hidden py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black transition shadow">Reintentar carga del programa</button>
           <button id="btn-hub-disconnect" onclick="disconnectHub()" class="hidden py-2 rounded-xl bg-slate-800 hover:bg-rose-500/25 hover:text-rose-200 border border-slate-700 text-xs font-bold transition">Desconectar hub</button>
@@ -236,6 +264,7 @@
           <div>Última línea del hub: <span id="hub-diag-line" class="font-mono text-slate-200 break-all">—</span></div>
           <div>Última telemetría: <span id="hub-diag-tel" class="font-mono text-slate-200">—</span></div>
           <div>Motor: <span id="hub-diag-motor" class="font-mono text-slate-200">puerto A · sin orden</span></div>
+          <div>Luces: <span id="hub-diag-light" class="font-mono text-slate-200">—</span></div>
         </div>
       </div>
 
@@ -711,6 +740,45 @@ def _tel(p=None):
         print('TEL', speed, pos)
     except Exception as e:
         print('TELERR', repr(e))
+def _light(p, color):
+    try:
+        c = str(color).lower()
+        if c not in ('red', 'green', 'yellow', 'off'):
+            print('LIGHTERR', 'color no valido', c)
+            return
+        if _FW == 'new':
+            # SPIKE 3 (docs oficiales LEGO, modulo color_matrix):
+            # color_matrix.show(port, [(color, intensidad)] * 9) prende las 9
+            # luces; color_matrix.clear(port) las apaga. Intensidad 10 = max.
+            import color as _color_module
+            import color_matrix as _cm
+            pp = getattr(_ports, p)
+            if c == 'off':
+                _cm.clear(pp)
+            else:
+                cc = {'red': _color_module.RED, 'green': _color_module.GREEN, 'yellow': _color_module.YELLOW}[c]
+                _cm.show(pp, [(cc, 10)] * 9)
+        else:
+            # SPIKE 2: no hay clase ColorLightMatrix confirmada en la API
+            # 'spike'; se usa el API bajo del modulo hub (igual que la
+            # lectura del motor). La matriz 3x3 usa modo 2 (pixeles), 9
+            # bytes, byte = brillo*16 + color. Colores LEGO: 0 apagado,
+            # 6 verde, 7 amarillo, 9 rojo; brillo 10.
+            dev = None
+            try:
+                dev = getattr(_hub_module.port, p).device
+            except Exception:
+                dev = None
+            if dev is None:
+                print('LIGHTERR', 'sin dispositivo en el puerto', p)
+                return
+            ids = {'red': 9, 'green': 6, 'yellow': 7, 'off': 0}
+            b = 0x00 if c == 'off' else (10 * 16 + ids[c])
+            dev.mode(2)
+            dev.mode(2, bytes([b] * 9))
+        print('LIGHTOK', p, c)
+    except Exception as e:
+        print('LIGHTERR', repr(e))
 print('READY', _FW)
 `;
 
@@ -737,6 +805,9 @@ print('READY', _FW)
       verified: false,
       firmware: null,
       motorPort: 'A',
+      lightPort: 'B',
+      lightColor: 'off',
+      lastLightText: '—',
       loading: false,
       loadTimer: null,
       motorCommanded: false,
@@ -808,6 +879,8 @@ print('READY', _FW)
       }
       if (lineEl) lineEl.textContent = hubState.lastLine || '—';
       if (telEl) telEl.textContent = hubState.lastTelemetryText || '—';
+      const lightEl = hubEl('hub-diag-light');
+      if (lightEl) lightEl.textContent = hubState.lastLightText || '—';
       if (motorEl) {
         const shaftRpm = Math.abs(hubState.lastSpeedDeg) / 6;
         const crownRpm = shaftRpm / hubState.gearRatio;
@@ -827,6 +900,68 @@ print('READY', _FW)
         pill.style.color = real ? '#a7f3d0' : '#e2e8f0';
         hubState.sourceIsReal = real;
       }
+      hubUpdateDiagnostics();
+    }
+
+    // Matriz de luces 3x3 de colores (puerto B por defecto).
+    // Rojo al iniciar, verde al girar, amarillo al parar, apagada en el parque.
+    const HUB_LIGHT_COLORS = {
+      red: { css: '#ef4444', label: 'Rojo' },
+      green: { css: '#22c55e', label: 'Verde' },
+      yellow: { css: '#eab308', label: 'Amarillo' },
+      off: { css: '#1e293b', label: 'Apagada' }
+    };
+
+    function hubLightColorForPhase() {
+      if (state.paused && state.ridePhase === 'riding') return 'yellow';
+      switch (state.ridePhase) {
+        case 'brakingToBoard':
+        case 'boardingWalk':
+        case 'mounting': return 'red';
+        case 'riding': return 'green';
+        case 'stopping':
+        case 'dismounting':
+        case 'returning':
+        case 'seatedStopped': return 'yellow';
+        case 'idle':
+        default: return 'off';
+      }
+    }
+
+    function hubUpdateLightPreview() {
+      const preview = hubEl('hub-light-preview');
+      const label = hubEl('hub-light-label');
+      const info = HUB_LIGHT_COLORS[hubState.lightColor] || HUB_LIGHT_COLORS.off;
+      if (preview) {
+        preview.querySelectorAll('span').forEach(cell => { cell.style.backgroundColor = info.css; });
+      }
+      if (label) label.textContent = info.label;
+    }
+
+    // Actualiza el color de la matriz: siempre actualiza el estado interno
+    // y la vista previa (aunque no haya hub); solo envía al hub si está
+    // verificado y el color cambió (o con force, p. ej. al conectar o al
+    // cambiar de puerto, porque el hub no sabe el color actual).
+    function hubSetLight(color, force = false) {
+      const changed = color !== hubState.lightColor;
+      hubState.lightColor = color;
+      hubUpdateLightPreview();
+      if ((changed || force) && hubState.verified && hubState.writer) {
+        hubSendCommand(`_light('${hubState.lightPort}', '${color}')`);
+      }
+      hubUpdateDiagnostics();
+    }
+
+    function hubApplyLight() {
+      hubSetLight(hubLightColorForPhase());
+    }
+
+    function setHubLightPort(value) {
+      const nextPort = String(value || 'B').toUpperCase();
+      if (!/^[A-F]$/.test(nextPort) || nextPort === hubState.lightPort) return;
+      hubState.lightPort = nextPort;
+      hubSetLight(hubState.lightColor, true);
+      hubSetStatus(`Puerto de la matriz de luces cambiado a ${nextPort}.`);
       hubUpdateDiagnostics();
     }
 
@@ -960,6 +1095,9 @@ print('READY', _FW)
       hubState.motorConfirmed = false;
       hubState.confirmationPending = false;
       hubState.confirmationFailed = false;
+      hubState.lightColor = 'off';
+      hubState.lastLightText = '—';
+      hubUpdateLightPreview();
       hubSetError(null);
       hubSetStatus('Cable abierto. Cargando el programa de control en el hub; todavía no se marca como conectado hasta que el hub responda.');
       hubUpdateConnectionUI();
@@ -1068,6 +1206,9 @@ print('READY', _FW)
       hubState.confirmationFailed = false;
       hubState.lastTelemetryAt = 0;
       hubState.smoothedRpm = 0;
+      hubState.lightColor = 'off';
+      hubState.lastLightText = '—';
+      hubUpdateLightPreview();
       if (reader) {
         try { await reader.cancel(); } catch (_) {}
         try { reader.releaseLock(); } catch (_) {}
@@ -1087,6 +1228,9 @@ print('READY', _FW)
       hubState.sessionId += 1;
       if (hubState.verified && hubState.writer && hubState.motorCommanded) {
         try { await hubSendCommand('_stop()'); } catch (_) {}
+      }
+      if (hubState.verified && hubState.writer) {
+        try { await hubSendCommand(`_light('${hubState.lightPort}', 'off')`); } catch (_) {}
       }
       await hubCleanupPort(true);
       hubState.connectionState = 'disconnected';
@@ -1170,7 +1314,7 @@ print('READY', _FW)
     function hubHandleLine(rawLine) {
       const line = String(rawLine || '').trim();
       if (!line || line === '>>>' || line === '...' || line.startsWith('===') ||
-          /^_(start|stop|tel)\(/.test(line)) return;
+          /^_(start|stop|tel|light)\(/.test(line)) return;
 
       hubState.lastLine = line.slice(0, 180);
 
@@ -1184,6 +1328,7 @@ print('READY', _FW)
         hubSetError(null);
         hubSetStatus(`Hub conectado y programa verificado (${hubState.firmware === 'new' ? 'SPIKE 3' : 'SPIKE 2'}). INICIAR también prenderá el motor real.`);
         hubStartPolling();
+        hubSetLight(hubLightColorForPhase(), true);
         hubUpdateConnectionUI();
         if (state.ridePhase === 'riding' && !state.paused) hubStartMotor();
         else if (state.ridePhase === 'stopping') hubStopMotor(true);
@@ -1235,6 +1380,11 @@ print('READY', _FW)
         }
       } else if (line.includes('STOPERR')) {
         hubSetError('El hub reportó un error al detener el motor: ' + line);
+      } else if (line.includes('LIGHTOK')) {
+        hubState.lastLightText = line;
+      } else if (line.includes('LIGHTERR')) {
+        hubState.lastLightText = line;
+        hubSetError('La matriz de luces reportó un error: ' + line + '. Revisa que esté conectada en el puerto elegido.');
       }
       hubUpdateSourceIndicator();
     }
@@ -1405,6 +1555,7 @@ print('READY', _FW)
     }
     hubUpdateConnectionUI();
     hubSyncGearRatioUI();
+    hubUpdateLightPreview();
 
     // =========================================================================
     // 2. INICIALIZACIÓN DE THREE.JS, ESCENA, LUCES Y CÁMARA
@@ -3091,6 +3242,7 @@ print('READY', _FW)
             hubState.motorConfirmed = false;
             hubUpdateSourceIndicator();
         }
+        hubApplyLight();
     }
 
     function setDesiredRpm(value, updateSlider = true) {
@@ -3962,6 +4114,7 @@ print('READY', _FW)
       document.getElementById('pause-text').textContent = state.paused ? 'Reanudar' : 'Pausar';
       if (state.paused) hubStopMotor(false);
       else if (state.ridePhase === 'riding') hubStartMotor();
+      hubApplyLight();
     }
 
     function togglePanels() {
@@ -4400,6 +4553,7 @@ print('READY', _FW)
   </script>
 </body>
 </html>
+
 
 
 
