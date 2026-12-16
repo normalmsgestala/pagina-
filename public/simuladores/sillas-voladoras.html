@@ -218,7 +218,7 @@
           <label class="text-[11px] font-semibold text-slate-100 block" for="hub-gear-ratio">Vueltas del motor por vuelta de las sillas</label>
           <div class="grid grid-cols-[auto_1fr_auto] gap-2 items-center">
             <button type="button" onclick="stepHubGearRatio(-0.1)" aria-label="Bajar la relación de engranes" class="w-10 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-base font-black text-amber-200 transition">−</button>
-            <input id="hub-gear-ratio" type="number" min="0.1" max="30" step="0.1" value="1" onchange="setHubGearRatio(this.value)" class="w-full bg-slate-800 border border-slate-700 text-center text-sm font-bold text-amber-200 rounded-lg px-2 py-2 focus:outline-none focus:border-amber-400">
+            <input id="hub-gear-ratio" type="number" min="0.1" max="30" step="0.1" value="4.8" onchange="setHubGearRatio(this.value)" class="w-full bg-slate-800 border border-slate-700 text-center text-sm font-bold text-amber-200 rounded-lg px-2 py-2 focus:outline-none focus:border-amber-400">
             <button type="button" onclick="stepHubGearRatio(0.1)" aria-label="Subir la relación de engranes" class="w-10 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-base font-black text-amber-200 transition">+</button>
           </div>
           <p class="text-[11px] leading-snug font-semibold text-slate-100">Si las sillas reales van más lentas que la escena, sube este número; si van más rápidas, bájalo, hasta que vayan iguales.</p>
@@ -888,7 +888,7 @@ print('READY', _FW, 'motor=' + str(int(_MOTOR_OK)), 'light=' + str(int(_LIGHT_OK
         const saved = parseFloat(localStorage.getItem(HUB_GEAR_RATIO_KEY));
         if (isFinite(saved) && saved >= 0.1 && saved <= 30) return Math.round(saved * 10) / 10;
       } catch (_) {}
-      return 1;
+      return 4.8;
     }
 
     const hubState = {
@@ -4680,6 +4680,7 @@ print('READY', _FW, 'motor=' + str(int(_MOTOR_OK)), 'light=' + str(int(_LIGHT_OK
   </script>
 </body>
 </html>
+
 
 
 
