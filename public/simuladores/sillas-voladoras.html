@@ -676,13 +676,31 @@ try:
 except Exception:
     _color_module = None
     _cm = None
+# Tercer camino: API bajo del modulo hub (docs oficiales LEGO, hub-api,
+# clase Motor de hub.port). En este hub no existen ni el modulo 'motor'
+# de SPIKE 3 ni 'spike.Motor' de SPIKE 2, pero 'hub' SI esta disponible
+# y ya mueve la telemetria y las luces. Se sondea si algun puerto tiene
+# un objeto motor con run_at_speed o pwm; si lo hay, ese es el camino.
+_HAS_LOW_MOTOR = False
+_LOW_METHOD = 'none'
+if _HAS_HUB:
+    for _pp in ('A', 'B', 'C', 'D', 'E', 'F'):
+        try:
+            _lm = getattr(_hub_module.port, _pp).motor
+        except Exception:
+            _lm = None
+        if _lm is not None and (hasattr(_lm, 'run_at_speed') or hasattr(_lm, 'pwm')):
+            _HAS_LOW_MOTOR = True
+            break
 if _HAS_MOTOR3:
     _FW = 'new'
 elif _HAS_SPIKE_MOTOR:
     _FW = 'old'
+elif _HAS_LOW_MOTOR:
+    _FW = 'low'
 else:
     _FW = 'unknown'
-_MOTOR_OK = _HAS_MOTOR3 or _HAS_SPIKE_MOTOR
+_MOTOR_OK = _HAS_MOTOR3 or _HAS_SPIKE_MOTOR or _HAS_LOW_MOTOR
 _LIGHT_OK = _HAS_COLOR_MATRIX or _HAS_HUB
 _motor = None
 _motor_port = None
@@ -691,6 +709,14 @@ def _ensure_motor(p):
     if _motor is None or _motor_port != p:
         if _FW == 'new':
             _motor = getattr(_ports, p)
+        elif _FW == 'low':
+            # Camino bajo: el objeto motor del puerto (hub.port.<p>.motor).
+            # Si no hay motor conectado, .motor es None y _start reporta
+            # STARTERR en vez de tronar.
+            try:
+                _motor = getattr(_hub_module.port, p).motor
+            except Exception:
+                _motor = None
         else:
             try:
                 _motor = _MotorClass(p)
@@ -701,11 +727,27 @@ def _ensure_motor(p):
         _motor_port = p
     return _motor
 def _start(p, pct):
+    global _LOW_METHOD
     try:
         pct = max(-100, min(100, float(pct)))
         m = _ensure_motor(p)
         if _FW == 'new':
             _motor_module.run(m, int(round(pct * 7.2)))
+        elif _FW == 'low':
+            if m is None:
+                print('STARTERR', 'sin motor en el puerto', p)
+                return
+            # API bajo (docs oficiales LEGO, hub-api, clase Motor de
+            # hub.port): run_at_speed(speed) con speed en PORCENTAJE de la
+            # velocidad nominal (-100..100) — la pagina ya manda porcentaje,
+            # asi que va directo, sin conversion. Si run_at_speed no existe
+            # en este firmware, pwm(potencia) como respaldo (tambien -100..100).
+            try:
+                m.run_at_speed(int(round(pct)))
+                _LOW_METHOD = 'run_at_speed'
+            except AttributeError:
+                m.pwm(int(round(pct)))
+                _LOW_METHOD = 'pwm'
         elif m is None:
             print('STARTERR', 'sin motor en el puerto', p)
             return
@@ -719,6 +761,13 @@ def _stop():
         if _motor is not None:
             if _FW == 'new':
                 _motor_module.stop(_motor)
+            elif _FW == 'low':
+                # API bajo (docs oficiales LEGO, hub-api): brake() frena
+                # pasivamente; si no existe, pwm(0) deja el motor libre.
+                try:
+                    _motor.brake()
+                except AttributeError:
+                    _motor.pwm(0)
             else:
                 _motor.stop()
         print('STOPOK')
@@ -737,10 +786,14 @@ def _tel(p=None):
             speed = _motor_module.velocity(m)
             pos = _motor_module.relative_position(m)
         else:
-            # SPIKE 2: get_speed()/get_degrees_counted() indexan por dentro la
-            # lista de hub.port.<p>.motor.get() y truenan con IndexError si
-            # viene vacia o corta. Se lee el API bajo verificando None y
-            # longitud: get() -> [velocidad %, grados relativos, ...].
+            # Lectura por el API bajo (docs oficiales LEGO, hub-api, clase
+            # Motor de hub.port): get() con el modo por defecto devuelve
+            # [velocidad %, grados relativos, grados absolutos, pwm]. La
+            # velocidad en % se convierte a grados/s con la misma relacion
+            # de la pagina (50 % = 360 grados/s). Se verifica None y
+            # longitud antes de indexar, porque la lista puede venir vacia
+            # o corta. En el camino 'low' no hay objeto spike.Motor, asi
+            # que no hay respaldo: si no hay datos, se reporta 0, 0.
             speed = 0
             pos = 0
             raw = None
@@ -758,7 +811,7 @@ def _tel(p=None):
                     speed = raw[0] * 7.2
                 if len(raw) > 1 and raw[1] is not None:
                     pos = raw[1]
-            elif m is not None:
+            elif _FW == 'old' and m is not None:
                 try:
                     v = m.get_speed()
                     if v is not None:
@@ -821,7 +874,7 @@ def _info():
         plat = str(_sys.platform)
     except Exception:
         plat = '?'
-    print('INFO fw=' + _FW + ' motor3=' + str(int(_HAS_MOTOR3)) + ' spikeMotor=' + str(int(_HAS_SPIKE_MOTOR)) + ' hub=' + str(int(_HAS_HUB)) + ' colorMatrix=' + str(int(_HAS_COLOR_MATRIX)) + ' motor=' + str(int(_MOTOR_OK)) + ' light=' + str(int(_LIGHT_OK)) + ' impl=' + ver + ' platform=' + plat)
+    print('INFO fw=' + _FW + ' motor3=' + str(int(_HAS_MOTOR3)) + ' spikeMotor=' + str(int(_HAS_SPIKE_MOTOR)) + ' hub=' + str(int(_HAS_HUB)) + ' colorMatrix=' + str(int(_HAS_COLOR_MATRIX)) + ' lowMotor=' + str(int(_HAS_LOW_MOTOR)) + ' lowMethod=' + _LOW_METHOD + ' motor=' + str(int(_MOTOR_OK)) + ' light=' + str(int(_LIGHT_OK)) + ' impl=' + ver + ' platform=' + plat)
 print('READY', _FW, 'motor=' + str(int(_MOTOR_OK)), 'light=' + str(int(_LIGHT_OK)))
 `;
 
@@ -919,7 +972,7 @@ print('READY', _FW, 'motor=' + str(int(_MOTOR_OK)), 'light=' + str(int(_LIGHT_OK
       const telEl = hubEl('hub-diag-tel');
       const motorEl = hubEl('hub-diag-motor');
       if (stateEl) {
-        const fwLabel = hubState.firmware === 'new' ? 'SPIKE 3' : (hubState.firmware === 'old' ? 'SPIKE 2' : 'firmware desconocido');
+        const fwLabel = hubState.firmware === 'new' ? 'SPIKE 3' : (hubState.firmware === 'old' ? 'SPIKE 2' : (hubState.firmware === 'low' ? 'API bajo (HubOS 2)' : 'firmware desconocido'));
         stateEl.textContent = hubState.verified
           ? `verificado (${fwLabel}${hubState.motorAvailable ? '' : ' · sin motor'})`
           : (hubState.loading ? 'cargando…' : (hubState.connectionState === 'loadError' ? 'no respondió (sin READY)' : 'sin cargar'));
@@ -1376,7 +1429,7 @@ print('READY', _FW, 'motor=' + str(int(_MOTOR_OK)), 'light=' + str(int(_LIGHT_OK
 
       hubState.lastLine = line.slice(0, 180);
 
-      const readyMatch = line.match(/\bREADY\s+(new|old|unknown)(?:\s+motor=(\d)\s+light=(\d))?/);
+      const readyMatch = line.match(/\bREADY\s+(new|old|unknown|low)(?:\s+motor=(\d)\s+light=(\d))?/);
       if (readyMatch) {
         hubState.firmware = readyMatch[1];
         hubState.motorAvailable = readyMatch[2] === undefined ? true : readyMatch[2] === '1';
@@ -1385,7 +1438,7 @@ print('READY', _FW, 'motor=' + str(int(_MOTOR_OK)), 'light=' + str(int(_LIGHT_OK
         hubState.loading = false;
         hubState.connectionState = 'verified';
         if (hubState.loadTimer) clearTimeout(hubState.loadTimer);
-        const fwLabel = hubState.firmware === 'new' ? 'SPIKE 3' : (hubState.firmware === 'old' ? 'SPIKE 2' : 'firmware desconocido');
+        const fwLabel = hubState.firmware === 'new' ? 'SPIKE 3' : (hubState.firmware === 'old' ? 'SPIKE 2' : (hubState.firmware === 'low' ? 'API bajo (HubOS 2)' : 'firmware desconocido'));
         if (!hubState.motorAvailable) {
           hubSetError('El hub respondió pero no tiene disponible el control de motor en este firmware. La escena sigue como simulador; revisa la actualización del hub y vuelve a intentarlo.');
           hubSetStatus(`Hub conectado y programa cargado (${fwLabel}), pero sin control de motor en este firmware.`);
@@ -4627,6 +4680,7 @@ print('READY', _FW, 'motor=' + str(int(_MOTOR_OK)), 'light=' + str(int(_LIGHT_OK
   </script>
 </body>
 </html>
+
 
 
 
