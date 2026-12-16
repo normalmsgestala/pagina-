@@ -261,6 +261,7 @@
         <div class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 space-y-1 text-[11px] leading-snug text-slate-300">
           <div class="font-bold uppercase tracking-wider text-slate-300">Diagnóstico del hub</div>
           <div>Programa: <span id="hub-diag-state" class="font-mono text-slate-200">sin cargar</span></div>
+          <div>Info del hub: <span id="hub-diag-info" class="font-mono text-slate-200 break-all">—</span></div>
           <div>Última línea del hub: <span id="hub-diag-line" class="font-mono text-slate-200 break-all">—</span></div>
           <div>Última telemetría: <span id="hub-diag-tel" class="font-mono text-slate-200">—</span></div>
           <div>Motor: <span id="hub-diag-motor" class="font-mono text-slate-200">puerto A · sin orden</span></div>
@@ -642,14 +643,47 @@
     // cuando el hub responde READY y el programa de control queda verificado.
     // =========================================================================
     const HUB_PROGRAM = `
+import sys as _sys
+# Deteccion de firmware: cada importacion por separado. El bloque viejo
+# (try: import motor / except: from spike import Motor) se caia si AMBOS
+# fallaban y el programa nunca imprimia READY. Ahora se registra que hay
+# disponible y el programa SIEMPRE imprime READY al cargar.
+_HAS_MOTOR3 = False
+_HAS_SPIKE_MOTOR = False
+_HAS_HUB = False
+_HAS_COLOR_MATRIX = False
 try:
     import motor as _motor_module
     from hub import port as _ports
-    _FW = 'new'
+    _HAS_MOTOR3 = True
 except Exception:
-    _FW = 'old'
+    _motor_module = None
+    _ports = None
+try:
     from spike import Motor as _MotorClass
+    _HAS_SPIKE_MOTOR = True
+except Exception:
+    _MotorClass = None
+try:
     import hub as _hub_module
+    _HAS_HUB = True
+except Exception:
+    _hub_module = None
+try:
+    import color as _color_module
+    import color_matrix as _cm
+    _HAS_COLOR_MATRIX = True
+except Exception:
+    _color_module = None
+    _cm = None
+if _HAS_MOTOR3:
+    _FW = 'new'
+elif _HAS_SPIKE_MOTOR:
+    _FW = 'old'
+else:
+    _FW = 'unknown'
+_MOTOR_OK = _HAS_MOTOR3 or _HAS_SPIKE_MOTOR
+_LIGHT_OK = _HAS_COLOR_MATRIX or _HAS_HUB
 _motor = None
 _motor_port = None
 def _ensure_motor(p):
@@ -750,8 +784,6 @@ def _light(p, color):
             # SPIKE 3 (docs oficiales LEGO, modulo color_matrix):
             # color_matrix.show(port, [(color, intensidad)] * 9) prende las 9
             # luces; color_matrix.clear(port) las apaga. Intensidad 10 = max.
-            import color as _color_module
-            import color_matrix as _cm
             pp = getattr(_ports, p)
             if c == 'off':
                 _cm.clear(pp)
@@ -779,7 +811,18 @@ def _light(p, color):
         print('LIGHTOK', p, c)
     except Exception as e:
         print('LIGHTERR', repr(e))
-print('READY', _FW)
+def _info():
+    try:
+        impl = _sys.implementation
+        ver = '%d.%d.%d' % (impl.version[0], impl.version[1], impl.version[2])
+    except Exception:
+        ver = '?'
+    try:
+        plat = str(_sys.platform)
+    except Exception:
+        plat = '?'
+    print('INFO fw=' + _FW + ' motor3=' + str(int(_HAS_MOTOR3)) + ' spikeMotor=' + str(int(_HAS_SPIKE_MOTOR)) + ' hub=' + str(int(_HAS_HUB)) + ' colorMatrix=' + str(int(_HAS_COLOR_MATRIX)) + ' motor=' + str(int(_MOTOR_OK)) + ' light=' + str(int(_LIGHT_OK)) + ' impl=' + ver + ' platform=' + plat)
+print('READY', _FW, 'motor=' + str(int(_MOTOR_OK)), 'light=' + str(int(_LIGHT_OK)))
 `;
 
     // Relación de engranes: vueltas del eje del motor por cada vuelta de la
@@ -804,6 +847,9 @@ print('READY', _FW)
       connectionState: 'disconnected', // disconnected | choosing | loading | verified | loadError | blocked | error
       verified: false,
       firmware: null,
+      motorAvailable: true,
+      lightAvailable: true,
+      lastInfoText: '—',
       motorPort: 'A',
       lightPort: 'B',
       lightColor: 'off',
@@ -873,10 +919,13 @@ print('READY', _FW)
       const telEl = hubEl('hub-diag-tel');
       const motorEl = hubEl('hub-diag-motor');
       if (stateEl) {
+        const fwLabel = hubState.firmware === 'new' ? 'SPIKE 3' : (hubState.firmware === 'old' ? 'SPIKE 2' : 'firmware desconocido');
         stateEl.textContent = hubState.verified
-          ? `verificado (${hubState.firmware === 'new' ? 'SPIKE 3' : 'SPIKE 2'})`
+          ? `verificado (${fwLabel}${hubState.motorAvailable ? '' : ' · sin motor'})`
           : (hubState.loading ? 'cargando…' : (hubState.connectionState === 'loadError' ? 'no respondió (sin READY)' : 'sin cargar'));
       }
+      const infoEl = hubEl('hub-diag-info');
+      if (infoEl) infoEl.textContent = hubState.lastInfoText || '—';
       if (lineEl) lineEl.textContent = hubState.lastLine || '—';
       if (telEl) telEl.textContent = hubState.lastTelemetryText || '—';
       const lightEl = hubEl('hub-diag-light');
@@ -946,7 +995,7 @@ print('READY', _FW)
       const changed = color !== hubState.lightColor;
       hubState.lightColor = color;
       hubUpdateLightPreview();
-      if ((changed || force) && hubState.verified && hubState.writer) {
+      if ((changed || force) && hubState.verified && hubState.writer && hubState.lightAvailable) {
         hubSendCommand(`_light('${hubState.lightPort}', '${color}')`);
       }
       hubUpdateDiagnostics();
@@ -1069,7 +1118,7 @@ print('READY', _FW)
       hubState.pollTimer = setInterval(() => {
         hubCheckConfirmationTimeout();
         hubUpdateSourceIndicator();
-        if (hubState.verified && hubState.writer) {
+        if (hubState.verified && hubState.writer && hubState.motorAvailable) {
           hubSendCommand(`_tel('${hubState.motorPort}')`);
         }
       }, 300);
@@ -1088,6 +1137,9 @@ print('READY', _FW)
       hubState.boostTimer = null;
       hubState.verified = false;
       hubState.firmware = null;
+      hubState.motorAvailable = true;
+      hubState.lightAvailable = true;
+      hubState.lastInfoText = '—';
       hubState.loading = true;
       hubState.connectionState = 'loading';
       hubState.motorCommanded = false;
@@ -1107,11 +1159,14 @@ print('READY', _FW)
         if (hubState.loading && !hubState.verified) {
           hubState.loading = false;
           hubState.connectionState = 'loadError';
-          hubSetError('El hub no respondió al programa de control en 6 segundos (no llegó READY). Revisa que esté prendido, que la app de SPIKE esté cerrada y que el cable sea de datos; luego pulsa “Reintentar carga del programa”. La escena sigue como simulador.');
+          const lastLine = hubState.lastLine && hubState.lastLine !== '—'
+            ? ` Última respuesta del hub: ${hubState.lastLine}`
+            : '';
+          hubSetError('El hub no respondió al programa de control en 10 segundos (no llegó READY). Revisa que esté prendido, que la app de SPIKE esté cerrada y que el cable sea de datos; luego pulsa “Reintentar carga del programa”.' + lastLine + ' La escena sigue como simulador.');
           hubSetStatus('El cable está abierto, pero el programa no quedó verificado. No se enviarán órdenes al motor.');
           hubUpdateConnectionUI();
         }
-      }, 6000);
+      }, 10000);
 
       try {
         await hubWriteRaw('\x03\x03'); // interrumpir cualquier programa en curso
@@ -1198,6 +1253,9 @@ print('READY', _FW)
       hubState.port = null;
       hubState.verified = false;
       hubState.firmware = null;
+      hubState.motorAvailable = true;
+      hubState.lightAvailable = true;
+      hubState.lastInfoText = '—';
       hubState.loading = false;
       hubState.motorCommanded = false;
       hubState.realRideActive = false;
@@ -1229,7 +1287,7 @@ print('READY', _FW)
       if (hubState.verified && hubState.writer && hubState.motorCommanded) {
         try { await hubSendCommand('_stop()'); } catch (_) {}
       }
-      if (hubState.verified && hubState.writer) {
+      if (hubState.verified && hubState.writer && hubState.lightAvailable) {
         try { await hubSendCommand(`_light('${hubState.lightPort}', 'off')`); } catch (_) {}
       }
       await hubCleanupPort(true);
@@ -1314,24 +1372,40 @@ print('READY', _FW)
     function hubHandleLine(rawLine) {
       const line = String(rawLine || '').trim();
       if (!line || line === '>>>' || line === '...' || line.startsWith('===') ||
-          /^_(start|stop|tel|light)\(/.test(line)) return;
+          /^_(start|stop|tel|light|info)\(/.test(line)) return;
 
       hubState.lastLine = line.slice(0, 180);
 
-      const readyMatch = line.match(/\bREADY\s+(new|old)\b/);
+      const readyMatch = line.match(/\bREADY\s+(new|old|unknown)(?:\s+motor=(\d)\s+light=(\d))?/);
       if (readyMatch) {
         hubState.firmware = readyMatch[1];
+        hubState.motorAvailable = readyMatch[2] === undefined ? true : readyMatch[2] === '1';
+        hubState.lightAvailable = readyMatch[3] === undefined ? true : readyMatch[3] === '1';
         hubState.verified = true;
         hubState.loading = false;
         hubState.connectionState = 'verified';
         if (hubState.loadTimer) clearTimeout(hubState.loadTimer);
-        hubSetError(null);
-        hubSetStatus(`Hub conectado y programa verificado (${hubState.firmware === 'new' ? 'SPIKE 3' : 'SPIKE 2'}). INICIAR también prenderá el motor real.`);
+        const fwLabel = hubState.firmware === 'new' ? 'SPIKE 3' : (hubState.firmware === 'old' ? 'SPIKE 2' : 'firmware desconocido');
+        if (!hubState.motorAvailable) {
+          hubSetError('El hub respondió pero no tiene disponible el control de motor en este firmware. La escena sigue como simulador; revisa la actualización del hub y vuelve a intentarlo.');
+          hubSetStatus(`Hub conectado y programa cargado (${fwLabel}), pero sin control de motor en este firmware.`);
+        } else {
+          hubSetError(null);
+          hubSetStatus(`Hub conectado y programa verificado (${fwLabel}). INICIAR también prenderá el motor real.`);
+        }
+        hubSendCommand('_info()');
         hubStartPolling();
         hubSetLight(hubLightColorForPhase(), true);
         hubUpdateConnectionUI();
         if (state.ridePhase === 'riding' && !state.paused) hubStartMotor();
         else if (state.ridePhase === 'stopping') hubStopMotor(true);
+        return;
+      }
+
+      const infoMatch = line.match(/^INFO\s+(.*)$/);
+      if (infoMatch) {
+        hubState.lastInfoText = infoMatch[1];
+        hubUpdateDiagnostics();
         return;
       }
 
@@ -1390,7 +1464,7 @@ print('READY', _FW)
     }
 
     function hubStartMotor() {
-      if (!hubState.verified || !hubState.writer || state.desiredRpm <= 0 || state.paused) return false;
+      if (!hubState.verified || !hubState.writer || !hubState.motorAvailable || state.desiredRpm <= 0 || state.paused) return false;
       const percent = hubPercentForRpm(state.desiredRpm);
       // Empuje de arranque: a porcentaje bajo el motor zumba y no vence la
       // fricción/carga de la estructura. Se arranca breve a mayor porcentaje
@@ -4553,6 +4627,7 @@ print('READY', _FW)
   </script>
 </body>
 </html>
+
 
 
 
